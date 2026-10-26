@@ -1,0 +1,53 @@
+# Pull request title and every commit subject must start with a gitmoji
+# (emoji or :shortcode:). Same rule as the local commit-msg hook.
+name: gitmoji
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  gitmoji:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Check PR title and commit messages
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess, sys
+
+          rule = re.compile(r"(:[a-z0-9_+-]+:|[^\x00-\x7F])")
+          bad = []
+
+          title = os.environ["PR_TITLE"]
+          if not rule.match(title):
+              bad.append(f"PR title: {title}")
+
+          log = subprocess.run(
+              ["git", "log", "--no-merges", "--format=%h %s",
+               f"{os.environ['BASE_SHA']}..{os.environ['HEAD_SHA']}"],
+              check=True, capture_output=True, text=True,
+          ).stdout.splitlines()
+          for line in log:
+              sha, _, subject = line.partition(" ")
+              if not rule.match(subject):
+                  bad.append(f"commit {sha}: {subject}")
+
+          if bad:
+              print("These must start with a gitmoji (for example '✨ Add detector'):")
+              for b in bad:
+                  print(f"  - {b}")
+              sys.exit(1)
+          print("PR title and all commit messages start with a gitmoji.")
+          PY
