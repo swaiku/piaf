@@ -1,17 +1,88 @@
-# Piaf
+<a id="readme-top"></a>
+
+<!-- PROJECT SHIELDS -->
+[![Contributors][contributors-shield]][contributors-url]
+[![Forks][forks-shield]][forks-url]
+[![Stargazers][stars-shield]][stars-url]
+[![Issues][issues-shield]][issues-url]
+
+<!-- PROJECT LOGO -->
+<br />
+<div align="center">
+  <a href="https://github.com/swaiku/piaf">
+    <img src="docs/images/logo.webp" alt="PIAF logo" width="280">
+  </a>
+
+<h3 align="center">PIAF</h3>
+
+  <p align="center">
+    Pigeon Image Analysis Framework: count the pigeons in a photo and name the species of each one.
+    <br />
+    <a href="#about-the-project"><strong>Explore the docs »</strong></a>
+    <br />
+    <br />
+    <a href="docs/mobile-app.md">Mobile app spec</a>
+    &middot;
+    <a href="https://github.com/swaiku/piaf/issues/new">Report Bug</a>
+    &middot;
+    <a href="https://github.com/swaiku/piaf/issues/new">Request Feature</a>
+  </p>
+</div>
+
+<!-- TABLE OF CONTENTS -->
+<details>
+  <summary>Table of Contents</summary>
+  <ol>
+    <li>
+      <a href="#about-the-project">About The Project</a>
+      <ul>
+        <li><a href="#use-case">Use case</a></li>
+        <li><a href="#advanced-topic-and-course-techniques">Advanced topic and course techniques</a></li>
+        <li><a href="#models">Models</a></li>
+        <li><a href="#architecture">Architecture</a></li>
+        <li><a href="#built-with">Built With</a></li>
+      </ul>
+    </li>
+    <li>
+      <a href="#getting-started">Getting Started</a>
+      <ul>
+        <li><a href="#prerequisites">Prerequisites</a></li>
+        <li><a href="#installation">Installation</a></li>
+      </ul>
+    </li>
+    <li><a href="#usage">Usage</a></li>
+    <li><a href="#target-mlops-level">Target MLOps level</a></li>
+    <li><a href="#roadmap">Roadmap</a></li>
+    <li>
+      <a href="#contributing">Contributing</a>
+      <ul>
+        <li><a href="#git-workflow-gitops">Git workflow (GitOps)</a></li>
+        <li><a href="#conventions">Conventions</a></li>
+      </ul>
+    </li>
+    <li><a href="#license">License</a></li>
+    <li><a href="#team">Team</a></li>
+    <li><a href="#acknowledgments">Acknowledgments</a></li>
+  </ol>
+</details>
+
+<!-- ABOUT THE PROJECT -->
+## About The Project
 
 Count the pigeons in a photo and name the species of each one. The models are small enough to run on a phone, they update over the air (OTA), and they improve every week from the corrections users make.
 
 This is a project for the MachLeData (MLOps) course. The repository has no implementation yet. Each folder has a README that lists what to build, as checklists. The mobile app lives in a separate repository (see [docs/mobile-app.md](docs/mobile-app.md)). The two repositories share only the contracts in [contracts/](contracts/).
 
-## Use case
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+### Use case
 
 - Input: a photo, at most one every 10 seconds, probably from a fixed camera.
 - Output: the number of pigeons, and for each one a species from four classes: `feral pigeon`, `wood pigeon`, `collared dove` and `other`.
 - When confidence is low, the model answers `other` instead of guessing.
 - Out of scope: plumage morphs, age, sex, rings and injuries. No dataset exists for them. They could come later.
 
-## Advanced topic and course techniques
+### Advanced topic and course techniques
 
 The main topic is model distillation (the "optimization of ML models" item in the course). It comes with quantization, continual learning and a human in the loop.
 
@@ -24,7 +95,7 @@ The main topic is model distillation (the "optimization of ML models" item in th
 | Monitoring and drift | phone telemetry, embedding drift (`monitoring/`) |
 | Canary and A/B | `stable` and `canary` channels, champion/challenger gate (`pigeon-api/`, `infra/`) |
 
-## Models (proposed, to be defined)
+### Models
 
 These names are starting points, not decisions. We choose the final models by comparing candidates during iterations 1 and 2.
 
@@ -35,7 +106,7 @@ These names are starting points, not decisions. We choose the final models by co
 | Student (species) | EfficientNet-Lite0 or MobileNetV3-Large | to be defined |
 | Experiment tracking | MLflow with a SQLite backend | decided |
 
-## Architecture
+### Architecture
 
 ```
                          ┌────────────────────────── cloud ──────────────────────────┐
@@ -64,25 +135,122 @@ These names are starting points, not decisions. We choose the final models by co
 | [reports/](reports/) | report (8 pages max) and slides | everyone |
 | [docs/](docs/) | architecture notes, mobile app spec | P4 |
 
-## Team split
+### Built With
 
-Names go in the blanks. Each person owns one block end to end, which also shows each member's contribution (a grading criterion for the report). We should rebalance after the first two weeks, based on the real workload.
+[![Python][Python-shield]][Python-url]
+[![uv][uv-shield]][uv-url]
+[![PyTorch][PyTorch-shield]][PyTorch-url]
+[![ONNX][ONNX-shield]][ONNX-url]
+[![MLflow][MLflow-shield]][MLflow-url]
+[![DVC][DVC-shield]][DVC-url]
+[![Docker][Docker-shield]][Docker-url]
+[![GitHub Actions][Actions-shield]][Actions-url]
+[![Grafana][Grafana-shield]][Grafana-url]
 
-| | Role | Main deliverables |
-|---|---|---|
-| P1: ........ | Data and detection (counting) | versioned datasets (DVC), fine-tuned detector, counting evaluation, frozen test set |
-| P2: ........ | Classification, distillation, release | teacher, student, distillation, quantization, ONNX/TFLite export, `pigeon-predictor`, release builds |
-| P3: ........ | Platform: API, cloud, CI/CD, OTA | `pigeon-api`, Docker, cloud deployment, release registry and channels, automated retraining pipeline |
-| P4: ........ | Monitoring, feedback loop, app | telemetry, Grafana, drift, alerts, active selection, mobile app spec and follow-up |
+The stack follows the proposals in [Models](#models). Some of it is still to be confirmed during the first iterations.
 
-Interfaces to write down before anyone codes:
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-- P2 and P3: the release format and the manifest (`contracts/`).
-- P3 and P4: the telemetry and feedback events (`contracts/`).
-- P1 and P2: the crop format and the classifier training sets.
-- P4 and P1: how user corrections become new versioned data.
+<!-- GETTING STARTED -->
+## Getting Started
 
-## Git workflow (GitOps)
+The repository has no implementation yet, so there is nothing to run. This section describes how to prepare your machine for development.
+
+### Prerequisites
+
+* Python 3.12
+* [uv](https://docs.astral.sh/uv/)
+  ```sh
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  ```
+* [pre-commit](https://pre-commit.com/)
+  ```sh
+  uv tool install pre-commit
+  ```
+
+### Installation
+
+1. Clone the repo
+   ```sh
+   git clone git@github.com:swaiku/piaf.git
+   cd piaf
+   ```
+2. Install the Git hooks (`ruff` and basic file checks run before every commit)
+   ```sh
+   pre-commit install
+   ```
+3. Branch from `develop` (see [Git workflow](#git-workflow-gitops))
+   ```sh
+   git switch develop
+   git switch -c feat/<topic>
+   ```
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- USAGE -->
+## Usage
+
+Each folder has its own README with the checklist of what to build and how to use it:
+
+* [modelling/](modelling/README.md): data, detector, teacher, student, distillation, quantization
+* [pigeon-predictor/](pigeon-predictor/README.md): load the models and predict
+* [pigeon-api/](pigeon-api/README.md): OTA models, telemetry, feedback
+* [infra/](infra/README.md): Docker, cloud, CI/CD, retraining
+* [monitoring/](monitoring/README.md): metrics, drift, alerts, privacy
+* [contracts/](contracts/README.md): model manifest, telemetry and feedback events
+* [docs/mobile-app.md](docs/mobile-app.md): mobile app spec
+
+Usage examples will be added here once the first iteration lands.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- TARGET MLOPS LEVEL -->
+## Target MLOps level
+
+The course uses Microsoft's five-level scale.
+
+- **Level 3, which we must reach:** reproducible training, central tracking, champion/challenger comparison, canary releases, and traceability from a prediction to its model, commit and data.
+- **Level 4, which we demonstrate once:** a closed loop. A user correction triggers retraining, the challenger passes the promotion gate, the release reaches a phone over the air, and live metrics either confirm it or trigger a rollback.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- ROADMAP -->
+## Roadmap
+
+Every target is a proposal. The numbers are to be set once we have measurements.
+
+- [ ] **Iteration 1**: fine-tuned detector and a standalone classifier
+    - Counting: mean error at most 1 pigeon per image on the RoverPi test set
+    - Species: to be measured
+- [ ] **Iteration 2**: distillation
+    - The student reaches at least 90% of the teacher's score, answering on at least 80% of photos
+- [ ] **Iteration 3**: quantization, release, OTA
+    - Models at most 20 MB in total, at most 2 s per photo on a phone, at most 2 points of accuracy lost
+- [ ] **Iteration 4**: monitoring and closed loop
+    - A user correction triggers retraining and a canary release, end to end and automatically
+
+### Open decisions
+
+- [ ] GPU for training: on Google Cloud (Vertex AI or a Compute Engine GPU VM). Check GPU quota and credits first.
+- [ ] Google Cloud service for the API: a Compute Engine VM with a persistent disk, or Cloud Run (see the SQLite note in `infra/README.md`).
+- [ ] Who writes the distillation loop. As far as we know, Ultralytics has no soft-label distillation.
+- [ ] Where corrections come from during development, since we will have few or no real users (see the traffic simulator in `monitoring/`).
+
+See the [open issues](https://github.com/swaiku/piaf/issues) for a full list of proposed features (and known issues).
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- CONTRIBUTING -->
+## Contributing
+
+Contributions are what make a team project work. Any contribution you make is **greatly appreciated**.
+
+1. Branch from `develop` (`git switch -c feat/<topic>`)
+2. Commit your changes (`git commit -m '✨ Add detector'`)
+3. Push to the branch (`git push origin feat/<topic>`)
+4. Open a Pull Request against `develop`
+
+### Git workflow (GitOps)
 
 Git is the source of truth: everything changes through a pull request, and CI/CD deploys from the branches.
 
@@ -93,38 +261,83 @@ Git is the source of truth: everything changes through a pull request, and CI/CD
 
 `main` and `develop` are protected: no direct push, no force push, a pull request with one approval and a green CI. Commit messages use [gitmoji](https://gitmoji.dev/) (for example `✨ Add detector`, `🐛 Fix crop size`).
 
-## Target MLOps level
-
-The course uses Microsoft's five-level scale.
-
-- Level 3, which we must reach: reproducible training, central tracking, champion/challenger comparison, canary releases, and traceability from a prediction to its model, commit and data.
-- Level 4, which we demonstrate once: a closed loop. A user correction triggers retraining, the challenger passes the promotion gate, the release reaches a phone over the air, and live metrics either confirm it or trigger a rollback.
-
-## Iterations and SMART goals (proposals to validate)
-
-| Iteration | Content | Measurable goal |
-|---|---|---|
-| 1 | fine-tuned detector and a standalone classifier | counting: mean error at most 1 pigeon per image on the RoverPi test set; species: to be measured |
-| 2 | distillation | the student reaches at least 90% of the teacher's score, answering on at least 80% of photos |
-| 3 | quantization, release, OTA | models at most 20 MB in total, at most 2 s per photo on a phone, at most 2 points of accuracy lost |
-| 4 | monitoring and closed loop | a user correction triggers retraining and a canary release, end to end and automatically |
-
-Every target is a proposal. The numbers are to be set once we have measurements.
-
-## Conventions
+### Conventions
 
 - One monorepo, one folder per component, one README per folder.
 - `uv` and Python 3.12. `ruff` and `pytest` run in CI.
-- `pre-commit` runs `ruff` and basic file checks before every commit (config in `.pre-commit-config.yaml`). Install it once with `pre-commit install`. CI runs the same hooks.
+- `pre-commit` runs `ruff` and basic file checks before every commit (config in `.pre-commit-config.yaml`). CI runs the same hooks.
 - Data and models go in DVC, never in Git.
 - Notebooks are numbered in order and turned into scripts before they enter the pipeline, as in the course example.
-- Branches and pull requests follow the GitOps workflow below.
 - No secrets in the repository. Configuration comes from environment variables.
 - User photos are stored only with explicit consent (see [monitoring/README.md](monitoring/README.md#privacy)).
 
-## Open decisions
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-- [ ] GPU for training: on Google Cloud (Vertex AI or a Compute Engine GPU VM). Check GPU quota and credits first.
-- [ ] Google Cloud service for the API: a Compute Engine VM with a persistent disk, or Cloud Run (see the SQLite note in `infra/README.md`).
-- [ ] Who writes the distillation loop. As far as we know, Ultralytics has no soft-label distillation.
-- [ ] Where corrections come from during development, since we will have few or no real users (see the traffic simulator in `monitoring/`).
+<!-- LICENSE -->
+## License
+
+No license has been chosen yet. This is a course project.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- TEAM -->
+## Team
+
+Each person owns one block end to end, which also shows each member's contribution (a grading criterion for the report). We should rebalance after the first two weeks, based on the real workload.
+
+| | Member | Role | Main deliverables |
+|---|---|---|---|
+| P1 | [OyoHush](https://github.com/OyoHush) | Data and detection (counting) | versioned datasets (DVC), fine-tuned detector, counting evaluation, frozen test set |
+| P2 | [Swaiku](https://github.com/Swaiku) | Classification, distillation, release | teacher, student, distillation, quantization, ONNX/TFLite export, `pigeon-predictor`, release builds |
+| P3 | [ismaboyyy](https://github.com/ismaboyyy) | Platform: API, cloud, CI/CD, OTA | `pigeon-api`, Docker, cloud deployment, release registry and channels, automated retraining pipeline |
+| P4 | [SantaHey](https://github.com/SantaHey) | Monitoring, feedback loop, app | telemetry, Grafana, drift, alerts, active selection, mobile app spec and follow-up |
+
+Interfaces to write down before anyone codes:
+
+- P2 and P3: the release format and the manifest (`contracts/`).
+- P3 and P4: the telemetry and feedback events (`contracts/`).
+- P1 and P2: the crop format and the classifier training sets.
+- P4 and P1: how user corrections become new versioned data.
+
+Project link: [https://github.com/swaiku/piaf](https://github.com/swaiku/piaf)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- ACKNOWLEDGMENTS -->
+## Acknowledgments
+
+* MachLeData (MLOps) course, MSE TSM
+* [Best-README-Template](https://github.com/othneildrew/Best-README-Template)
+* [Ultralytics YOLO](https://docs.ultralytics.com/)
+* [DINOv2](https://github.com/facebookresearch/dinov2)
+* [gitmoji](https://gitmoji.dev/)
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
+<!-- MARKDOWN LINKS & IMAGES -->
+[contributors-shield]: https://img.shields.io/github/contributors/swaiku/piaf.svg?style=for-the-badge
+[contributors-url]: https://github.com/swaiku/piaf/graphs/contributors
+[forks-shield]: https://img.shields.io/github/forks/swaiku/piaf.svg?style=for-the-badge
+[forks-url]: https://github.com/swaiku/piaf/network/members
+[stars-shield]: https://img.shields.io/github/stars/swaiku/piaf.svg?style=for-the-badge
+[stars-url]: https://github.com/swaiku/piaf/stargazers
+[issues-shield]: https://img.shields.io/github/issues/swaiku/piaf.svg?style=for-the-badge
+[issues-url]: https://github.com/swaiku/piaf/issues
+[Python-shield]: https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white
+[Python-url]: https://www.python.org/
+[uv-shield]: https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=uv&logoColor=white
+[uv-url]: https://docs.astral.sh/uv/
+[PyTorch-shield]: https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white
+[PyTorch-url]: https://pytorch.org/
+[ONNX-shield]: https://img.shields.io/badge/ONNX-005CED?style=for-the-badge&logo=onnx&logoColor=white
+[ONNX-url]: https://onnx.ai/
+[MLflow-shield]: https://img.shields.io/badge/MLflow-0194E2?style=for-the-badge&logo=mlflow&logoColor=white
+[MLflow-url]: https://mlflow.org/
+[DVC-shield]: https://img.shields.io/badge/DVC-945DD6?style=for-the-badge&logo=dvc&logoColor=white
+[DVC-url]: https://dvc.org/
+[Docker-shield]: https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white
+[Docker-url]: https://www.docker.com/
+[Actions-shield]: https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white
+[Actions-url]: https://github.com/features/actions
+[Grafana-shield]: https://img.shields.io/badge/Grafana-F46800?style=for-the-badge&logo=grafana&logoColor=white
+[Grafana-url]: https://grafana.com/
