@@ -1,0 +1,33 @@
+# Mobile app spec (separate repository)
+
+Owner of the follow-up: P4. The app is not in this repository. It depends only on `contracts/`.
+
+## What the app does
+
+1. Takes or receives a photo, at most one every 10 seconds.
+2. Runs the detector and the classifier locally, offline.
+3. Shows the pigeon count and the species of each one, or "unknown".
+4. Lets the user correct a species.
+5. Sends telemetry and corrections, with consent, in the background.
+6. Updates its models over the air.
+
+## Stack
+
+The app is built with Flutter and runs the models with TFLite, on Android and iOS.
+
+A web build is an optional extra test. As far as we know, the Flutter TFLite plugins do not run in the browser, so a web test needs another runtime (ONNX Runtime Web or TF.js) and is a separate small prototype, not the same code. It is useful for demos without installing anything, and the course lists the browser as an edge target.
+
+Nobody has measured inference time on a phone or in a browser. Test it early.
+
+## To do (in the app repository)
+
+- [ ] Create the repository with a starter README that points to `contracts/` here.
+- [ ] Fetch the manifest (`GET /models/latest`), download the files, check the SHA-256 and swap the model atomically.
+- [ ] Keep the previous version for rollback.
+- [ ] Check `min_app_version` and refuse an incompatible release.
+- [ ] Apply the manifest's thresholds (detection, abstention). Never hardcode them in the app.
+- [ ] Use the same preprocessing as `pigeon-predictor` (size, normalization), with a parity test on fixed images.
+- [ ] Generate the random install id, and ask for explicit consent before any photo upload.
+- [ ] Send telemetry in batches, with a local queue when offline.
+- [ ] Build the correction screen (one quick action).
+- [ ] Measure and report latency, memory and battery.

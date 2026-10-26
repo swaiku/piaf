@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+/modelling/data/raw/
+/modelling/outputs/*
+!/modelling/outputs/.gitkeep
+*.pt
+*.onnx
+*.tflite
+.ipynb_checkpoints/
+
+# MLflow (SQLite backend and local artifacts)
+mlflow.db
+mlruns/
