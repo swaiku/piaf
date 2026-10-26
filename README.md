@@ -82,6 +82,41 @@ Interfaces to write down before anyone codes:
 - P1 and P2: the crop format and the classifier training sets.
 - P4 and P1: how user corrections become new versioned data.
 
+## Git workflow (GitOps)
+
+Git is the single source of truth. Code, configuration, pipelines and infrastructure all change through a pull request, and CI/CD deploys from the branches, never by hand.
+
+| Branch | Role | Deploys to |
+|---|---|---|
+| `main` | Production. Always stable and releasable. Each merge is a release, tagged `vX.Y.Z`. | production (`stable` channel) |
+| `develop` | Integration. Collects finished features and is always green in CI. | staging (`canary` channel) |
+| `feat/<topic>` | New feature. Branches from `develop`, merges back into `develop`. | none |
+| `fix/<topic>` | Bug fix. Branches from `develop`, merges back into `develop`. | none |
+| `hotfix/<topic>` | Urgent production fix. Branches from `main`, merges into `main` and then into `develop`. | production |
+| `release/vX.Y.Z` | Optional stabilization before a release. Branches from `develop`, merges into `main` and `develop`. | staging |
+| `chore/`, `docs/`, `exp/` | Maintenance, documentation, experiments. Branch from `develop`. | none |
+
+```
+main     ●───────────────●──────────────●   (tags v1.0.0, v1.1.0, ...)
+          \             / \            /
+develop    ●──●────●──●────●──●──●────●
+              \  /     \  /
+feat/x         ●●       ●●  feat/y
+```
+
+Rules:
+
+- No direct push to `main` or `develop`. Everything goes through a pull request.
+- A pull request needs one review from another team member and a green CI (`ruff`, `pytest`, `pre-commit`).
+- Merge `feat/*` and `fix/*` into `develop` with a squash merge, to keep the history linear. Merge `develop` and `release/*` into `main` with a merge commit, so the release stays traceable.
+- Delete a branch once it is merged.
+- Branch names are lowercase with hyphens, for example `feat/detector-finetune`.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`.
+- Data and model versions are tracked with DVC. The `.dvc` pointer files travel with the code in the same pull request, so a commit always matches its data and models.
+- Retraining runs open a pull request against `develop`. A promotion to production goes through `develop` then `main` like any other change.
+
+Branch protection must be enabled on GitHub (Settings, Branches) for `main` and `develop`: require a pull request, one approval, passing status checks, and block force pushes.
+
 ## Target MLOps level
 
 The course uses Microsoft's five-level scale.
@@ -107,7 +142,7 @@ Every target is a proposal. The numbers are to be set once we have measurements.
 - `pre-commit` runs `ruff` and basic file checks before every commit (config in `.pre-commit-config.yaml`). Install it once with `pre-commit install`. CI runs the same hooks.
 - Data and models go in DVC, never in Git.
 - Notebooks are numbered in order and turned into scripts before they enter the pipeline, as in the course example.
-- Short-lived branches. Another team member reviews each pull request.
+- Branches and pull requests follow the GitOps workflow below.
 - No secrets in the repository. Configuration comes from environment variables.
 - User photos are stored only with explicit consent (see [monitoring/README.md](monitoring/README.md#privacy)).
 
