@@ -62,7 +62,7 @@ def _(mo):
 
     **What is exported here is a stand-in.** The model is the pretrained backbone plus a linear head trained on its frozen features (the linear probe), because the fine-tuned weights are not saved yet. It is a real classifier, so the accuracy change after quantization is meaningful for the backbone. When a fine-tuned or distilled model exists, replace `build_model`.
 
-    Needs the export tools: `uv sync --group export` (TensorFlow, so it is heavy). The input of every exported model is an RGB image in `[0, 1]`, and the mean and std are baked into the model, so the app only has to scale pixels to `[0, 1]`.
+    The export tools (ONNX, onnx2tf, TensorFlow, the LiteRT interpreter) are regular project dependencies. The input of every exported model is an RGB image in `[0, 1]`, and the mean and std are baked into the model, so the app only has to scale pixels to `[0, 1]`.
 
     Latencies are measured on this x86 CPU. Int8 is often *slower* than float on a desktop CPU and faster on a phone, so use them only to compare formats roughly, never as phone numbers.
     """)
@@ -75,7 +75,7 @@ def _(importlib, mo):
     mo.stop(
         bool(_missing),
         mo.md(
-            f"Missing packages: `{', '.join(_missing)}`. Run `uv sync --group export` and reopen."
+            f"Missing packages: `{', '.join(_missing)}`. Run `uv sync --extra cpu` (or `rocm`, `cu128`) and reopen."
         ),
     )
 

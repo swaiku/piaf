@@ -51,15 +51,18 @@ def _():
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    # Fine-tuning the students
+    # Fine-tuning the students: a sandbox for the recipe
+
+    This notebook is for **trying a training recipe** (learning rate, normalization, augmentation) quickly, on one fold. It is not the final training: that is a pipeline stage (`train_student_baseline`), written as a script with DVC and MLflow once the fixed data split exists, and scored separately on the frozen test set.
 
     The linear probe in `1_candidates.py` only trained a classifier on **frozen** features. Here the whole student is fine-tuned on the crops, from its ImageNet weights, with light augmentation. The question is how far a student gets **alone**, because the gap to the teacher is what distillation can still close.
 
     - Same data and **same 5 folds** (grouped by observer) as the probe, so the scores compare directly.
+    - A cached fold is skipped: tick *Retrain even if cached* to rerun it.
     - Each fold is trained once and cached in `data/interim/finetune/`. Pressing **Train** again skips folds already done, and changing the parameters below trains new ones.
     - Recipe: the new head is trained alone for `HEAD_EPOCHS`, then the whole network is fine-tuned with a small learning rate for the backbone and an optional multiplier for the head (`HEAD_LR_MULT`). Each model is normalized with its own pretrained mean and std. The new head is re-initialised with small weights: timm's default init gives a starting loss of 3.7 (chance is 1.39), which made a first version score below the linear probe.
     - The score reported for a fold is the **last epoch**, not the best one, so the held-out fold is never used to pick anything.
-    - By default **Train** runs the full cross-validation: both students on all 5 folds, about 40 minutes on this CPU (MobileNetV3 ~10 min, EfficientNet-Lite0 ~30 min). Lower the slider or untick a student for a quick look. The notebook stays usable while it runs: epochs are logged and each finished fold is saved.
+    - By default **Train** runs **one fold** for the selected students, about 7 to 12 minutes per student on this CPU at 15 epochs. The slider goes up to the 5 folds if a result needs checking, but a single fold is noisy (about 125 validation images, roughly ±3 points).
     """)
 
 
@@ -233,10 +236,11 @@ def _(
             probs.append(logits.softmax(1).numpy())
         return sum(losses) / sum(len(p) for p in probs), np.concatenate(probs)
 
-    def finetune(name, fold, on_epoch=None):
-        """Train one student on one fold and cache the result. Returns the cache path."""
+    def finetune(name, fold, on_epoch=None, force=False):
+        """Train one student on one fold and cache the result. A cached fold is skipped
+        unless `force` is set. Returns the cache path."""
         path = run_path(name, fold)
-        if path.exists():
+        if path.exists() and not force:
             return path
         tr_idx, va_idx = folds[fold]
         torch.manual_seed(SEED + fold)
@@ -316,18 +320,19 @@ def _(
 def _(N_SPLITS, STUDENTS, mo):
     run = mo.ui.run_button(label="Train", kind="success")
     picked = mo.ui.multiselect(list(STUDENTS), value=list(STUDENTS), label="Students")
-    n_folds = mo.ui.slider(1, N_SPLITS, value=N_SPLITS, label="Folds to run", show_value=True)
-    mo.hstack([picked, n_folds, run], justify="start", gap=2)
-    return n_folds, picked, run
+    n_folds = mo.ui.slider(1, N_SPLITS, value=1, label="Folds to run", show_value=True)
+    force = mo.ui.checkbox(label="Retrain even if cached")
+    mo.hstack([picked, n_folds, force, run], justify="start", gap=2)
+    return force, n_folds, picked, run
 
 
 @app.cell
-def _(EPOCHS, finetune, mo, n_folds, picked, run, run_path):
+def _(EPOCHS, finetune, force, mo, n_folds, picked, run, run_path):
     # Not gated with mo.stop: the analysis below must also show runs cached earlier.
     trained = 0
     if run.value:
         _jobs = [(_m, _k) for _k in range(n_folds.value) for _m in picked.value]
-        _todo = [(_m, _k) for _m, _k in _jobs if not run_path(_m, _k).exists()]
+        _todo = [(_m, _k) for _m, _k in _jobs if force.value or not run_path(_m, _k).exists()]
         _log = []
 
         def _on_epoch(name, fold, row):
@@ -339,7 +344,7 @@ def _(EPOCHS, finetune, mo, n_folds, picked, run, run_path):
         with mo.status.progress_bar(total=max(len(_todo), 1), title="Fine-tuning") as _bar:
             for _m, _k in _jobs:
                 if (_m, _k) in _todo:
-                    finetune(_m, _k, _on_epoch)
+                    finetune(_m, _k, _on_epoch, force=force.value)
                     trained += 1
                     _bar.update(subtitle=f"{_m}, fold {_k} done")
     return (trained,)
