@@ -154,7 +154,7 @@ The stack follows the proposals in [Models](#models). Some of it is still to be 
 <!-- GETTING STARTED -->
 ## Getting Started
 
-The repository has no implementation yet, so there is nothing to run. This section describes how to prepare your machine for development.
+The pipeline is not implemented yet, but the exploration notebooks are in [modelling/](modelling/). This section describes how to prepare your machine for development, and [modelling/README.md](modelling/README.md#setup-and-run) explains how to install and run the notebooks.
 
 ### Prerequisites
 

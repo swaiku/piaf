@@ -1,6 +1,69 @@
 # modelling/
 
-Data, models and the training pipeline. Owners: P1 (data, detector, counting evaluation) and P2 (classifier, distillation, quantization, release). There is no code yet; this README lists what to build.
+Data, models and the training pipeline. Owners: P1 (data, detector, counting evaluation) and P2 (classifier, distillation, quantization, release). The exploration notebooks are in `notebooks/`; the pipeline (`src/`, `dvc.yaml`) is still to write, and this README lists what to build.
+
+## Setup and run
+
+Everything is run from this folder with [uv](https://docs.astral.sh/uv/) and Python 3.12.
+
+### 1. Install
+
+PyTorch comes in one build per machine, so pick **exactly one** extra. A plain `uv sync` installs no PyTorch.
+
+```sh
+cd modelling
+uv sync --extra cpu      # no GPU
+uv sync --extra rocm     # AMD GPU (ROCm)
+uv sync --extra cu128    # NVIDIA GPU (CUDA 12.8)
+```
+
+This also installs the export tools (ONNX, `onnx2tf`, TensorFlow, the LiteRT interpreter), which the `quantize_export` and `evaluate_exported` stages need. TensorFlow is large, so the first install takes a while.
+
+> **Import order.** In one Python process, `import torch` must come **before** `import tensorflow`. The other order crashes with `free(): invalid pointer` (seen with TensorFlow 2.21 and PyTorch 2.14). The export notebook is safe because it imports PyTorch first and runs `onnx2tf` in a separate process; keep that in mind for the pipeline scripts.
+
+To check that the GPU is seen (on ROCm, PyTorch reports an AMD GPU as `cuda`):
+
+```sh
+uv run python -c "import torch; print(torch.__version__, torch.version.hip, torch.cuda.is_available())"
+```
+
+The ROCm index in `pyproject.toml` is `rocm7.2`: if your ROCm is older, change that URL. The first run of a notebook downloads pretrained weights, so it needs internet.
+
+### 2. Get the data
+
+`data/` is not in Git (see `data/README.md`). Either run the four `1_data_preparation` notebooks in order, or copy an existing `data/` folder. The photos come from iNaturalist (CC0 and CC-BY only), and `data/ATTRIBUTIONS.md` lists their credits.
+
+### 3. Run a notebook
+
+The notebooks are [marimo](https://marimo.io/) files (plain `.py`). Open one in the browser, or run it top to bottom without a UI:
+
+```sh
+uv run marimo edit notebooks/3_model_training_and_evaluation/1_candidates.py   # interactive
+uv run python notebooks/3_model_training_and_evaluation/1_candidates.py        # no UI
+```
+
+| Order | Notebook | What it does | Needs |
+|---|---|---|---|
+| 1 | `1_data_preparation/1_inat_download.py` | Downloads iNaturalist photos, incremental, writes `data/raw/inat/` | internet |
+| 2 | `1_data_preparation/2_crop_birds.py` | Crops the birds with a COCO detector into `data/interim/inat_crops/`. About 8 minutes for 730 images on a 16-core CPU | 1 |
+| 3 | `1_data_preparation/3_review_images.py` | Review the crops by hand (feather, other bird, bad crop), writes `data/curation/inat_review.csv` | 2 |
+| 4 | `1_data_preparation/4_attributions.py` | Writes `data/ATTRIBUTIONS.md` for the images kept | 3 |
+| 5 | `2_exploratory_data_analysis/1_species_eda.py` | Class balance, sizes, duplicates, licenses | 1 |
+| 6 | `3_model_training_and_evaluation/1_candidates.py` | Compares teachers and students with a linear probe, caches the features | 3 |
+| 7 | `3_model_training_and_evaluation/2_finetune_students.py` | Sandbox to try a fine-tuning recipe on one fold. Not the final training | 6 |
+| 8 | `3_model_training_and_evaluation/3_export_formats.py` | Converts the students to ONNX and LiteRT and compares answers, size and speed | 6 |
+| 9 | `3_model_training_and_evaluation/4_distillation.py` | Controlled test: student alone against distilled student. Uses the GPU if there is one | 3 |
+
+The notebooks are for exploration. The final training, distillation, quantization and export are pipeline stages (table below), written as scripts once the data split is fixed.
+
+### 4. Check your changes
+
+```sh
+uv run ruff check notebooks && uv run ruff format notebooks
+uv run marimo check notebooks
+```
+
+Install the Git hooks once with `pre-commit install` (from the repository root): they run `ruff` and basic file checks before each commit.
 
 ## Approach
 
@@ -20,7 +83,7 @@ modelling/
 ├─ outputs/      produced artifacts (models, reports), ignored by Git and tracked by DVC
 ├─ tests/
 ├─ dvc.yaml      to write (stages below)
-└─ pyproject.toml  to write
+└─ pyproject.toml  dependencies, managed with uv
 ```
 
 ## Pipeline stages (`dvc.yaml`)
