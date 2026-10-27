@@ -1,0 +1,36 @@
+[project]
+name = "piaf-modelling"
+version = "0.0.0"
+description = "PIAF modelling: data, detector, classifier, distillation, export"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "marimo>=0.14",
+    "seaborn>=0.13",
+    "pandas>=2.2",
+    "matplotlib>=3.9",
+    "numpy>=2.0",
+    "pillow>=10.4",
+    "requests>=2.32",
+    "scikit-learn>=1.5",
+    "torch>=2.5",
+    "torchvision>=0.20",
+    "timm>=1.0",
+    "transformers>=4.46",
+]
+
+[tool.uv]
+package = false
+
+# CPU wheels only: the exploration runs on a machine without GPU, and the
+# default Linux wheels pull several GB of CUDA libraries.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.ruff]
+line-length = 100
