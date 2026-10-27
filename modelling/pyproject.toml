@@ -18,6 +18,23 @@ dependencies = [
     "transformers>=4.46",
 ]
 
+# Export to ONNX and TFLite (notebook 3_export_formats.py). Heavy (TensorFlow), so it is
+# opt-in:  uv sync --group export
+[dependency-groups]
+export = [
+    "onnx>=1.17",
+    "onnxruntime>=1.20",
+    "onnxscript",
+    "onnx2tf>=1.26",
+    "onnxsim",
+    "onnx-graphsurgeon",
+    "sng4onnx",
+    "tensorflow>=2.18",
+    "tf-keras",
+    "ai-edge-litert",
+    "psutil",
+]
+
 [tool.uv]
 package = false
 
