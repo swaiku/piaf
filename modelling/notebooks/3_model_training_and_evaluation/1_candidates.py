@@ -74,15 +74,19 @@ def _(Path, sns, torch):
         "mobilenetv3_large": ("timm", "mobilenetv3_large_100.ra_in1k", "student"),
         # conv variant (no attention): the hybrid ones are harder to export to TFLite
         "mobilenetv4_conv_small": ("timm", "mobilenetv4_conv_small.e2400_r224_in1k", "student"),
+        "mobilenetv4_conv_medium": ("timm", "mobilenetv4_conv_medium.e500_r224_in1k", "student"),
     }
     SEED = 0
     N_SPLITS = 5
     sns.set_theme(style="whitegrid", context="notebook")
     torch.set_num_threads(8)
+    # On ROCm, PyTorch reports an AMD GPU as `cuda`.
+    DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
     return (
         CANDIDATES,
         CLASSES,
         CROP_DIR,
+        DEVICE,
         FEAT_DIR,
         N_SPLITS,
         RAW_DIR,
@@ -107,7 +111,7 @@ def _(CLASSES, CROP_DIR, REVIEW_CSV, pd):
 
 
 @app.cell
-def _(AutoModel, CANDIDATES, Image, np, timm, torch):
+def _(AutoModel, CANDIDATES, DEVICE, Image, np, timm, torch):
     IMAGENET = np.array([[0.485, 0.456, 0.406], [0.229, 0.224, 0.225]], dtype=np.float32)
 
     def norm_for(name):
@@ -118,12 +122,12 @@ def _(AutoModel, CANDIDATES, Image, np, timm, torch):
         cfg = timm.create_model(hub_id, pretrained=False).pretrained_cfg
         return np.array([cfg["mean"], cfg["std"]], dtype=np.float32)
 
-    def load_backbone(name):
+    def load_backbone(name, device=DEVICE):
         kind, hub_id, _ = CANDIDATES[name]
         if kind == "hf":
-            m = AutoModel.from_pretrained(hub_id).eval()
+            m = AutoModel.from_pretrained(hub_id).eval().to(device)
             return m, lambda x: m(pixel_values=x).pooler_output
-        m = timm.create_model(hub_id, pretrained=True, num_classes=0).eval()
+        m = timm.create_model(hub_id, pretrained=True, num_classes=0).eval().to(device)
         return m, m
 
     def to_tensor(paths, root, norm, size=224):
@@ -149,6 +153,7 @@ def _(AutoModel, CANDIDATES, Image, np, timm, torch):
 def _(
     CANDIDATES,
     CROP_DIR,
+    DEVICE,
     FEAT_DIR,
     IMAGENET,
     RAW_DIR,
@@ -180,7 +185,7 @@ def _(
             for i in range(0, len(missing), 32):
                 batch = missing[i : i + 32]
                 with torch.no_grad():
-                    out = fwd(to_tensor(batch, root, norm)).numpy()
+                    out = fwd(to_tensor(batch, root, norm).to(DEVICE)).cpu().numpy()
                 known.update(zip(batch, out))
             np.savez(
                 cache,
@@ -309,7 +314,7 @@ def _(CANDIDATES, load_backbone, np, pd, time, torch):
     cost_rows = []
     _x = torch.randn(1, 3, 224, 224)
     for _n in CANDIDATES:
-        _m, _fwd = load_backbone(_n)
+        _m, _fwd = load_backbone(_n, device="cpu")  # latency is measured on the CPU
         with torch.no_grad():
             for _ in range(3):
                 _fwd(_x)

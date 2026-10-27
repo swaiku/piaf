@@ -62,12 +62,15 @@ def _(
     MARGIN,
     MIN_SCORE,
     RAW_DIR,
+    mo,
     pd,
     torch,
 ):
     torch.set_num_threads(8)
+    # On ROCm, PyTorch reports an AMD GPU as `cuda`.
+    device = "cuda" if torch.cuda.is_available() else "cpu"
     processor = AutoImageProcessor.from_pretrained(DETECTOR)
-    model = AutoModelForObjectDetection.from_pretrained(DETECTOR).eval()
+    model = AutoModelForObjectDetection.from_pretrained(DETECTOR).eval().to(device)
     meta = pd.read_csv(RAW_DIR / "metadata.csv")
 
     # Incremental: keep the crops already made, process only new images, and delete the
@@ -94,33 +97,39 @@ def _(
         )
 
     records = []
-    for row in todo.itertuples():
-        img = Image.open(RAW_DIR / row.file).convert("RGB")
-        inputs = processor(images=img, return_tensors="pt")
-        with torch.no_grad():
-            out = model(**inputs)
-        res = processor.post_process_object_detection(
-            out, threshold=MIN_SCORE, target_sizes=[img.size[::-1]]
-        )[0]
-        birds = [
-            (s.item(), b.tolist())
-            for s, lab, b in zip(res["scores"], res["labels"], res["boxes"])
-            if lab.item() == BIRD_ID
-        ]
-        rec = {"file": row.file, "n_birds": len(birds), "crop": None}
-        if birds:
-            score, box = max(birds)
-            area = (box[2] - box[0]) * (box[3] - box[1]) / (img.size[0] * img.size[1])
-            dest = CROP_DIR / row.file
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            square_crop(img, box).save(dest, quality=92)
-            rec.update(crop=row.file, score=score, box_area=area)
-        records.append(rec)
+    with mo.status.progress_bar(
+        total=len(todo), title="Cropping birds", subtitle=f"device: {device}"
+    ) as bar:
+        for row in todo.itertuples():
+            img = Image.open(RAW_DIR / row.file).convert("RGB")
+            inputs = processor(images=img, return_tensors="pt").to(device)
+            with torch.no_grad():
+                out = model(**inputs)
+            res = processor.post_process_object_detection(
+                out, threshold=MIN_SCORE, target_sizes=[img.size[::-1]]
+            )[0]
+            birds = [
+                (s.item(), b.tolist())
+                for s, lab, b in zip(res["scores"], res["labels"], res["boxes"])
+                if lab.item() == BIRD_ID
+            ]
+            rec = {"file": row.file, "n_birds": len(birds), "crop": None}
+            if birds:
+                score, box = max(birds)
+                area = (box[2] - box[0]) * (box[3] - box[1]) / (img.size[0] * img.size[1])
+                dest = CROP_DIR / row.file
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                square_crop(img, box).save(dest, quality=92)
+                rec.update(crop=row.file, score=score, box_area=area)
+            records.append(rec)
+            bar.update(subtitle=f"device: {device} | {len(records)}/{len(todo)} | {row.file}")
 
     crops = pd.concat([prev, pd.DataFrame(records)], ignore_index=True)
     meta.merge(crops, on="file").to_csv(prev_path, index=False)
     print(
-        f"{len(todo)} images processed, {crops['crop'].notna().sum()}/{len(crops)} with a bird box"
+        f"device: {device}"
+        + (f" ({torch.cuda.get_device_name(0)})" if device == "cuda" else " (no GPU found)")
+        + f"\n{len(todo)} images processed, {crops['crop'].notna().sum()}/{len(crops)} with a bird box"
     )
 
 

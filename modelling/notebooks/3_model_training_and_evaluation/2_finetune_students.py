@@ -191,6 +191,8 @@ def _(
     y,
 ):
     torch.set_num_threads(N_THREADS)
+    # On ROCm, PyTorch reports an AMD GPU as `cuda`.
+    DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
     def make_transforms(name):
         """Train and eval transforms. The normalization comes from the model's own
@@ -231,9 +233,9 @@ def _(
         model.eval()
         probs, losses = [], []
         for xb, yb in dl:
-            logits = model(xb)
-            losses.append(loss_fn(logits, yb).item() * len(yb))
-            probs.append(logits.softmax(1).numpy())
+            logits = model(xb.to(DEVICE))
+            losses.append(loss_fn(logits, yb.to(DEVICE)).item() * len(yb))
+            probs.append(logits.softmax(1).cpu().numpy())
         return sum(losses) / sum(len(p) for p in probs), np.concatenate(probs)
 
     def finetune(name, fold, on_epoch=None, force=False):
@@ -246,7 +248,7 @@ def _(
         torch.manual_seed(SEED + fold)
         model = timm.create_model(
             STUDENTS[name], pretrained=True, num_classes=len(CLASSES), drop_rate=DROP_RATE
-        )
+        ).to(DEVICE)
         # timm initialises the last layer with a uniform range of 1/sqrt(n_outputs) = 0.5
         # for 4 classes. On 1280 features of norm ~15 that gives logits of std ~4.5 and a
         # starting loss of 3.7 (chance is 1.39), which wrecks the first updates.
@@ -290,7 +292,7 @@ def _(
             running = 0.0
             for xb, yb in tr_dl:
                 opt.zero_grad()
-                loss = loss_fn(model(xb), yb)
+                loss = loss_fn(model(xb.to(DEVICE)), yb.to(DEVICE))
                 loss.backward()
                 opt.step()
                 sched.step()
