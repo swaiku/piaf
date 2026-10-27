@@ -89,7 +89,7 @@ The main topic is model distillation (the "optimization of ML models" item in th
 | Technique | Where |
 |---|---|
 | Distillation | large teacher, lightweight student (`modelling/`) |
-| Quantization | post-training quantization, then ONNX and TFLite export (`modelling/`) |
+| Quantization | post-training quantization, then ONNX and LiteRT export (`modelling/`) |
 | Continual learning | weekly retraining on corrected photos (`infra/`, `.github/`) |
 | Human in the loop | user corrections, active selection of photos to relabel (`pigeon-api/`, `monitoring/`) |
 | Monitoring and drift | phone telemetry, embedding drift (`monitoring/`) |
@@ -288,7 +288,7 @@ Each person owns one block end to end, which also shows each member's contributi
 | | Member | Role | Main deliverables |
 |---|---|---|---|
 | P1 | [OyoHush](https://github.com/OyoHush) | Data and detection (counting) | versioned datasets (DVC), fine-tuned detector, counting evaluation, frozen test set |
-| P2 | [Swaiku](https://github.com/Swaiku) | Classification, distillation, release | teacher, student, distillation, quantization, ONNX/TFLite export, `pigeon-predictor`, release builds |
+| P2 | [Swaiku](https://github.com/Swaiku) | Classification, distillation, release | teacher, student, distillation, quantization, ONNX/LiteRT export, `pigeon-predictor`, release builds |
 | P3 | [ismaboyyy](https://github.com/ismaboyyy) | Platform: API, cloud, CI/CD, OTA | `pigeon-api`, Docker, cloud deployment, release registry and channels, automated retraining pipeline |
 | P4 | [SantaHey](https://github.com/SantaHey) | Monitoring, feedback loop, app | telemetry, Grafana, drift, alerts, active selection, mobile app spec and follow-up |
 

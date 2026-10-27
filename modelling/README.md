@@ -35,7 +35,7 @@ modelling/
 | 6 | `train_student_baseline` | P2 | crops → student trained alone (the reference without distillation) |
 | 7 | `distill_student` | P2 | teacher and crops → distilled student |
 | 8 | `eval_classifier` | P2 | models and test set → accuracy, confusion matrix, abstention coverage and precision |
-| 9 | `quantize_export` | P2 | models → quantized ONNX and TFLite |
+| 9 | `quantize_export` | P2 | models → quantized ONNX and LiteRT |
 | 10 | `evaluate_exported` | P2 | exported models and test set → accuracy loss, size, latency |
 | 11 | `build_release` | P2 | models and metrics → `releases/<version>/` and `manifest.json` (see `contracts/`) |
 | 12 | `promotion_gate` | P3, with P1 and P2 | challenger against champion on the frozen test set → decision |
@@ -53,12 +53,12 @@ modelling/
 ## P2: classification, distillation, release
 
 - [ ] Teacher (proposed: DINOv2-base, to be defined): a large model with a head, evaluated with abstention (confidence threshold against coverage and precision).
-- [ ] Student (to be defined): candidates are EfficientNet-Lite0 from timm (`tf_efficientnet_lite0`, designed for TFLite) and MobileNetV3-Large. Start from ImageNet weights, and pick by measured accuracy, size and latency.
+- [ ] Student (to be defined): candidates are EfficientNet-Lite0 from timm (`tf_efficientnet_lite0`, designed for LiteRT, formerly TFLite) and MobileNetV3-Large. Start from ImageNet weights, and pick by measured accuracy, size and latency.
 - [ ] Write the distillation loop in PyTorch: a loss that combines the teacher's soft labels (with a temperature) and the true labels.
 - [ ] Compare three models on the same data: the student alone, the distilled student and the teacher.
 - [ ] Add the `other` class (a few dozen images of other urban birds) and measure its effect.
 - [ ] Post-training quantization. Consider quantization-aware training only if the loss is too large.
-- [ ] Export to ONNX and TFLite, and check that exported outputs match the PyTorch outputs.
+- [ ] Export to ONNX and LiteRT, and check that exported outputs match the PyTorch outputs.
 - [ ] Write release building and the manifest, with P3.
 - [ ] Measure on a real phone: size, time per photo, memory, with P4 and the app.
 
