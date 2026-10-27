@@ -17,9 +17,7 @@ uv sync --extra rocm     # AMD GPU (ROCm)
 uv sync --extra cu128    # NVIDIA GPU (CUDA 12.8)
 ```
 
-This also installs the export tools (ONNX, `onnx2tf`, TensorFlow, the LiteRT interpreter), which the `quantize_export` and `evaluate_exported` stages need. TensorFlow is large, so the first install takes a while.
-
-> **Import order.** In one Python process, `import torch` must come **before** `import tensorflow`. The other order crashes with `free(): invalid pointer` (seen with TensorFlow 2.21 and PyTorch 2.14). The export notebook is safe because it imports PyTorch first and runs `onnx2tf` in a separate process; keep that in mind for the pipeline scripts.
+This also installs the export tools (`litert-torch`, `ai-edge-quantizer`, the LiteRT interpreter), which the `quantize_export` and `evaluate_exported` stages need. PyTorch is converted straight to `.tflite`; TensorFlow and ONNX are not installed. `litert-torch` requires `torch<2.15`.
 
 To check that the GPU is seen (on ROCm, PyTorch reports an AMD GPU as `cuda`):
 
@@ -51,7 +49,7 @@ uv run python notebooks/3_model_training_and_evaluation/1_candidates.py        #
 | 5 | `2_exploratory_data_analysis/1_species_eda.py` | Class balance, sizes, duplicates, licenses | 1 |
 | 6 | `3_model_training_and_evaluation/1_candidates.py` | Compares teachers and students with a linear probe, caches the features | 3 |
 | 7 | `3_model_training_and_evaluation/2_finetune_students.py` | Sandbox to try a fine-tuning recipe on one fold. Not the final training | 6 |
-| 8 | `3_model_training_and_evaluation/3_export_formats.py` | Converts the students to ONNX and LiteRT and compares answers, size and speed | 6 |
+| 8 | `3_model_training_and_evaluation/3_export_formats.py` | Converts the students to LiteRT and compares answers, size and speed | 6 |
 | 9 | `3_model_training_and_evaluation/4_distillation.py` | Controlled test: student alone against distilled student. Uses the GPU if there is one | 3 |
 
 The notebooks are for exploration. The final training, distillation, quantization and export are pipeline stages (table below), written as scripts once the data split is fixed.
@@ -98,7 +96,7 @@ modelling/
 | 6 | `train_student_baseline` | P2 | crops → student trained alone (the reference without distillation) |
 | 7 | `distill_student` | P2 | teacher and crops → distilled student |
 | 8 | `eval_classifier` | P2 | models and test set → accuracy, confusion matrix, abstention coverage and precision |
-| 9 | `quantize_export` | P2 | models → quantized ONNX and LiteRT |
+| 9 | `quantize_export` | P2 | models → quantized LiteRT |
 | 10 | `evaluate_exported` | P2 | exported models and test set → accuracy loss, size, latency |
 | 11 | `build_release` | P2 | models and metrics → `releases/<version>/` and `manifest.json` (see `contracts/`) |
 | 12 | `promotion_gate` | P3, with P1 and P2 | challenger against champion on the frozen test set → decision |
@@ -121,9 +119,34 @@ modelling/
 - [ ] Compare three models on the same data: the student alone, the distilled student and the teacher.
 - [ ] Add the `other` class (a few dozen images of other urban birds) and measure its effect.
 - [ ] Post-training quantization. Consider quantization-aware training only if the loss is too large.
-- [ ] Export to ONNX and LiteRT, and check that exported outputs match the PyTorch outputs.
+- [ ] Export to LiteRT, and check that exported outputs match the PyTorch outputs.
 - [ ] Write release building and the manifest, with P3.
 - [ ] Measure on a real phone: size, time per photo, memory, with P4 and the app.
+
+### Distillation test: results
+
+Run with `4_distillation.py` on 802 reviewed iNaturalist crops: 5 folds grouped by observer, 5 seeds per fold, the same fine-tuning recipe for every run, `ALPHA = 0.5`, `TEMPERATURE = 3`, teacher logits out-of-fold. The teacher is a linear probe on frozen DINOv2-base. Scores are macro-F1 on the validation crops, averaged over the seeds and then over the folds.
+
+| Student | Alone | Distilled | Gain | Folds won | Distilled / teacher |
+|---|---|---|---|---|---|
+| EfficientNet-Lite0 | 0.768 | 0.795 | +0.027 | 4/5 | 85% |
+| MobileNetV3-Large | 0.762 | 0.791 | +0.029 | 5/5 | 85% |
+| MobileNetV4-Conv-Small | 0.731 | 0.763 | +0.032 | 5/5 | 82% |
+| Teacher (DINOv2-base probe) | 0.936 | | | | |
+
+Distillation adds about 3 points of F1 to every student and wins in 14 folds out of 15. That is right at the notebook's noise margin (0.03): clear for MobileNetV4-Conv-Small, borderline for the other two.
+
+The students are still 14 to 17 points below the teacher. A fine-tuned student is barely better than a linear probe on its own frozen features (0.73 to 0.76), and distillation closes only about a sixth of the gap. Answering every photo, no student reaches 90% of the teacher's score, which would need about 0.84. The best has 0.795.
+
+The target in the root README also lets the app skip uncertain photos. If a student answers only the 80% of crops it is most sure about, its accuracy is 0.85 to 0.88, against 0.983 for the teacher, so 86% to 90% of it. Distilled EfficientNet-Lite0 (0.884) sits exactly at 90%, the other two are below.
+
+So the target is reachable, but only just. Things we have not checked:
+
+- `ALPHA` and `TEMPERATURE` are common defaults and were not tuned. The in-sample teacher logits were not run.
+- We did not look at which species get confused.
+- Everything here is cross-validation on iNaturalist photos. The frozen test set and phone photos do not exist yet, so real accuracy may be lower.
+- The accuracy lost to quantization is not measured on these models yet (`3_export_formats.py`).
+- DINOv2-base is a reference only. It is far above the 20 MB limit and will not ship.
 
 ## Experiment tracking
 
