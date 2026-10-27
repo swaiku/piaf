@@ -57,6 +57,7 @@ def _(mo):
 
     - Same data and **same 5 folds** (grouped by observer) as the probe, so the scores compare directly.
     - Each fold is trained once and cached in `data/interim/finetune/`. Pressing **Train** again skips folds already done, and changing the parameters below trains new ones.
+    - Recipe: the new head is trained alone for `HEAD_EPOCHS`, then the whole network is fine-tuned with a small learning rate for the backbone and an optional multiplier for the head (`HEAD_LR_MULT`). Each model is normalized with its own pretrained mean and std. The new head is re-initialised with small weights: timm's default init gives a starting loss of 3.7 (chance is 1.39), which made a first version score below the linear probe.
     - The score reported for a fold is the **last epoch**, not the best one, so the held-out fold is never used to pick anything.
     - By default **Train** runs the full cross-validation: both students on all 5 folds, about 40 minutes on this CPU (MobileNetV3 ~10 min, EfficientNet-Lite0 ~30 min). Lower the slider or untick a student for a quick look. The notebook stays usable while it runs: epochs are logged and each finished fold is saved.
     """)
@@ -74,11 +75,15 @@ def _(Path):
     STUDENTS = {
         "mobilenetv3_large": "mobilenetv3_large_100.ra_in1k",
         "efficientnet_lite0": "tf_efficientnet_lite0.in1k",
+        "mobilenetv4_conv_small": "mobilenetv4_conv_small.e2400_r224_in1k",
     }
     TEACHER_PROBE = "dinov2_base"  # reference: linear probe on frozen features
-    EPOCHS = 10
+    EPOCHS = 15
     BATCH_SIZE = 32
-    LR = 5e-4  # peak learning rate of the one-cycle schedule
+    LR = 3e-4  # peak learning rate of the pretrained backbone (one-cycle schedule)
+    HEAD_LR_MULT = 1  # the new classification head learns this many times faster
+    HEAD_INIT_STD = 0.01  # timm's own head init is far too large for 4 classes (see below)
+    HEAD_EPOCHS = 1  # first epochs: backbone frozen, only the new head is trained
     WEIGHT_DECAY = 1e-2
     LABEL_SMOOTHING = 0.1
     DROP_RATE = 0.2
@@ -93,6 +98,9 @@ def _(Path):
         EPOCHS,
         FEAT_DIR,
         FT_DIR,
+        HEAD_EPOCHS,
+        HEAD_INIT_STD,
+        HEAD_LR_MULT,
         LABEL_SMOOTHING,
         LR,
         N_SPLITS,
@@ -141,7 +149,12 @@ def _(
         _d = dict(zip(_z["files"].tolist(), _z["feats"]))
         return np.stack([_d[_f] for _f in meta["crop"]])
 
-    feats = {_n: _load_feats(_n) for _n in [*STUDENTS, TEACHER_PROBE]}
+    # a model without cached features (1_candidates.py not run for it yet) just has no probe
+    feats = {
+        _n: _load_feats(_n)
+        for _n in [*STUDENTS, TEACHER_PROBE]
+        if (FEAT_DIR / f"{_n}_crop.npz").exists()
+    }
     print(f"{len(meta)} crops, folds of {[len(_v) for _, _v in folds]} images")
     return feats, folds, images, y
 
@@ -153,6 +166,9 @@ def _(
     DROP_RATE,
     EPOCHS,
     FT_DIR,
+    HEAD_EPOCHS,
+    HEAD_INIT_STD,
+    HEAD_LR_MULT,
     LABEL_SMOOTHING,
     LR,
     N_THREADS,
@@ -172,22 +188,27 @@ def _(
     y,
 ):
     torch.set_num_threads(N_THREADS)
-    _mean, _std = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
-    train_tf = T.Compose(
-        [
-            T.RandomResizedCrop(224, scale=(0.6, 1.0), ratio=(0.9, 1.1)),
-            T.RandomHorizontalFlip(),
-            T.ColorJitter(0.2, 0.2, 0.2),
-            T.ToTensor(),
-            T.Normalize(_mean, _std),
-        ]
-    )
-    eval_tf = T.Compose([T.ToTensor(), T.Normalize(_mean, _std)])
+
+    def make_transforms(name):
+        """Train and eval transforms. The normalization comes from the model's own
+        pretrained config: tf_efficientnet_lite0 expects 0.5/0.5, not the ImageNet values."""
+        cfg = timm.create_model(STUDENTS[name], pretrained=False).pretrained_cfg
+        norm = T.Normalize(cfg["mean"], cfg["std"])
+        train = T.Compose(
+            [
+                T.RandomResizedCrop(224, scale=(0.6, 1.0), ratio=(0.9, 1.1)),
+                T.RandomHorizontalFlip(),
+                T.ColorJitter(0.2, 0.2, 0.2),
+                T.ToTensor(),
+                norm,
+            ]
+        )
+        return train, T.Compose([T.ToTensor(), norm])
 
     class CropDataset(torch.utils.data.Dataset):
-        def __init__(self, idx, train):
+        def __init__(self, idx, tf):
             self.idx = idx
-            self.tf = train_tf if train else eval_tf
+            self.tf = tf
 
         def __len__(self):
             return len(self.idx)
@@ -197,7 +218,10 @@ def _(
             return self.tf(images[j]), int(y[j])
 
     def run_path(name, fold):
-        return FT_DIR / f"{name}_e{EPOCHS}_lr{LR}_f{fold}.npz"
+        return (
+            FT_DIR
+            / f"{name}_e{EPOCHS}_lr{LR}_h{HEAD_EPOCHS}_m{HEAD_LR_MULT}_s{HEAD_INIT_STD}_f{fold}.npz"
+        )
 
     @torch.no_grad()
     def evaluate(model, dl, loss_fn):
@@ -219,20 +243,46 @@ def _(
         model = timm.create_model(
             STUDENTS[name], pretrained=True, num_classes=len(CLASSES), drop_rate=DROP_RATE
         )
+        # timm initialises the last layer with a uniform range of 1/sqrt(n_outputs) = 0.5
+        # for 4 classes. On 1280 features of norm ~15 that gives logits of std ~4.5 and a
+        # starting loss of 3.7 (chance is 1.39), which wrecks the first updates.
+        head_layer = model.get_classifier()
+        nn.init.normal_(head_layer.weight, std=HEAD_INIT_STD)
+        nn.init.zeros_(head_layer.bias)
+        train_tf, eval_tf = make_transforms(name)
         tr_dl = torch.utils.data.DataLoader(
-            CropDataset(tr_idx, True), batch_size=BATCH_SIZE, shuffle=True, drop_last=True
+            CropDataset(tr_idx, train_tf), batch_size=BATCH_SIZE, shuffle=True, drop_last=True
         )
-        va_dl = torch.utils.data.DataLoader(CropDataset(va_idx, False), batch_size=64)
-        opt = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
+        va_dl = torch.utils.data.DataLoader(CropDataset(va_idx, eval_tf), batch_size=64)
+        head = list(model.get_classifier().parameters())
+        head_ids = {id(p) for p in head}
+        backbone = [p for p in model.parameters() if id(p) not in head_ids]
+        opt = torch.optim.AdamW(
+            [
+                {"params": backbone, "lr": LR},
+                {"params": head, "lr": LR * HEAD_LR_MULT},
+            ],
+            weight_decay=WEIGHT_DECAY,
+        )
         sched = torch.optim.lr_scheduler.OneCycleLR(
-            opt, max_lr=LR, total_steps=EPOCHS * len(tr_dl), pct_start=0.15
+            opt,
+            max_lr=[LR, LR * HEAD_LR_MULT],
+            total_steps=EPOCHS * len(tr_dl),
+            pct_start=0.15,
         )
         loss_fn = nn.CrossEntropyLoss(label_smoothing=LABEL_SMOOTHING)
         plain_loss = nn.CrossEntropyLoss()
         hist = []
         for epoch in range(1, EPOCHS + 1):
             t0 = time.perf_counter()
-            model.train()
+            head_only = epoch <= HEAD_EPOCHS
+            for p in backbone:
+                p.requires_grad = not head_only
+            # frozen backbone: keep it in eval mode so its BatchNorm statistics do not drift
+            if head_only:
+                model.eval()
+            else:
+                model.train()
             running = 0.0
             for xb, yb in tr_dl:
                 opt.zero_grad()
@@ -343,7 +393,7 @@ def _(
                     "model": _name,
                     "fold": _k,
                     "kind": "linear probe",
-                    "f1": macro_f1(_va, probe_fold(_name, _k)),
+                    "f1": macro_f1(_va, probe_fold(_name, _k)) if _name in feats else np.nan,
                 },
                 {
                     "model": _name,

@@ -72,6 +72,8 @@ def _(Path, sns, torch):
         "dinov2_base": ("hf", "facebook/dinov2-base", "teacher"),
         "efficientnet_lite0": ("timm", "tf_efficientnet_lite0.in1k", "student"),
         "mobilenetv3_large": ("timm", "mobilenetv3_large_100.ra_in1k", "student"),
+        # conv variant (no attention): the hybrid ones are harder to export to TFLite
+        "mobilenetv4_conv_small": ("timm", "mobilenetv4_conv_small.e2400_r224_in1k", "student"),
     }
     SEED = 0
     N_SPLITS = 5
@@ -106,8 +108,15 @@ def _(CLASSES, CROP_DIR, REVIEW_CSV, pd):
 
 @app.cell
 def _(AutoModel, CANDIDATES, Image, np, timm, torch):
-    MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
-    STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+    IMAGENET = np.array([[0.485, 0.456, 0.406], [0.229, 0.224, 0.225]], dtype=np.float32)
+
+    def norm_for(name):
+        """(mean, std) the model was pretrained with. tf_efficientnet_lite0 uses 0.5/0.5."""
+        kind, hub_id, _ = CANDIDATES[name]
+        if kind == "hf":
+            return IMAGENET
+        cfg = timm.create_model(hub_id, pretrained=False).pretrained_cfg
+        return np.array([cfg["mean"], cfg["std"]], dtype=np.float32)
 
     def load_backbone(name):
         kind, hub_id, _ = CANDIDATES[name]
@@ -117,7 +126,8 @@ def _(AutoModel, CANDIDATES, Image, np, timm, torch):
         m = timm.create_model(hub_id, pretrained=True, num_classes=0).eval()
         return m, m
 
-    def to_tensor(paths, root, size=224):
+    def to_tensor(paths, root, norm, size=224):
+        mean, std = norm
         arr = [
             (
                 np.asarray(
@@ -125,14 +135,14 @@ def _(AutoModel, CANDIDATES, Image, np, timm, torch):
                     dtype=np.float32,
                 )
                 / 255.0
-                - MEAN
+                - mean
             )
-            / STD
+            / std
             for p in paths
         ]
         return torch.from_numpy(np.stack(arr)).permute(0, 3, 1, 2)
 
-    return load_backbone, to_tensor
+    return IMAGENET, load_backbone, norm_for, to_tensor
 
 
 @app.cell
@@ -140,9 +150,11 @@ def _(
     CANDIDATES,
     CROP_DIR,
     FEAT_DIR,
+    IMAGENET,
     RAW_DIR,
     load_backbone,
     meta,
+    norm_for,
     np,
     to_tensor,
     torch,
@@ -151,21 +163,31 @@ def _(
 
     def extract(name, files, root, tag):
         """Features for `files`, cached by file name so a changed dataset only recomputes
-        the images that are new."""
+        the images that are new. The cache also stores the normalization it was computed
+        with: a cache made with another normalization is discarded (caches written before
+        this check always used the ImageNet values)."""
+        norm = norm_for(name)
         cache = FEAT_DIR / f"{name}_{tag}.npz"
         known = {}
         if cache.exists():
             _z = np.load(cache, allow_pickle=False)
-            known = dict(zip(_z["files"].tolist(), _z["feats"]))
+            _old_norm = _z["norm"] if "norm" in _z.files else IMAGENET
+            if np.allclose(_old_norm, norm):
+                known = dict(zip(_z["files"].tolist(), _z["feats"]))
         missing = [f for f in files if f not in known]
         if missing:
             _, fwd = load_backbone(name)
             for i in range(0, len(missing), 32):
                 batch = missing[i : i + 32]
                 with torch.no_grad():
-                    out = fwd(to_tensor(batch, root)).numpy()
+                    out = fwd(to_tensor(batch, root, norm)).numpy()
                 known.update(zip(batch, out))
-            np.savez(cache, files=np.array(list(known)), feats=np.stack(list(known.values())))
+            np.savez(
+                cache,
+                files=np.array(list(known)),
+                feats=np.stack(list(known.values())),
+                norm=norm,
+            )
         return np.stack([known[f] for f in files])
 
     crop_files = meta["crop"].tolist()
