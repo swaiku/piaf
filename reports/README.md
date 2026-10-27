@@ -36,7 +36,7 @@ The seminar covers the advanced topic, the SMART goals and the baseline implemen
 
 - [ ] 8 minutes of content and 3 minutes of questions.
 - [ ] A demo or a screenshot of the baseline (iteration 1).
-- [ ] The known limits: the size of the test sets and the little data from the real camera.
+- [ ] The known limits: the size of the test sets and the little data from real phone photos.
 
 ## Final presentation
 

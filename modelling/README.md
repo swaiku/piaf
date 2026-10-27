@@ -27,7 +27,7 @@ modelling/
 
 | # | Stage | Owner | Input → output |
 |---|---|---|---|
-| 1 | `prepare_detection_data` | P1 | RoverPi (COCO) and camera photos → detection set (train, valid, test) |
+| 1 | `prepare_detection_data` | P1 | RoverPi (COCO) and phone photos → detection set (train, valid, test) |
 | 2 | `prepare_species_data` | P1 | iNaturalist and `other` → crops per class, split without leakage |
 | 3 | `train_detector` | P1 | detection set → fine-tuned detector (proposed: YOLO26n) |
 | 4 | `eval_detector` | P1 | detector and test set → counting error, recall, precision |
@@ -45,7 +45,7 @@ modelling/
 - [ ] Lay out the data (`data/README.md`) and version it with DVC, using a Google Cloud Storage remote.
 - [ ] Write the counting evaluation: mean error, exact-count rate, rate within one pigeon, and box precision and recall.
 - [ ] Fine-tune a detector (proposed: YOLO26n, to be defined) on `roverpi/train` (912 images, 3,645 boxes). Evaluate on `valid` and `test`.
-- [ ] Annotate about thirty photos from the real camera (count and species per pigeon) to test the full pipeline. Group photos are missing from the current sets.
+- [ ] Annotate about thirty photos taken with a phone (count and species per pigeon) to test the full pipeline. Group photos are missing from the current sets.
 - [ ] Build the frozen test set: never used for training, never changed, shared by all models.
 - [ ] Split by photographer so the same person does not appear in training and test.
 - [ ] Define with P4 how user corrections enter the data.

@@ -37,7 +37,7 @@ def _(Path):
     # No share-alike (cc-by-sa) and no non-commercial: CC0 needs no credit, CC-BY needs
     # the credit listed in data/ATTRIBUTIONS.md (see 4_attributions.py).
     LICENSES = "cc0,cc-by"
-    # Rough Europe box, to match where the camera will be.
+    # Rough Europe box, to match where the phone photos will be taken.
     BBOX = {"swlat": 36, "swlng": -10, "nelat": 60, "nelng": 30}
     API = "https://api.inaturalist.org/v1/observations"
 

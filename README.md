@@ -77,7 +77,7 @@ This is a project for the MachLeData (MLOps) course. The repository has no imple
 
 ### Use case
 
-- Input: a photo, at most one every 10 seconds, probably from a fixed camera.
+- Input: a photo, at most one every 10 seconds, taken by a user with their phone.
 - Output: the number of pigeons, and for each one a species from four classes: `feral pigeon`, `wood pigeon`, `collared dove` and `other`.
 - When confidence is low, the model answers `other` instead of guessing.
 - Out of scope: plumage morphs, age, sex, rings and injuries. No dataset exists for them. They could come later.

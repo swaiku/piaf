@@ -47,7 +47,7 @@ The course says to track embeddings for images instead of pixels.
 - Tools named in the course: Evidently AI and alibi-detect.
 - Embeddings come either from telemetry (a reduced vector sent by the app) or from photos uploaded with consent and embedded on the server with `pigeon-predictor`.
 
-The course lists sudden, gradual and recurring drift. A new camera is sudden, the season or the light is gradual, and day and night recur. The type of drift affects how often we retrain.
+The course lists sudden, gradual and recurring drift. A new phone model or camera app update is sudden, the season or the light is gradual, and day and night recur. The type of drift affects how often we retrain.
 
 ## Automatic triggers (the core of level 4)
 
@@ -69,7 +69,7 @@ Active selection picks, among the uploaded photos, those with low confidence or 
 
 - With few users there are few statistics. Deciding a promotion or a rollback on a handful of photos is fragile, so automatic decisions need a minimum sample size.
 - There is no true ground truth in production. The correction rate and the audit are proxies.
-- During development there will probably be no real traffic. We need a traffic simulator that replays photos (the test set, camera photos) to `/telemetry` the way the app would, then injects artificial drift (night photos, blur, a new camera, a species absent from training). This is how we show that detection and the trigger work.
+- During development there will probably be no real traffic. We need a traffic simulator that replays photos (the test set, phone photos) to `/telemetry` the way the app would, then injects artificial drift (night photos, blur, a new phone model, a species absent from training). This is how we show that detection and the trigger work.
 
 ## Privacy
 
