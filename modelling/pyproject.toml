@@ -14,17 +14,10 @@ dependencies = [
     "scikit-learn>=1.5",
     "timm>=1.0",
     "transformers>=4.46",
-    # export to ONNX and LiteRT (quantize_export and evaluate_exported stages)
-    "onnx>=1.17",
-    "onnxruntime>=1.20",
-    "onnxscript",
-    "onnx2tf>=1.26",
-    "onnxsim",
-    "onnx-graphsurgeon",
-    "sng4onnx",
-    "tensorflow>=2.18",
-    "tf-keras",
+    # export to LiteRT (quantize_export and evaluate_exported stages)
+    "litert-torch>=0.10",
     "ai-edge-litert",
+    "ai-edge-quantizer",
     "psutil",
 ]
 
