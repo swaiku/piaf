@@ -26,13 +26,14 @@ def _(mo):
 
     `data/raw/` is ignored by Git. The download is **incremental**: images already in `metadata.csv` are kept (so the manual review in `3_review_images.py` stays valid), images whose license is no longer accepted are deleted, and only the missing images are fetched.
     """)
+    return
 
 
 @app.cell
 def _(Path):
     # --- Parameters ---------------------------------------------------------
     RAW_DIR = Path(__file__).resolve().parents[2] / "data" / "raw" / "inat"
-    PER_TAXON = 150  # images per taxon (target classes)
+    PER_TAXON = 200  # images per taxon (target classes)
     PER_OTHER_TAXON = 40  # images per taxon in the `other` class
     # No share-alike (cc-by-sa) and no non-commercial: CC0 needs no credit, CC-BY needs
     # the credit listed in data/ATTRIBUTIONS.md (see 4_attributions.py).
@@ -182,6 +183,7 @@ def _(RAW_DIR, ThreadPoolExecutor, meta, requests):
     meta["downloaded"] = ok
     meta[meta["downloaded"]].to_csv(RAW_DIR / "metadata.csv", index=False)
     print(f"{sum(ok)}/{len(ok)} images on disk in {RAW_DIR}")
+    return
 
 
 if __name__ == "__main__":
