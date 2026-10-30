@@ -26,7 +26,6 @@ def _(mo):
 
     `data/raw/` is ignored by Git. The download is **incremental**: images already in `metadata.csv` are kept (so the manual review in `3_review_images.py` stays valid), images whose license is no longer accepted are deleted, and only the missing images are fetched.
     """)
-    return
 
 
 @app.cell
@@ -183,7 +182,6 @@ def _(RAW_DIR, ThreadPoolExecutor, meta, requests):
     meta["downloaded"] = ok
     meta[meta["downloaded"]].to_csv(RAW_DIR / "metadata.csv", index=False)
     print(f"{sum(ok)}/{len(ok)} images on disk in {RAW_DIR}")
-    return
 
 
 if __name__ == "__main__":

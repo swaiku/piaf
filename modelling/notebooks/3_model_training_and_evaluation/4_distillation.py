@@ -72,7 +72,6 @@ def _(mo):
 
     **To run it on another machine.** It needs `data/interim/inat_crops/`, `data/curation/inat_review.csv` (both produced by the `1_data_preparation` notebooks, `data/` is not in Git) and internet access the first time for the pretrained weights. It uses the GPU when there is one: install the matching PyTorch with `uv sync --extra rocm` (AMD), `--extra cu128` (NVIDIA) or `--extra cpu`. On ROCm, PyTorch reports the GPU as `cuda`, so the code needs no change. The DINOv2 features are computed here if they are not cached.
     """)
-    return
 
 
 @app.cell
@@ -600,7 +599,6 @@ def _(mo, per_fold, plt, results, sns):
     _axes[1].legend(title="fold", fontsize=8)
     _fig.tight_layout()
     mo.vstack([mo.md("## Paired comparison"), _fig])
-    return
 
 
 @app.cell
@@ -622,7 +620,6 @@ def _(hist, mo, plt, sns):
             _fig,
         ]
     )
-    return
 
 
 @app.cell
@@ -656,7 +653,6 @@ def _(folds, mo, np, pd, plt, sns, teacher_logits):
             _fig,
         ]
     )
-    return
 
 
 if __name__ == "__main__":
