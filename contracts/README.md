@@ -21,7 +21,7 @@ Published with every release in the bucket. Fields to define:
 | `version` | SemVer of the release, for example `1.4.0` |
 | `channel` | `stable` or `canary` |
 | `created_at` | creation date |
-| `files[]` | per file: name, role (`detector` or `classifier`), format (`tflite` or `onnx`), URL, size, SHA-256 |
+| `files[]` | per file: name, role (`detector` or `classifier`), format (`litert`, a `.tflite` file, or `onnx`), URL, size, SHA-256 |
 | `classes[]` | the four classes, in the order of the classifier outputs |
 | `input` | input size of the detector and the classifier, normalization |
 | `thresholds` | detection threshold, abstention confidence threshold, NMS threshold |

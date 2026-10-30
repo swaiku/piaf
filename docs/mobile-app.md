@@ -13,9 +13,9 @@ Owner of the follow-up: P4. The app is not in this repository. It depends only o
 
 ## Stack
 
-The app is built with Flutter and runs the models with TFLite, on Android and iOS.
+The app is built with Flutter and runs the models with LiteRT (the new name of TensorFlow Lite, same `.tflite` files), on Android and iOS. The plan is to use the [`flutter_litert`](https://pub.dev/packages/flutter_litert) package, to be confirmed by a first test on a phone.
 
-A web build is an optional extra test. As far as we know, the Flutter TFLite plugins do not run in the browser, so a web test needs another runtime (ONNX Runtime Web or TF.js) and is a separate small prototype, not the same code. It is useful for demos without installing anything, and the course lists the browser as an edge target.
+A web build is an optional extra test. The `flutter_litert` page lists Web among its supported platforms, so the same code might run in the browser. This is not tested: if it does not work, a web test needs another runtime (ONNX Runtime Web or TF.js) and is a separate small prototype, not the same code. It is useful for demos without installing anything, and the course lists the browser as an edge target.
 
 Nobody has measured inference time on a phone or in a browser. Test it early.
 

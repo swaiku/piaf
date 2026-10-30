@@ -25,7 +25,7 @@ pigeon-predictor/
 - [ ] Define the `Model` protocol and the output structure, with P3 for the API and P4 for telemetry.
 - [ ] Load a release from a local folder or from the bucket, checking the manifest's SHA-256 values.
 - [ ] Build the pipeline: detector, crops, classifier, then the abstention threshold.
-- [ ] Support PyTorch (the reference), ONNX and TFLite so outputs can be compared with the phone.
+- [ ] Support PyTorch (the reference), ONNX and LiteRT so outputs can be compared with the phone.
 - [ ] Tests: exported outputs against PyTorch on fixed images, an image with no pigeon, an image with many pigeons, an invalid image.
 - [ ] Expose the classifier embedding, which `monitoring/` needs for drift detection.
 - [ ] Publish it as an installable package that the API depends on (a uv workspace dependency).

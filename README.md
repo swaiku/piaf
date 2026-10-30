@@ -77,7 +77,7 @@ This is a project for the MachLeData (MLOps) course. The repository has no imple
 
 ### Use case
 
-- Input: a photo, at most one every 10 seconds, probably from a fixed camera.
+- Input: a photo, at most one every 10 seconds, taken by a user with their phone.
 - Output: the number of pigeons, and for each one a species from four classes: `feral pigeon`, `wood pigeon`, `collared dove` and `other`.
 - When confidence is low, the model answers `other` instead of guessing.
 - Out of scope: plumage morphs, age, sex, rings and injuries. No dataset exists for them. They could come later.
@@ -89,7 +89,7 @@ The main topic is model distillation (the "optimization of ML models" item in th
 | Technique | Where |
 |---|---|
 | Distillation | large teacher, lightweight student (`modelling/`) |
-| Quantization | post-training quantization, then ONNX and TFLite export (`modelling/`) |
+| Quantization | post-training quantization, then ONNX and LiteRT export (`modelling/`) |
 | Continual learning | weekly retraining on corrected photos (`infra/`, `.github/`) |
 | Human in the loop | user corrections, active selection of photos to relabel (`pigeon-api/`, `monitoring/`) |
 | Monitoring and drift | phone telemetry, embedding drift (`monitoring/`) |
@@ -154,7 +154,7 @@ The stack follows the proposals in [Models](#models). Some of it is still to be 
 <!-- GETTING STARTED -->
 ## Getting Started
 
-The repository has no implementation yet, so there is nothing to run. This section describes how to prepare your machine for development.
+The pipeline is not implemented yet, but the exploration notebooks are in [modelling/](modelling/). This section describes how to prepare your machine for development, and [modelling/README.md](modelling/README.md#setup-and-run) explains how to install and run the notebooks.
 
 ### Prerequisites
 
@@ -223,7 +223,9 @@ Every target is a proposal. The numbers are to be set once we have measurements.
     - Counting: mean error at most 1 pigeon per image on the RoverPi test set
     - Species: to be measured
 - [ ] **Iteration 2**: distillation
-    - The student reaches at least 90% of the teacher's score, answering on at least 80% of photos
+    - Metric: accuracy on the 80% of photos where the model is most confident (top probability), computed for the teacher and the student on the same frozen test set
+    - The distilled student reaches at least 85% of the teacher's value on this metric (90% as a stretch goal), and beats the same student trained alone by at least 2 points of macro-F1
+    - Measured so far on cross-validation with iNaturalist photos: 86% to 90% of the teacher, and +2.7 to +3.2 points over the student alone (see `modelling/README.md`)
 - [ ] **Iteration 3**: quantization, release, OTA
     - Models at most 20 MB in total, at most 2 s per photo on a phone, at most 2 points of accuracy lost
 - [ ] **Iteration 4**: monitoring and closed loop
@@ -288,7 +290,7 @@ Each person owns one block end to end, which also shows each member's contributi
 | | Member | Role | Main deliverables |
 |---|---|---|---|
 | P1 | [OyoHush](https://github.com/OyoHush) | Data and detection (counting) | versioned datasets (DVC), fine-tuned detector, counting evaluation, frozen test set |
-| P2 | [Swaiku](https://github.com/Swaiku) | Classification, distillation, release | teacher, student, distillation, quantization, ONNX/TFLite export, `pigeon-predictor`, release builds |
+| P2 | [Swaiku](https://github.com/Swaiku) | Classification, distillation, release | teacher, student, distillation, quantization, ONNX/LiteRT export, `pigeon-predictor`, release builds |
 | P3 | [ismaboyyy](https://github.com/ismaboyyy) | Platform: API, cloud, CI/CD, OTA | `pigeon-api`, Docker, cloud deployment, release registry and channels, automated retraining pipeline |
 | P4 | [SantaHey](https://github.com/SantaHey) | Monitoring, feedback loop, app | telemetry, Grafana, drift, alerts, active selection, mobile app spec and follow-up |
 
