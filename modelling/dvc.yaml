@@ -26,3 +26,31 @@ stages:
     metrics:
       - data/processed/species/quality.json:
           cache: false
+  download_roverpi:
+    cmd: uv run python src/scripts/download_roverpi.py
+    deps:
+      - src/scripts/download_roverpi.py
+    params:
+      - download_roverpi
+    outs:
+      - data/raw/roverpi
+  prepare_detection_data:
+    cmd: uv run python src/scripts/prepare_detection_data.py
+    deps:
+      - src/scripts/prepare_detection_data.py
+      - src/scripts/prepare_species_data.py # reuses its perceptual hash
+      - data/raw/roverpi
+      - data/curation/roverpi_originals.csv
+      # frozen test set, created once with --freeze-test
+      - data/curation/detection_test_set.csv
+    params:
+      - prepare_detection_data
+    outs:
+      - data/processed/detection/images
+      - data/processed/detection/labels
+      - data/processed/detection/data.yaml
+      - data/processed/detection/metadata.csv
+      - data/processed/detection/excluded.csv
+    metrics:
+      - data/processed/detection/quality.json:
+          cache: false

@@ -33,6 +33,8 @@ The ROCm index in `pyproject.toml` is `rocm7.2`: if your ROCm is older, change t
 
 Then clean and split them with `uv run dvc repro prepare_species_data`. It excludes the photos rejected in the review, corrupt or too small files and duplicates, and splits by photographer into `data/processed/species/split.csv` (`train` with a cross-validation `fold`, or `test`). The test set is frozen in `data/curation/test_set.csv` (in Git): it never changes, and new photos of a test photographer are excluded. `uv run dvc metrics show` prints the quality report. The frozen test set was created once with `uv run python src/scripts/prepare_species_data.py --freeze-test`, which refuses to run again while the file exists.
 
+The detection data (RoverPi) comes from Roboflow and needs a free Roboflow API key: copy `.env.example` to `.env` (ignored by Git) and fill in `ROBOFLOW_API_KEY`. Then `uv run dvc repro prepare_detection_data` downloads RoverPi version 18 and keeps one image per photo, dropping the mosaics Roboflow generated. It then cleans and splits the photos (70/15/15, stratified by pigeon count) into YOLO format in `data/processed/detection/`. The frozen test set is `data/curation/detection_test_set.csv`. **RoverPi is not what its numbers suggest:** 952 images, but 344 photos (340 after removing duplicates) and 604 pigeons, mostly one per photo. Read [RoverPi: what is really in it](data/README.md#roverpi-what-is-really-in-it) before using it.
+
 ### 3. Run a notebook
 
 The notebooks are [marimo](https://marimo.io/) files (plain `.py`). Open one in the browser, or run it top to bottom without a UI:
@@ -107,7 +109,8 @@ modelling/
 
 - [ ] Lay out the data (`data/README.md`) and version it with DVC, using a Google Cloud Storage remote.
 - [x] Write the counting evaluation: mean error, exact-count rate, rate within one pigeon, and box precision and recall (`src/metrics/counting.py`, with a way to try every confidence threshold).
-- [ ] Fine-tune a detector (proposed: YOLO26n, to be defined) on `roverpi/train` (912 images, 3,645 boxes). Evaluate on `valid` and `test`.
+- [x] Prepare the detection data: stages `download_roverpi` and `prepare_detection_data` (one image per photo, quality checks, split stratified by count, frozen test set).
+- [ ] Fine-tune a detector (proposed: YOLO26n, to be defined) on `data/processed/detection/` train (238 RoverPi photos, 441 pigeons; the README used to say 912 images and 3,645 boxes, which counted Roboflow's generated copies, see `data/README.md`). Evaluate on `valid` and the frozen `test`.
 - [ ] Annotate about thirty photos taken with a phone (count and species per pigeon) to test the full pipeline. Group photos are missing from the current sets.
 - [ ] Build the frozen test set: never used for training, never changed, shared by all models.
 - [ ] Split by photographer so the same person does not appear in training and test.

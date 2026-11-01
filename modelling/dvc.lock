@@ -1,0 +1,171 @@
+schema: '2.0'
+stages:
+  download_inat:
+    cmd: uv run python src/scripts/download_inat.py
+    deps:
+    - path: data/curation/inat_review.csv
+      hash: md5
+      md5: cc80ff271eb357d11d9971f3dd570d11
+      size: 24097
+    - path: src/scripts/download_inat.py
+      hash: md5
+      md5: 8574824b9fd4ceb09b9a3e00ae2c6ba7
+      size: 6136
+    params:
+      params.yaml:
+        download_inat:
+          snapshot_date: '2026-10-27'
+          per_taxon: 200
+          per_other_taxon: 40
+          licenses:
+          - cc0
+          - cc-by
+          bbox:
+            swlat: 36
+            swlng: -10
+            nelat: 60
+            nelng: 30
+          taxa:
+            feral_pigeon:
+              3017: Columba livia
+            wood_pigeon:
+              3048: Columba palumbus
+            collared_dove:
+              2969: Streptopelia decaocto
+            other:
+              3033: Columba oenas
+              13858: Passer domesticus
+              144757: Corvus cornix
+              336399: Coloeus monedula
+              6930: Anas platyrhynchos
+              12716: Turdus merula
+              14850: Sturnus vulgaris
+    outs:
+    - path: data/raw/inat
+      hash: md5
+      md5: e2190ecc40b1906f650ee915fedef485.dir
+      size: 109385769
+      nfiles: 881
+  prepare_species_data:
+    cmd: uv run python src/scripts/prepare_species_data.py
+    deps:
+    - path: data/curation/inat_review.csv
+      hash: md5
+      md5: cc80ff271eb357d11d9971f3dd570d11
+      size: 24097
+    - path: data/curation/test_set.csv
+      hash: md5
+      md5: ca963a47d209efaadeedc89124efd8f5
+      size: 8159
+    - path: data/raw/inat
+      hash: md5
+      md5: e2190ecc40b1906f650ee915fedef485.dir
+      size: 109385769
+      nfiles: 881
+    - path: src/scripts/prepare_species_data.py
+      hash: md5
+      md5: e9f98075a46b8bc0e673b820e78b2b3b
+      size: 7837
+    params:
+      params.yaml:
+        prepare_species_data:
+          min_side: 200
+          dup_distance: 4
+          n_folds: 5
+          seed: 42
+    outs:
+    - path: data/processed/species/excluded.csv
+      hash: md5
+      md5: b2bb1cbbd941c24a021d32d027f106bd
+      size: 484
+    - path: data/processed/species/quality.json
+      hash: md5
+      md5: 59ede797d087301fc0fbf0ab1ce94cb5
+      size: 518
+    - path: data/processed/species/split.csv
+      hash: md5
+      md5: c978563f8640bf3ec56230a71a2e7298
+      size: 62050
+  download_roverpi:
+    cmd: uv run python src/scripts/download_roverpi.py
+    deps:
+    - path: src/scripts/download_roverpi.py
+      hash: md5
+      md5: 37fe7be90cace36212658e0b9e640922
+      size: 2263
+    params:
+      params.yaml:
+        download_roverpi:
+          workspace: reece
+          project: roverpi-v3
+          version: 18
+    outs:
+    - path: data/raw/roverpi
+      hash: md5
+      md5: 94e3901026c2c79af5e95e4f6eb1d027.dir
+      size: 63163510
+      nfiles: 957
+  prepare_detection_data:
+    cmd: uv run python src/scripts/prepare_detection_data.py
+    deps:
+    - path: data/curation/detection_test_set.csv
+      hash: md5
+      md5: 12e9ea98dc9f1283e59899a55614247e
+      size: 1069
+    - path: data/curation/roverpi_originals.csv
+      hash: md5
+      md5: 9ebc30f37b481a95959da61725a4ccb5
+      size: 6834
+    - path: data/raw/roverpi
+      hash: md5
+      md5: 94e3901026c2c79af5e95e4f6eb1d027.dir
+      size: 63163510
+      nfiles: 957
+    - path: src/scripts/prepare_detection_data.py
+      hash: md5
+      md5: 607f6c75c3d832a1e3153dac8d846aee
+      size: 10805
+    - path: src/scripts/prepare_species_data.py
+      hash: md5
+      md5: e9f98075a46b8bc0e673b820e78b2b3b
+      size: 7837
+    params:
+      params.yaml:
+        prepare_detection_data:
+          min_seam_gap: 10
+          min_box_size: 2
+          dup_distance: 4
+          count_bins:
+          - 1
+          - 2
+          - 5
+          test_fraction: 0.15
+          valid_fraction: 0.15
+          seed: 42
+    outs:
+    - path: data/processed/detection/data.yaml
+      hash: md5
+      md5: a5731360fa684dd3e2bcfae09d549243
+      size: 75
+    - path: data/processed/detection/excluded.csv
+      hash: md5
+      md5: 2f165cf085fb2caa5ad8152135458a10
+      size: 177
+    - path: data/processed/detection/images
+      hash: md5
+      md5: 38a64dd154c23f21db581ea6a2f3f21d.dir
+      size: 14120417
+      nfiles: 340
+    - path: data/processed/detection/labels
+      hash: md5
+      md5: 64bba173ea4f14e311d3d0301ab8cabe.dir
+      size: 22952
+      nfiles: 340
+    - path: data/processed/detection/metadata.csv
+      hash: md5
+      md5: 39fcdd26c7eff3070b709bc6dab4fe95
+      size: 32817
+    - path: data/processed/detection/quality.json
+      hash: md5
+      md5: af4ee026beca73d039425b2a2be00e5a
+      size: 716

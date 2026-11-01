@@ -30,3 +30,21 @@ prepare_species_data:
   dup_distance: 4 # max differing bits (out of 64) between two perceptual hashes
   n_folds: 5 # 1 fold (20%) for the test set, and cross-validation folds on train
   seed: 42
+
+download_roverpi:
+  # Roboflow Universe, RoverPi pigeon detection, Public Domain. Version 18 is the latest
+  # and the one described in the README (952 images = 344 photos, see data/README.md).
+  workspace: reece
+  project: roverpi-v3
+  version: 18
+
+prepare_detection_data:
+  # a pick is "unsure" (reported, to check by hand) when the second-best copy's seam
+  # score is closer than this to the best one
+  min_seam_gap: 10
+  min_box_size: 2 # pixels: smaller boxes (after clipping to the image) are dropped
+  dup_distance: 4 # max differing bits (out of 64) between two perceptual hashes
+  count_bins: [1, 2, 5] # stratify on 1, 2-4 and 5+ pigeons, so flocks are in every split
+  test_fraction: 0.15
+  valid_fraction: 0.15
+  seed: 42

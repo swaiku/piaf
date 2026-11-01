@@ -1,0 +1,46 @@
+{
+  "export": {
+    "images": 952,
+    "photos": 344
+  },
+  "kept": {
+    "photos": 340,
+    "pigeons": 604
+  },
+  "per_split": {
+    "train": {
+      "photos": 238,
+      "pigeons": 441,
+      "by_count": {
+        "1": 205,
+        "2-4": 22,
+        "5+": 11
+      }
+    },
+    "valid": {
+      "photos": 51,
+      "pigeons": 72,
+      "by_count": {
+        "1": 44,
+        "2-4": 5,
+        "5+": 2
+      }
+    },
+    "test": {
+      "photos": 51,
+      "pigeons": 91,
+      "by_count": {
+        "1": 44,
+        "2-4": 5,
+        "5+": 2
+      }
+    }
+  },
+  "excluded_by_reason": {
+    "duplicate_of": 4
+  },
+  "boxes_dropped": 0,
+  "unsure_picks": 0,
+  "sources_in_two_splits": 0,
+  "test_set_missing": 0
+}
