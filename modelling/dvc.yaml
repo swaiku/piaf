@@ -1,0 +1,12 @@
+stages:
+  download_inat:
+    cmd: uv run python src/scripts/download_inat.py
+    deps:
+      - src/scripts/download_inat.py
+      - data/curation/inat_review.csv
+    params:
+      - download_inat
+    outs:
+      # persist: DVC keeps the images between runs, so only the missing ones download
+      - data/raw/inat:
+          persist: true

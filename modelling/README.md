@@ -29,7 +29,7 @@ The ROCm index in `pyproject.toml` is `rocm7.2`: if your ROCm is older, change t
 
 ### 2. Get the data
 
-`data/` is not in Git (see `data/README.md`). Either run the four `1_data_preparation` notebooks in order, or copy an existing `data/` folder. The photos come from iNaturalist (CC0 and CC-BY only), and `data/ATTRIBUTIONS.md` lists their credits.
+`data/` is not in Git (see `data/README.md`). Download the photos with `uv run dvc repro download_inat` (about 3 minutes, needs internet), or copy an existing `data/` folder, then run notebooks 2 to 4 of `1_data_preparation` in order. The download is repeatable: the same `params.yaml` and the same `data/curation/inat_review.csv` give the same images on every machine, unless a photo was deleted or its license changed on iNaturalist since (the script prints those). Every image already reviewed is fetched again. The photos come from iNaturalist (CC0 and CC-BY only), and `data/ATTRIBUTIONS.md` lists their credits.
 
 ### 3. Run a notebook
 
@@ -42,8 +42,8 @@ uv run python notebooks/3_model_training_and_evaluation/1_candidates.py        #
 
 | Order | Notebook | What it does | Needs |
 |---|---|---|---|
-| 1 | `1_data_preparation/1_inat_download.py` | Downloads iNaturalist photos, incremental, writes `data/raw/inat/` | internet |
-| 2 | `1_data_preparation/2_crop_birds.py` | Crops the birds with a COCO detector into `data/interim/inat_crops/`. About 8 minutes for 730 images on a 16-core CPU | 1 |
+| 1 | `1_data_preparation/1_inat_download.py` | Downloads iNaturalist photos, writes `data/raw/inat/`. Replaced by `src/scripts/download_inat.py` (stage `download_inat`), kept as documentation | internet |
+| 2 | `1_data_preparation/2_crop_birds.py` | Crops the birds with a COCO detector into `data/interim/inat_crops/`. About 8 minutes for 730 images on a 16-core CPU | `download_inat` |
 | 3 | `1_data_preparation/3_review_images.py` | Review the crops by hand (feather, other bird, bad crop), writes `data/curation/inat_review.csv` | 2 |
 | 4 | `1_data_preparation/4_attributions.py` | Writes `data/ATTRIBUTIONS.md` for the images kept | 3 |
 | 5 | `2_exploratory_data_analysis/1_species_eda.py` | Class balance, sizes, duplicates, licenses | 1 |
