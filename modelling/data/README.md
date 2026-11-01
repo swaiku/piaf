@@ -16,7 +16,8 @@ Respect the licenses. Do not redistribute iNaturalist photos without checking ea
 
 ## To do
 
-- [ ] Initialize DVC with a Google Cloud Storage remote.
+- [x] Initialize DVC.
+- [ ] Set the DVC remote to Google Cloud Storage once the bucket exists.
 - [ ] Define the layout: `raw/`, `interim/`, `processed/detection/`, `processed/species/`.
 - [ ] Document each dataset: source, license, date, image count, classes.
 - [ ] Split without leakage, by photographer or observation instead of by image.
