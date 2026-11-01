@@ -10,3 +10,19 @@ stages:
       # persist: DVC keeps the images between runs, so only the missing ones download
       - data/raw/inat:
           persist: true
+  prepare_species_data:
+    cmd: uv run python src/scripts/prepare_species_data.py
+    deps:
+      - src/scripts/prepare_species_data.py
+      - data/raw/inat
+      - data/curation/inat_review.csv
+      # frozen test set, created once with --freeze-test
+      - data/curation/test_set.csv
+    params:
+      - prepare_species_data
+    outs:
+      - data/processed/species/split.csv
+      - data/processed/species/excluded.csv
+    metrics:
+      - data/processed/species/quality.json:
+          cache: false

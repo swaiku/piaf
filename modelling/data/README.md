@@ -20,8 +20,9 @@ Respect the licenses. Do not redistribute iNaturalist photos without checking ea
 - [ ] Set the DVC remote to Google Cloud Storage once the bucket exists.
 - [ ] Define the layout: `raw/`, `interim/`, `processed/detection/`, `processed/species/`.
 - [ ] Document each dataset: source, license, date, image count, classes.
-- [ ] Split without leakage, by photographer or observation instead of by image.
-- [ ] Define and freeze the test set: the same images for every model, never touched.
+- [x] Split without leakage, by photographer or observation instead of by image (species: stage `prepare_species_data`).
+- [x] Define and freeze the test set: the same images for every model, never touched (species: `curation/test_set.csv`).
 - [ ] Define the crop format for the classifier (margin around the box, size).
-- [ ] Automatic quality checks (corrupt images, duplicates, class imbalance), wired into CI.
+- [x] Automatic quality checks (corrupt images, duplicates, class imbalance): stage `prepare_species_data`, report in `processed/species/quality.json`.
+- [ ] Run the quality checks in CI (needs the data in the Google Cloud bucket).
 - [ ] Define how a photo corrected by a user becomes a new dataset version.

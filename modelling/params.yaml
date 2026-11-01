@@ -24,3 +24,9 @@ download_inat:
       6930: Anas platyrhynchos
       12716: Turdus merula
       14850: Sturnus vulgaris
+
+prepare_species_data:
+  min_side: 200 # pixels, shortest side; iNaturalist "medium" photos are 500 px
+  dup_distance: 4 # max differing bits (out of 64) between two perceptual hashes
+  n_folds: 5 # 1 fold (20%) for the test set, and cross-validation folds on train
+  seed: 42

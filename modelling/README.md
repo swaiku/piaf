@@ -31,6 +31,8 @@ The ROCm index in `pyproject.toml` is `rocm7.2`: if your ROCm is older, change t
 
 `data/` is not in Git (see `data/README.md`). Download the photos with `uv run dvc repro download_inat` (about 3 minutes, needs internet), or copy an existing `data/` folder, then run notebooks 2 to 4 of `1_data_preparation` in order. The download is repeatable: the same `params.yaml` and the same `data/curation/inat_review.csv` give the same images on every machine, unless a photo was deleted or its license changed on iNaturalist since (the script prints those). Every image already reviewed is fetched again. The photos come from iNaturalist (CC0 and CC-BY only), and `data/ATTRIBUTIONS.md` lists their credits.
 
+Then clean and split them with `uv run dvc repro prepare_species_data`. It excludes the photos rejected in the review, corrupt or too small files and duplicates, and splits by photographer into `data/processed/species/split.csv` (`train` with a cross-validation `fold`, or `test`). The test set is frozen in `data/curation/test_set.csv` (in Git): it never changes, and new photos of a test photographer are excluded. `uv run dvc metrics show` prints the quality report. The frozen test set was created once with `uv run python src/scripts/prepare_species_data.py --freeze-test`, which refuses to run again while the file exists.
+
 ### 3. Run a notebook
 
 The notebooks are [marimo](https://marimo.io/) files (plain `.py`). Open one in the browser, or run it top to bottom without a UI:

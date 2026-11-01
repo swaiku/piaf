@@ -1,0 +1,33 @@
+{
+  "images": {
+    "raw": 880,
+    "kept": 866,
+    "excluded": 14
+  },
+  "per_class": {
+    "collared_dove": {
+      "test": 41,
+      "train": 158
+    },
+    "feral_pigeon": {
+      "test": 40,
+      "train": 160
+    },
+    "other": {
+      "test": 56,
+      "train": 223
+    },
+    "wood_pigeon": {
+      "test": 38,
+      "train": 150
+    }
+  },
+  "excluded_by_reason": {
+    "feather": 12,
+    "bad_crop": 1,
+    "too_small": 1
+  },
+  "imbalance_ratio": 1.484,
+  "shared_observers": 0,
+  "test_set_missing": 0
+}
