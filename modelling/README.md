@@ -106,7 +106,7 @@ modelling/
 ## P1: data and detection
 
 - [ ] Lay out the data (`data/README.md`) and version it with DVC, using a Google Cloud Storage remote.
-- [ ] Write the counting evaluation: mean error, exact-count rate, rate within one pigeon, and box precision and recall.
+- [x] Write the counting evaluation: mean error, exact-count rate, rate within one pigeon, and box precision and recall (`src/metrics/counting.py`, with a way to try every confidence threshold).
 - [ ] Fine-tune a detector (proposed: YOLO26n, to be defined) on `roverpi/train` (912 images, 3,645 boxes). Evaluate on `valid` and `test`.
 - [ ] Annotate about thirty photos taken with a phone (count and species per pigeon) to test the full pipeline. Group photos are missing from the current sets.
 - [ ] Build the frozen test set: never used for training, never changed, shared by all models.
