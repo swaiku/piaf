@@ -54,3 +54,33 @@ stages:
     metrics:
       - data/processed/detection/quality.json:
           cache: false
+  train_detector:
+    cmd: uv run python src/scripts/train_detector.py
+    deps:
+      - src/scripts/train_detector.py
+      - src/metrics/counting.py
+      - data/processed/detection/images
+      - data/processed/detection/labels
+      - data/processed/detection/data.yaml
+    params:
+      - train_detector
+    outs:
+      - outputs/detector
+    metrics:
+      - metrics/train_detector.json:
+          cache: false
+  eval_detector:
+    cmd: uv run python src/scripts/eval_detector.py
+    deps:
+      - src/scripts/eval_detector.py
+      - src/scripts/train_detector.py # reuses its prediction code
+      - src/metrics/counting.py
+      - outputs/detector
+      - data/processed/detection/images/test
+      - data/processed/detection/labels/test
+      - data/processed/detection/metadata.csv
+    outs:
+      - outputs/eval_detector
+    metrics:
+      - metrics/eval_detector.json:
+          cache: false

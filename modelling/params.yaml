@@ -48,3 +48,11 @@ prepare_detection_data:
   test_fraction: 0.15
   valid_fraction: 0.15
   seed: 42
+
+train_detector:
+  model: yolo26n.pt # pretrained on COCO, downloaded once into outputs/pretrained/
+  imgsz: 512 # the size of the RoverPi images
+  epochs: 100
+  patience: 20 # stop when valid has not improved for this many epochs
+  batch: 16
+  seed: 42

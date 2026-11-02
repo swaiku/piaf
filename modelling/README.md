@@ -83,8 +83,11 @@ modelling/
 │  ├─ metrics/   counting, accuracy, abstention (coverage and precision)
 │  └─ utils/
 ├─ outputs/      produced artifacts (models, reports), ignored by Git and tracked by DVC
+├─ metrics/      stage results (scores), in Git so DVC can compare them across commits
 ├─ tests/
-├─ dvc.yaml      to write (stages below)
+├─ params.yaml   the stages' settings
+├─ dvc.yaml      the pipeline stages (below)
+├─ dvc.lock      what each stage last ran with, written by DVC
 └─ pyproject.toml  dependencies, managed with uv
 ```
 
@@ -110,11 +113,15 @@ modelling/
 - [ ] Lay out the data (`data/README.md`) and version it with DVC, using a Google Cloud Storage remote.
 - [x] Write the counting evaluation: mean error, exact-count rate, rate within one pigeon, and box precision and recall (`src/metrics/counting.py`, with a way to try every confidence threshold).
 - [x] Prepare the detection data: stages `download_roverpi` and `prepare_detection_data` (one image per photo, quality checks, split stratified by count, frozen test set).
-- [ ] Fine-tune a detector (proposed: YOLO26n, to be defined) on `data/processed/detection/` train (238 RoverPi photos, 441 pigeons; the README used to say 912 images and 3,645 boxes, which counted Roboflow's generated copies, see `data/README.md`). Evaluate on `valid` and the frozen `test`.
+- [x] Fine-tune a detector (YOLO26n) on `data/processed/detection/` train (238 RoverPi photos, 441 pigeons; the README used to say 912 images and 3,645 boxes, which counted Roboflow's generated copies, see `data/README.md`). Evaluate on `valid` and the frozen `test`. Stages `train_detector` (confidence threshold chosen on `valid`) and `eval_detector`, metrics in `metrics/`, one MLflow run each.
 - [ ] Annotate about thirty photos taken with a phone (count and species per pigeon) to test the full pipeline. Group photos are missing from the current sets.
-- [ ] Build the frozen test set: never used for training, never changed, shared by all models.
-- [ ] Split by photographer so the same person does not appear in training and test.
+- [x] Build the frozen test set: never used for training, never changed, shared by all models (`data/curation/test_set.csv` for the species, `data/curation/detection_test_set.csv` for the detection).
+- [x] Split by photographer so the same person does not appear in training and test (species; RoverPi has no photographer, so its photos are split one image per photo).
 - [ ] Define with P4 how user corrections enter the data.
+
+### Detector: results
+
+The scores are written by the stages, not copied here: `metrics/eval_detector.json` (frozen test set) and `metrics/train_detector.json` (`valid` and the chosen threshold). Show them with `uv run dvc metrics show`.
 
 ## P2: classification, distillation, release
 
