@@ -29,7 +29,16 @@ The ROCm index in `pyproject.toml` is `rocm7.2`: if your ROCm is older, change t
 
 ### 2. Get the data
 
-`data/` is not in Git (see `data/README.md`). Download the photos with `uv run dvc repro download_inat` (about 3 minutes, needs internet), or copy an existing `data/` folder, then run notebooks 2 to 4 of `1_data_preparation` in order. The download is repeatable: the same `params.yaml` and the same `data/curation/inat_review.csv` give the same images on every machine, unless a photo was deleted or its license changed on iNaturalist since (the script prints those). Every image already reviewed is fetched again. The photos come from iNaturalist (CC0 and CC-BY only), and `data/ATTRIBUTIONS.md` lists their credits.
+`data/` is not in Git (see `data/README.md`). The quickest way is to pull it, with the models, from the team's DVC remote, the private bucket `gs://piaf-hesso-machledata-dvc` (needs access to the Google Cloud project `piaf-hesso-machledata`):
+
+```bash
+gcloud auth application-default login   # once, with the account that has access
+uv run dvc pull
+```
+
+After a `dvc repro` that changes data or models, `uv run dvc push` uploads them, and the `dvc.lock` committed in Git records which version goes with the code.
+
+To rebuild everything from the sources instead, download the photos with `uv run dvc repro download_inat` (about 3 minutes, needs internet), or copy an existing `data/` folder, then run notebooks 2 to 4 of `1_data_preparation` in order. The download is repeatable: the same `params.yaml` and the same `data/curation/inat_review.csv` give the same images on every machine, unless a photo was deleted or its license changed on iNaturalist since (the script prints those). Every image already reviewed is fetched again. The photos come from iNaturalist (CC0 and CC-BY only), and `data/ATTRIBUTIONS.md` lists their credits.
 
 Then clean and split them with `uv run dvc repro prepare_species_data`. It excludes the photos rejected in the review, corrupt or too small files and duplicates, and splits by photographer into `data/processed/species/split.csv` (`train` with a cross-validation `fold`, or `test`). The test set is frozen in `data/curation/test_set.csv` (in Git): it never changes, and new photos of a test photographer are excluded. `uv run dvc metrics show` prints the quality report. The frozen test set was created once with `uv run python src/scripts/prepare_species_data.py --freeze-test`, which refuses to run again while the file exists.
 
@@ -111,7 +120,7 @@ modelling/
 
 ## P1: data and detection
 
-- [ ] Lay out the data (`data/README.md`) and version it with DVC, using a Google Cloud Storage remote.
+- [x] Lay out the data (`data/README.md`) and version it with DVC, using a Google Cloud Storage remote.
 - [x] Write the counting evaluation: mean error, exact-count rate, rate within one pigeon, and box precision and recall (`src/metrics/counting.py`, with a way to try every confidence threshold).
 - [x] Prepare the detection data: stages `download_roverpi` and `prepare_detection_data` (one image per photo, quality checks, split stratified by count, frozen test set).
 - [x] Fine-tune a detector (YOLO26n) on `data/processed/detection/` train (238 RoverPi photos, 441 pigeons; the README used to say 912 images and 3,645 boxes, which counted Roboflow's generated copies, see `data/README.md`). Evaluate on `valid` and the frozen `test`. Stages `train_detector` (confidence threshold chosen on `valid`) and `eval_detector`, metrics in `metrics/`, one MLflow run each.
@@ -123,6 +132,8 @@ modelling/
 ### Detector: results
 
 The scores are written by the stages, not copied here: `metrics/eval_detector.json` (frozen test set) and `metrics/train_detector.json` (`valid` and the chosen threshold). Show them with `uv run dvc metrics show`.
+
+**Read them against the baseline.** Most RoverPi test photos show a single pigeon, so a model that always answers "1" scores almost as well on the overall numbers: compare with `baseline_always_1` in `metrics/eval_detector.json`. The detector's real gain is on the few group photos, too few for a percentage. Read them one by one in `outputs/eval_detector/per_image.csv` (real and predicted count per photo). These scores do not show that counting works. That needs group photos from elsewhere.
 
 ## P2: classification, distillation, release
 

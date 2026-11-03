@@ -1,6 +1,6 @@
 # modelling/data/
 
-Owner: P1. DVC tracks everything here, not Git. The `raw/` folder is ignored by Git.
+Owner: P1. DVC tracks everything here, not Git. The `raw/` folder is ignored by Git. `uv run dvc pull` gets it from the team's bucket (see the modelling README, "Get the data").
 
 ## Planned sources
 
@@ -101,7 +101,7 @@ The frozen file still lists 51 photos: the 3 test copies are excluded, not delet
 ## To do
 
 - [x] Initialize DVC.
-- [ ] Set the DVC remote to Google Cloud Storage once the bucket exists.
+- [x] Set the DVC remote to Google Cloud Storage: `gs://piaf-hesso-machledata-dvc` (private, `europe-west6`).
 - [x] Define the layout: `raw/`, `interim/`, `processed/detection/`, `processed/species/` (see [Layout](#layout)).
 - [ ] Document each dataset: source, license, date, image count, classes (RoverPi done, see above).
 - [x] Split without leakage, by photographer or observation instead of by image (species: stage `prepare_species_data`; detection: by source photo, stage `prepare_detection_data`).
