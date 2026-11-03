@@ -123,8 +123,8 @@ stages:
       nfiles: 957
     - path: src/scripts/prepare_detection_data.py
       hash: md5
-      md5: 607f6c75c3d832a1e3153dac8d846aee
-      size: 10805
+      md5: a3c247b230023c69a185c5f0f6ca31e8
+      size: 14312
     - path: src/scripts/prepare_species_data.py
       hash: md5
       md5: e9f98075a46b8bc0e673b820e78b2b3b
@@ -135,6 +135,8 @@ stages:
           min_seam_gap: 10
           min_box_size: 2
           dup_distance: 4
+          embed_model: vit_small_patch14_dinov2.lvd142m
+          min_similarity: 0.92
           count_bins:
           - 1
           - 2
@@ -149,26 +151,26 @@ stages:
       size: 75
     - path: data/processed/detection/excluded.csv
       hash: md5
-      md5: 2f165cf085fb2caa5ad8152135458a10
-      size: 177
+      md5: 7d215f0e1e9bc756305e71a360b7fe2e
+      size: 957
     - path: data/processed/detection/images
       hash: md5
-      md5: 38a64dd154c23f21db581ea6a2f3f21d.dir
-      size: 14120417
-      nfiles: 340
+      md5: 19352d9671167ad9beccb36c3d55e231.dir
+      size: 13500759
+      nfiles: 325
     - path: data/processed/detection/labels
       hash: md5
-      md5: 64bba173ea4f14e311d3d0301ab8cabe.dir
-      size: 22952
-      nfiles: 340
+      md5: b35d89dc1d3f67943c4c65fcc9ad4e01.dir
+      size: 22382
+      nfiles: 325
     - path: data/processed/detection/metadata.csv
       hash: md5
-      md5: 39fcdd26c7eff3070b709bc6dab4fe95
-      size: 32817
+      md5: 3ae4a6e6da371c33c77b8dcb87d5823d
+      size: 37720
     - path: data/processed/detection/quality.json
       hash: md5
-      md5: af4ee026beca73d039425b2a2be00e5a
-      size: 716
+      md5: 168e17c43740efbb54634f3b2133b0f4
+      size: 786
   train_detector:
     cmd: uv run python src/scripts/train_detector.py
     deps:
@@ -178,62 +180,62 @@ stages:
       size: 75
     - path: data/processed/detection/images
       hash: md5
-      md5: 38a64dd154c23f21db581ea6a2f3f21d.dir
-      size: 14120417
-      nfiles: 340
+      md5: 19352d9671167ad9beccb36c3d55e231.dir
+      size: 13500759
+      nfiles: 325
     - path: data/processed/detection/labels
       hash: md5
-      md5: 64bba173ea4f14e311d3d0301ab8cabe.dir
-      size: 22952
-      nfiles: 340
+      md5: b35d89dc1d3f67943c4c65fcc9ad4e01.dir
+      size: 22382
+      nfiles: 325
     - path: src/metrics/counting.py
       hash: md5
       md5: 748ea46b4f9490e950277217353ae0f7
       size: 3335
     - path: src/scripts/train_detector.py
       hash: md5
-      md5: 14bd204042f674ef0ac4ecaf5ec0c362
-      size: 6797
+      md5: 8fa20504efe7370cd3a04d97e192d7e3
+      size: 6977
     params:
       params.yaml:
         train_detector:
           model: yolo26n.pt
           imgsz: 512
           epochs: 100
-          patience: 20
+          patience: 100
           batch: 16
           seed: 42
     outs:
     - path: metrics/train_detector.json
       hash: md5
-      md5: 714c2b8ec8fc2718368e1a2b6d550fb3
-      size: 556
+      md5: 907faa779c7c1c11bbbd2f834031da6b
+      size: 548
     - path: outputs/detector
       hash: md5
-      md5: 79a189a0966444445fbc43d23dc6971d.dir
-      size: 23686525
+      md5: 59953118300c6804c1955f6c3ef6279a.dir
+      size: 23566685
       nfiles: 25
   eval_detector:
     cmd: uv run python src/scripts/eval_detector.py
     deps:
     - path: data/processed/detection/images/test
       hash: md5
-      md5: ffd1a02d574dbd6697ba21eae71ae765.dir
-      size: 2237482
-      nfiles: 51
+      md5: 7c88323fb5804efe85d280d164b7888c.dir
+      size: 2096960
+      nfiles: 48
     - path: data/processed/detection/labels/test
       hash: md5
-      md5: 9a8b04fb04a73ba6f2c81e0063374313.dir
-      size: 3458
-      nfiles: 51
+      md5: 71e9b18e82c85cc49399628269accf9d.dir
+      size: 3344
+      nfiles: 48
     - path: data/processed/detection/metadata.csv
       hash: md5
-      md5: 39fcdd26c7eff3070b709bc6dab4fe95
-      size: 32817
+      md5: 3ae4a6e6da371c33c77b8dcb87d5823d
+      size: 37720
     - path: outputs/detector
       hash: md5
-      md5: 79a189a0966444445fbc43d23dc6971d.dir
-      size: 23686525
+      md5: 59953118300c6804c1955f6c3ef6279a.dir
+      size: 23566685
       nfiles: 25
     - path: src/metrics/counting.py
       hash: md5
@@ -245,15 +247,15 @@ stages:
       size: 3420
     - path: src/scripts/train_detector.py
       hash: md5
-      md5: 14bd204042f674ef0ac4ecaf5ec0c362
-      size: 6797
+      md5: 8fa20504efe7370cd3a04d97e192d7e3
+      size: 6977
     outs:
     - path: metrics/eval_detector.json
       hash: md5
-      md5: c28299b5ff4c4a34f1cc5f95f11ceeed
-      size: 1088
+      md5: d1c5791083de256fec0fb443c5c6c7bb
+      size: 1087
     - path: outputs/eval_detector
       hash: md5
-      md5: f12b36daa2071d172459a2aec3f2eb1a.dir
-      size: 1184
+      md5: fb95c574311be5b691333c98ac4067b1.dir
+      size: 1120
       nfiles: 1

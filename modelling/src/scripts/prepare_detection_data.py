@@ -1,6 +1,6 @@
 """Clean the RoverPi photos and split them for the detector (stage `prepare_detection_data`).
 
-Settings in params.yaml. Keeps the real photo out of each Roboflow mosaic set, removes duplicates, splits train/valid/test by pigeon count with a frozen test set, and writes data/processed/detection/ in YOLO format.
+Settings in params.yaml. Keeps the real photo out of each Roboflow mosaic set, removes duplicates, groups near-copies (the same web photo under several names, burst shots) so a group never spans two splits, splits train/valid/test by pigeon count with a frozen test set, and writes data/processed/detection/ in YOLO format.
 
 Run once, to freeze the test set:
 uv run python src/scripts/prepare_detection_data.py --freeze-test
@@ -20,6 +20,8 @@ import pandas as pd
 import yaml
 from PIL import Image
 from prepare_species_data import dhash, find_duplicates
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
 from sklearn.model_selection import train_test_split
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -135,6 +137,54 @@ def clean(images, raw_dir, cfg):
     return df[~df["source"].isin(dup_of)].reset_index(drop=True), excluded
 
 
+def embed(paths, model_name, batch_size=32):
+    """L2-normalized image features: close for crops and letterboxed copies of one photo."""
+    import timm
+    import torch
+
+    model = timm.create_model(model_name, pretrained=True, num_classes=0).eval()
+    transform = timm.data.create_transform(**timm.data.resolve_data_config({}, model=model))
+    features = []
+    with torch.no_grad():
+        for i in range(0, len(paths), batch_size):
+            batch = [transform(Image.open(p).convert("RGB")) for p in paths[i : i + batch_size]]
+            features.append(model(torch.stack(batch)).numpy())
+    features = np.concatenate(features)
+    return features / np.linalg.norm(features, axis=1, keepdims=True)
+
+
+def near_duplicate_groups(features, min_similarity):
+    """Group id per photo: photos linked by a chain of similarities >= min_similarity."""
+    _, labels = connected_components(csr_matrix(features @ features.T >= min_similarity))
+    return labels
+
+
+def drop_test_copies(df, frozen):
+    """In each group holding a frozen test photo, keep only the largest test photo.
+
+    Its train and valid copies would leak into the scores, and its other test copies
+    would count one photo twice. Returns (kept rows, excluded rows).
+    """
+    is_test = df["source"].isin(frozen["source"])
+    excluded, drop = [], set()
+    for _, members in df[df["group"].isin(df.loc[is_test, "group"])].groupby("group"):
+        tests = members[members["source"].isin(frozen["source"])]
+        tests = tests.assign(pixels=tests["width"] * tests["height"])
+        keep = tests.sort_values(["pixels", "source"], ascending=[False, True])["source"].iloc[0]
+        for s in members["source"]:
+            if s != keep:
+                drop.add(s)
+                excluded.append({"source": s, "reason": f"near_duplicate_of:{keep}"})
+    return df[~df["source"].isin(drop)].reset_index(drop=True), excluded
+
+
+def max_cross_split_similarity(features, splits):
+    """Highest similarity between two photos in different splits."""
+    splits = np.asarray(splits)
+    sim = features @ features.T
+    return float(sim[splits[:, None] != splits[None, :]].max(initial=-1.0))
+
+
 def count_bin(n, edges):
     """Stratification bin: edges [1, 2, 5] gives `1`, `2-4`, `5+`."""
     label = f"{edges[-1]}+"
@@ -145,22 +195,33 @@ def count_bin(n, edges):
 
 
 def assign_split(df, cfg, frozen=None):
-    """Add `split`: test (frozen if given), valid and train, stratified by count bin."""
+    """Add `split`: test (frozen if given), valid and train, stratified by count bin.
+
+    Splits whole groups of near-copies (column `group`, one group per photo if absent),
+    so a group never spans two splits. A group's bin is that of its largest count.
+    """
     df = df.sort_values("source").reset_index(drop=True)
-    bins = df["n_pigeons"].apply(count_bin, edges=cfg["count_bins"])
+    edges = cfg["count_bins"]
+    # name each group after its first photo, so the split does not depend on group ids
+    key = df.groupby("group")["source"].transform("min") if "group" in df else df["source"]
+    df["group"] = key
+    groups = df.groupby("group")["n_pigeons"].max().apply(count_bin, edges=edges)
+    names, bins = groups.index, groups.to_numpy()
     seed, f_test, f_valid = cfg["seed"], cfg["test_fraction"], cfg["valid_fraction"]
     if frozen is None:
-        rest, test = train_test_split(df.index, test_size=f_test, stratify=bins, random_state=seed)
+        rest, test = train_test_split(
+            np.arange(len(names)), test_size=f_test, stratify=bins, random_state=seed
+        )
     else:
-        test = df.index[df["source"].isin(frozen["source"])]
-        rest = df.index.difference(test)
+        is_test = names.isin(df.loc[df["source"].isin(frozen["source"]), "group"])
+        rest, test = np.flatnonzero(~is_test), np.flatnonzero(is_test)
     _train, valid = train_test_split(
         rest, test_size=f_valid / (1 - f_test), stratify=bins[rest], random_state=seed
     )
     df["split"] = "train"
-    df.loc[valid, "split"] = "valid"
-    df.loc[test, "split"] = "test"
-    df["count_bin"] = bins
+    df.loc[df["group"].isin(names[valid]), "split"] = "valid"
+    df.loc[df["group"].isin(names[test]), "split"] = "test"
+    df["count_bin"] = df["n_pigeons"].apply(count_bin, edges=edges)
     return df
 
 
@@ -181,7 +242,7 @@ def write_yolo(df, raw_dir, out_dir):
     (out_dir / "data.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
 
 
-def quality_report(df, excluded, n_images, n_sources, unsure, missing_test):
+def quality_report(df, excluded, n_images, n_sources, unsure, missing_test, cross_sim):
     per_split = df.groupby("split").agg(photos=("source", "size"), pigeons=("n_pigeons", "sum"))
     bins = df.groupby(["split", "count_bin"]).size().unstack(fill_value=0)
     reasons = pd.Series([e["reason"].split(":")[0] for e in excluded], dtype=str)
@@ -200,7 +261,8 @@ def quality_report(df, excluded, n_images, n_sources, unsure, missing_test):
         "excluded_by_reason": {k: int(n) for k, n in reasons.value_counts().items()},
         "boxes_dropped": int(df["n_boxes_dropped"].sum()),
         "unsure_picks": len(unsure),
-        "sources_in_two_splits": int((df.groupby("source")["split"].nunique() > 1).sum()),
+        "near_duplicate_groups": int((df.groupby("group").size() > 1).sum()),
+        "max_cross_split_similarity": round(cross_sim, 4),
         "test_set_missing": len(missing_test),
     }
 
@@ -224,6 +286,8 @@ def main(argv=None):
         print(f"warning: {len(unsure)} unsure mosaic picks, check them and add the right copy")
         print(f"to {ORIGINALS_CSV.name}: {', '.join(unsure)}")
     df, excluded = clean(picked, RAW_DIR, cfg)
+    features = dict(zip(df["source"], embed([RAW_DIR / f for f in df["file"]], cfg["embed_model"])))
+    df["group"] = near_duplicate_groups(np.stack(list(features.values())), cfg["min_similarity"])
 
     if args.freeze_test:
         if TEST_CSV.exists():
@@ -237,21 +301,26 @@ def main(argv=None):
     if not TEST_CSV.exists():
         sys.exit(f"{TEST_CSV} is missing: run this script once with --freeze-test")
     frozen = pd.read_csv(TEST_CSV)
+    df, copies = drop_test_copies(df, frozen)
+    excluded += copies
     df = assign_split(df, cfg, frozen)
     missing_test = sorted(set(frozen["source"]) - set(df["source"]))
     if missing_test:
         print(f"warning: {len(missing_test)} frozen test photos are excluded or gone:")
         print("  " + ", ".join(missing_test))
 
-    report = quality_report(
-        df, excluded, len(images), images["source"].nunique(), unsure, missing_test
+    cross_sim = max_cross_split_similarity(
+        np.stack([features[s] for s in df["source"]]), df["split"]
     )
-    if report["sources_in_two_splits"]:
-        sys.exit("a photo is in two splits")
+    report = quality_report(
+        df, excluded, len(images), images["source"].nunique(), unsure, missing_test, cross_sim
+    )
+    if cross_sim >= cfg["min_similarity"]:
+        sys.exit(f"two splits share a near-copy (similarity {cross_sim:.3f})")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     write_yolo(df, RAW_DIR, OUT_DIR)
-    cols = ["source", "file", "split", "n_pigeons", "count_bin", "n_boxes_dropped"]
+    cols = ["source", "file", "split", "group", "n_pigeons", "count_bin", "n_boxes_dropped"]
     df[cols].to_csv(OUT_DIR / "metadata.csv", index=False)
     pd.DataFrame(excluded, columns=["source", "reason"]).to_csv(
         OUT_DIR / "excluded.csv", index=False

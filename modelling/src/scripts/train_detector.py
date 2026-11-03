@@ -83,7 +83,9 @@ def lineage():
         out = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False)
         return out.stdout.strip()
 
-    commit, dirty = git("rev-parse", "HEAD"), bool(git("status", "--porcelain"))
+    # only the files that change a run: dvc repro rewrites dvc.lock and metrics/ as it goes
+    code = ["src", "params.yaml", "dvc.yaml", "pyproject.toml", "uv.lock"]
+    commit, dirty = git("rev-parse", "HEAD"), bool(git("status", "--porcelain", "--", *code))
     lock = yaml.safe_load((ROOT / "dvc.lock").read_text())["stages"]["prepare_detection_data"]
     data = {Path(o["path"]).name: o["md5"] for o in lock["outs"]}
     return {

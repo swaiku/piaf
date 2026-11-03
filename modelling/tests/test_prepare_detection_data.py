@@ -9,7 +9,10 @@ from prepare_detection_data import (
     clean,
     clean_boxes,
     count_bin,
+    drop_test_copies,
     load_coco,
+    max_cross_split_similarity,
+    near_duplicate_groups,
     pick_originals,
     seam_score,
     source_name,
@@ -169,3 +172,49 @@ def test_frozen_test_set_survives_new_photos():
     frozen = first.loc[first["split"] == "test", ["source", "n_pigeons"]]
     later = assign_split(toy_photos(80), CFG, frozen)
     assert sorted(later.loc[later["split"] == "test", "source"]) == sorted(frozen["source"])
+
+
+def unit(*rows):
+    v = np.array(rows, dtype=float)
+    return v / np.linalg.norm(v, axis=1, keepdims=True)
+
+
+def test_near_duplicate_groups_follow_chains():
+    # a~b and b~c are close, a and c less so: still one group. d stands apart
+    features = unit([1, 0, 0], [1, 0.3, 0], [1, 0.6, 0], [0, 0, 1])
+    groups = near_duplicate_groups(features, min_similarity=0.95)
+    assert groups[0] == groups[1] == groups[2] != groups[3]
+    assert features[0] @ features[2] < 0.95  # linked only through b
+
+
+def test_split_keeps_each_group_in_one_split():
+    df = toy_photos()
+    df["group"] = np.arange(len(df)) // 3  # groups of 3 photos
+    split = assign_split(df, CFG)
+    assert (split.groupby("group")["split"].nunique() == 1).all()
+    assert set(split["split"]) == {"train", "valid", "test"}
+
+
+def test_drop_test_copies_keeps_the_largest_test_photo():
+    df = pd.DataFrame(
+        {
+            "source": ["t_small", "t_big", "train_copy", "t_alone", "other"],
+            "group": [0, 0, 0, 1, 2],
+            "width": [100, 200, 300, 100, 100],
+            "height": 100,
+        }
+    )
+    frozen = pd.DataFrame({"source": ["t_small", "t_big", "t_alone"]})
+    kept, excluded = drop_test_copies(df, frozen)
+    assert sorted(kept["source"]) == ["other", "t_alone", "t_big"]
+    # the train copy is larger, but only test photos may stay in a test group
+    assert sorted((e["source"], e["reason"]) for e in excluded) == [
+        ("t_small", "near_duplicate_of:t_big"),
+        ("train_copy", "near_duplicate_of:t_big"),
+    ]
+
+
+def test_max_cross_split_similarity_catches_a_shared_copy():
+    features = unit([1, 0], [1, 0.05], [0, 1])
+    assert max_cross_split_similarity(features, ["train", "train", "test"]) < 0.1
+    assert max_cross_split_similarity(features, ["train", "test", "test"]) > 0.99

@@ -44,6 +44,11 @@ prepare_detection_data:
   min_seam_gap: 10
   min_box_size: 2 # pixels: smaller boxes (after clipping to the image) are dropped
   dup_distance: 4 # max differing bits (out of 64) between two perceptual hashes
+  # near-copies the hash misses (crops, letterboxing, burst shots): photos whose features
+  # are at least this similar stay in one split. Checked by eye: above 0.92, the same
+  # photo or a burst shot; below about 0.90, different photos
+  embed_model: vit_small_patch14_dinov2.lvd142m
+  min_similarity: 0.92
   count_bins: [1, 2, 5] # stratify on 1, 2-4 and 5+ pigeons, so flocks are in every split
   test_fraction: 0.15
   valid_fraction: 0.15
@@ -53,6 +58,9 @@ train_detector:
   model: yolo26n.pt # pretrained on COCO, downloaded once into outputs/pretrained/
   imgsz: 512 # the size of the RoverPi images
   epochs: 100
-  patience: 20 # stop when valid has not improved for this many epochs
+  # = epochs: no early stopping. The COCO model already scores well on valid at epoch 1,
+  # then drops for about 20 epochs before fine-tuning pays off, so a short patience can
+  # stop at epoch 21 and keep the epoch-1 model
+  patience: 100
   batch: 16
   seed: 42

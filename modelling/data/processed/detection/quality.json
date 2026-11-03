@@ -4,43 +4,45 @@
     "photos": 344
   },
   "kept": {
-    "photos": 340,
-    "pigeons": 604
+    "photos": 325,
+    "pigeons": 589
   },
   "per_split": {
     "train": {
-      "photos": 238,
-      "pigeons": 441,
+      "photos": 230,
+      "pigeons": 438,
       "by_count": {
-        "1": 205,
+        "1": 197,
         "2-4": 22,
         "5+": 11
       }
     },
     "valid": {
-      "photos": 51,
-      "pigeons": 72,
+      "photos": 47,
+      "pigeons": 63,
       "by_count": {
-        "1": 44,
+        "1": 40,
         "2-4": 5,
         "5+": 2
       }
     },
     "test": {
-      "photos": 51,
-      "pigeons": 91,
+      "photos": 48,
+      "pigeons": 88,
       "by_count": {
-        "1": 44,
+        "1": 41,
         "2-4": 5,
         "5+": 2
       }
     }
   },
   "excluded_by_reason": {
+    "near_duplicate_of": 15,
     "duplicate_of": 4
   },
   "boxes_dropped": 0,
   "unsure_picks": 0,
-  "sources_in_two_splits": 0,
-  "test_set_missing": 0
+  "near_duplicate_groups": 16,
+  "max_cross_split_similarity": 0.9189,
+  "test_set_missing": 3
 }

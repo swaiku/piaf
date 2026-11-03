@@ -6,7 +6,7 @@ Owner: P1. DVC tracks everything here, not Git. The `raw/` folder is ignored by 
 
 | Dataset | Use | Source | Notes |
 |---|---|---|---|
-| RoverPi (COCO) | detector (counting) | Roboflow Universe, `reece/roverpi-v3` version 18, Public Domain | 952 images but only 344 photos; 340 kept after removing duplicates, with 604 pigeons, mostly one per photo; see [RoverPi: what is really in it](#roverpi-what-is-really-in-it) |
+| RoverPi (COCO) | detector (counting) | Roboflow Universe, `reece/roverpi-v3` version 18, Public Domain | 952 images but only 344 photos; 325 kept after removing duplicates and near-copies, with 589 pigeons, mostly one per photo; see [RoverPi: what is really in it](#roverpi-what-is-really-in-it) |
 | iNaturalist, 3 species | classifier | iNaturalist API (research-grade observations, CC licenses) | about 300 images per species to download |
 | Other birds | the `other` class | iNaturalist (sparrow, crow, duck and so on) | to build |
 | Phone photos | real-world test, later training | photos taken with phones | to annotate; this is the most important set |
@@ -51,7 +51,7 @@ Read this before using RoverPi or quoting its numbers. Measured on 2026-11-01.
 - the Roboflow API reports `images: 344` for the project;
 - checked by eye.
 
-**The real boxes.** 604 pigeons in the 340 photos kept (see Cleaning below), not 3,732. The mosaics inflate the count, and pigeons cut at a mosaic's seams count as whole ones. Most photos show a single pigeon, close up:
+**The real boxes.** 604 pigeons in the 340 distinct photos (before near-copies are removed, see below), not 3,732. The mosaics inflate the count, and pigeons cut at a mosaic's seams count as whole ones. Most photos show a single pigeon, close up:
 
 | Pigeons in the photo | Photos (after cleaning) |
 |---|---|
@@ -74,15 +74,29 @@ Against the 265 training photos that also exist untouched in version 1 of the pr
 
 **Cleaning.** 4 photos are exact duplicates of another photo under a different name (same image uploaded twice) and are excluded. That leaves 340 photos.
 
+**Near-copies.** The perceptual hash only catches copies that are the same image resized. RoverPi also holds:
+
+- **the same web photo under several names**, cropped or letterboxed (`Rock-Pigeon-195` and `feralpigeon4`; `116`, `download-2-` and `ia_100000154`);
+- **burst shots** from the pigeon loft: the same bird on the same perch, seconds apart (`IMG_4630` and `IMG_4631`).
+
+These are found with image features (DINOv2-small) instead of the hash. Photos at least 0.92 similar form a group, and a group always stays in one split. Checked by eye: above 0.92, the same photo or a burst shot; below about 0.90, different photos. Both values are in `params.yaml`. Where a group holds a frozen test photo, only that test photo is kept: 12 train and valid copies of test photos, and 3 extra copies inside the test set, are excluded (`near_duplicate_of:<test photo>` in `processed/detection/excluded.csv`). They are all single pigeons. That leaves 325 photos.
+
+`quality.json` reports `max_cross_split_similarity`, the highest similarity between two photos in different splits, and the stage stops if it reaches the threshold.
+
 **Our split.** One image per photo, 70 / 15 / 15, stratified by pigeon count (1, 2–4, 5+) so flocks are in every split:
 
 | Split | Photos | Pigeons | Flocks (5+) |
 |---|---|---|---|
-| train | 238 | 441 | 11 |
-| valid | 51 | 72 | 2 |
-| test (frozen in `curation/detection_test_set.csv`) | 51 | 91 | 2 |
+| train | 230 | 438 | 11 |
+| valid | 47 | 63 | 2 |
+| test (frozen in `curation/detection_test_set.csv`) | 48 | 88 | 2 |
 
-**Limit.** RoverPi says little about counting: with one pigeon in most photos, answering "1" is almost always right. The test set has only 2 flocks. The real counting test needs group photos: the phone photos, or another dataset with flocks.
+The frozen file still lists 51 photos: the 3 test copies are excluded, not deleted from it, and the stage reports them as `test_set_missing`.
+
+**Limits.**
+
+- RoverPi says little about counting: with one pigeon in most photos, answering "1" is almost always right. The test set has only 2 flocks. The real counting test needs group photos: the phone photos, or another dataset with flocks.
+- The `IMG_45xx` to `IMG_47xx` photos (112, a third of the set) come from one session in a pigeon loft. Even without near-copies, the same birds and cages are in every split, so scores on these photos are likely better than on photos from elsewhere.
 
 ## To do
 

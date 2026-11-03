@@ -33,7 +33,7 @@ The ROCm index in `pyproject.toml` is `rocm7.2`: if your ROCm is older, change t
 
 Then clean and split them with `uv run dvc repro prepare_species_data`. It excludes the photos rejected in the review, corrupt or too small files and duplicates, and splits by photographer into `data/processed/species/split.csv` (`train` with a cross-validation `fold`, or `test`). The test set is frozen in `data/curation/test_set.csv` (in Git): it never changes, and new photos of a test photographer are excluded. `uv run dvc metrics show` prints the quality report. The frozen test set was created once with `uv run python src/scripts/prepare_species_data.py --freeze-test`, which refuses to run again while the file exists.
 
-The detection data (RoverPi) comes from Roboflow and needs a free Roboflow API key: copy `.env.example` to `.env` (ignored by Git) and fill in `ROBOFLOW_API_KEY`. Then `uv run dvc repro prepare_detection_data` downloads RoverPi version 18 and keeps one image per photo, dropping the mosaics Roboflow generated. It then cleans and splits the photos (70/15/15, stratified by pigeon count) into YOLO format in `data/processed/detection/`. The frozen test set is `data/curation/detection_test_set.csv`. **RoverPi is not what its numbers suggest:** 952 images, but 344 photos (340 after removing duplicates) and 604 pigeons, mostly one per photo. Read [RoverPi: what is really in it](data/README.md#roverpi-what-is-really-in-it) before using it.
+The detection data (RoverPi) comes from Roboflow and needs a free Roboflow API key: copy `.env.example` to `.env` (ignored by Git) and fill in `ROBOFLOW_API_KEY`. Then `uv run dvc repro prepare_detection_data` downloads RoverPi version 18 and keeps one image per photo, dropping the mosaics Roboflow generated. It then cleans and splits the photos (70/15/15, stratified by pigeon count) into YOLO format in `data/processed/detection/`. The frozen test set is `data/curation/detection_test_set.csv`. **RoverPi is not what its numbers suggest:** 952 images, but 344 photos (325 after removing duplicates and near-copies) and 589 pigeons, mostly one per photo. Read [RoverPi: what is really in it](data/README.md#roverpi-what-is-really-in-it) before using it.
 
 ### 3. Run a notebook
 
@@ -50,11 +50,12 @@ uv run python notebooks/3_model_training_and_evaluation/1_candidates.py        #
 | 2 | `1_data_preparation/2_crop_birds.py` | Crops the birds with a COCO detector into `data/interim/inat_crops/`. About 8 minutes for 730 images on a 16-core CPU | `download_inat` |
 | 3 | `1_data_preparation/3_review_images.py` | Review the crops by hand (feather, other bird, bad crop), writes `data/curation/inat_review.csv` | 2 |
 | 4 | `1_data_preparation/4_attributions.py` | Writes `data/ATTRIBUTIONS.md` for the images kept | 3 |
-| 5 | `2_exploratory_data_analysis/1_species_eda.py` | Class balance, sizes, duplicates, licenses | 1 |
-| 6 | `3_model_training_and_evaluation/1_candidates.py` | Compares teachers and students with a linear probe, caches the features | 3 |
-| 7 | `3_model_training_and_evaluation/2_finetune_students.py` | Sandbox to try a fine-tuning recipe on one fold. Not the final training | 6 |
-| 8 | `3_model_training_and_evaluation/3_export_formats.py` | Converts the students to LiteRT and compares answers, size and speed | 6 |
-| 9 | `3_model_training_and_evaluation/4_distillation.py` | Controlled test: student alone against distilled student. Uses the GPU if there is one | 3 |
+| 5 | `1_data_preparation/5_review_photos.py` | Same review as 3 on the whole photos, no crops needed. Shows the photos not reviewed yet (the ones a new download adds), test photos first | `download_inat` |
+| 6 | `2_exploratory_data_analysis/1_species_eda.py` | Class balance, sizes, duplicates, licenses | 1 |
+| 7 | `3_model_training_and_evaluation/1_candidates.py` | Compares teachers and students with a linear probe, caches the features | 3 |
+| 8 | `3_model_training_and_evaluation/2_finetune_students.py` | Sandbox to try a fine-tuning recipe on one fold. Not the final training | 7 |
+| 9 | `3_model_training_and_evaluation/3_export_formats.py` | Converts the students to LiteRT and compares answers, size and speed | 7 |
+| 10 | `3_model_training_and_evaluation/4_distillation.py` | Controlled test: student alone against distilled student. Uses the GPU if there is one | 3 |
 
 The notebooks are for exploration. The final training, distillation, quantization and export are pipeline stages (table below), written as scripts once the data split is fixed.
 
