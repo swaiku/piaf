@@ -5,8 +5,8 @@ stages:
     deps:
     - path: data/curation/inat_review.csv
       hash: md5
-      md5: cc80ff271eb357d11d9971f3dd570d11
-      size: 24097
+      md5: 1761adacfc19df069179a9c547c89933
+      size: 26139
     - path: src/scripts/download_inat.py
       hash: md5
       md5: 8574824b9fd4ceb09b9a3e00ae2c6ba7
@@ -51,8 +51,8 @@ stages:
     deps:
     - path: data/curation/inat_review.csv
       hash: md5
-      md5: cc80ff271eb357d11d9971f3dd570d11
-      size: 24097
+      md5: 1761adacfc19df069179a9c547c89933
+      size: 26139
     - path: data/curation/test_set.csv
       hash: md5
       md5: ca963a47d209efaadeedc89124efd8f5
@@ -76,16 +76,16 @@ stages:
     outs:
     - path: data/processed/species/excluded.csv
       hash: md5
-      md5: b2bb1cbbd941c24a021d32d027f106bd
-      size: 484
+      md5: bbeaaebc238852381fb2570768059ae8
+      size: 1011
     - path: data/processed/species/quality.json
       hash: md5
-      md5: 59ede797d087301fc0fbf0ab1ce94cb5
-      size: 518
+      md5: 71db87df6272c4b93e57658eab0925df
+      size: 535
     - path: data/processed/species/split.csv
       hash: md5
-      md5: c978563f8640bf3ec56230a71a2e7298
-      size: 62050
+      md5: 2635f163c496d3a2685d885aa79591cf
+      size: 60901
   download_roverpi:
     cmd: uv run python src/scripts/download_roverpi.py
     deps:

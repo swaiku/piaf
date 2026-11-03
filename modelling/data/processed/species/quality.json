@@ -1,33 +1,34 @@
 {
   "images": {
     "raw": 880,
-    "kept": 866,
-    "excluded": 14
+    "kept": 850,
+    "excluded": 30
   },
   "per_class": {
     "collared_dove": {
       "test": 41,
-      "train": 158
+      "train": 157
     },
     "feral_pigeon": {
-      "test": 40,
-      "train": 160
+      "test": 37,
+      "train": 159
     },
     "other": {
       "test": 56,
-      "train": 223
+      "train": 218
     },
     "wood_pigeon": {
-      "test": 38,
-      "train": 150
+      "test": 37,
+      "train": 145
     }
   },
   "excluded_by_reason": {
-    "feather": 12,
-    "bad_crop": 1,
+    "feather": 18,
+    "bad_crop": 10,
+    "other": 1,
     "too_small": 1
   },
-  "imbalance_ratio": 1.484,
+  "imbalance_ratio": 1.505,
   "shared_observers": 0,
-  "test_set_missing": 0
+  "test_set_missing": 4
 }
