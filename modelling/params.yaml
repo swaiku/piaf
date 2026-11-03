@@ -1,0 +1,66 @@
+# Pipeline parameters, read by the scripts in src/scripts/ and tracked by DVC (dvc.yaml).
+
+download_inat:
+  # Only observations created up to this date: the same parameters give the same images,
+  # whenever the script runs. Move it forward on purpose to get a newer dataset.
+  snapshot_date: "2026-10-27"
+  per_taxon: 200 # images per taxon (target classes)
+  per_other_taxon: 40 # images per taxon in the `other` class
+  # No share-alike (cc-by-sa) and no non-commercial: CC0 needs no credit, CC-BY needs
+  # the credit listed in data/ATTRIBUTIONS.md.
+  licenses: [cc0, cc-by]
+  # Rough Europe box, to match where the phone photos will be taken.
+  bbox: {swlat: 36, swlng: -10, nelat: 60, nelng: 30}
+  # class -> {taxon_id: name}
+  taxa:
+    feral_pigeon: {3017: Columba livia}
+    wood_pigeon: {3048: Columba palumbus}
+    collared_dove: {2969: Streptopelia decaocto}
+    other:
+      3033: Columba oenas # stock dove: the hard look-alike
+      13858: Passer domesticus
+      144757: Corvus cornix
+      336399: Coloeus monedula
+      6930: Anas platyrhynchos
+      12716: Turdus merula
+      14850: Sturnus vulgaris
+
+prepare_species_data:
+  min_side: 200 # pixels, shortest side; iNaturalist "medium" photos are 500 px
+  dup_distance: 4 # max differing bits (out of 64) between two perceptual hashes
+  n_folds: 5 # 1 fold (20%) for the test set, and cross-validation folds on train
+  seed: 42
+
+download_roverpi:
+  # Roboflow Universe, RoverPi pigeon detection, Public Domain. Version 18 is the latest
+  # and the one described in the README (952 images = 344 photos, see data/README.md).
+  workspace: reece
+  project: roverpi-v3
+  version: 18
+
+prepare_detection_data:
+  # a pick is "unsure" (reported, to check by hand) when the second-best copy's seam
+  # score is closer than this to the best one
+  min_seam_gap: 10
+  min_box_size: 2 # pixels: smaller boxes (after clipping to the image) are dropped
+  dup_distance: 4 # max differing bits (out of 64) between two perceptual hashes
+  # near-copies the hash misses (crops, letterboxing, burst shots): photos whose features
+  # are at least this similar stay in one split. Checked by eye: above 0.92, the same
+  # photo or a burst shot; below about 0.90, different photos
+  embed_model: vit_small_patch14_dinov2.lvd142m
+  min_similarity: 0.92
+  count_bins: [1, 2, 5] # stratify on 1, 2-4 and 5+ pigeons, so flocks are in every split
+  test_fraction: 0.15
+  valid_fraction: 0.15
+  seed: 42
+
+train_detector:
+  model: yolo26n.pt # pretrained on COCO, downloaded once into outputs/pretrained/
+  imgsz: 512 # the size of the RoverPi images
+  epochs: 100
+  # = epochs: no early stopping. The COCO model already scores well on valid at epoch 1,
+  # then drops for about 20 epochs before fine-tuning pays off, so a short patience can
+  # stop at epoch 21 and keep the epoch-1 model
+  patience: 100
+  batch: 16
+  seed: 42
