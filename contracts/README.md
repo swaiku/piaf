@@ -58,8 +58,9 @@ Schema: [telemetry-event.schema.json](telemetry-event.schema.json). Examples:
 One event per completed inference: random event, installation, prediction and
 photo UUIDs; contract/app/model versions; platform; action timestamp; total
 inference latency; bird count; per-bird UUID, normalized box, final species,
-confidence before abstention and abstention flag. Optional: reduced embedding
-and its pipeline ID per bird, photo dimensions and brightness.
+confidence before abstention and abstention flag. Optional: `device_class`
+(`low`, `mid`, `high`, `unknown`), reduced embedding and its pipeline ID per bird,
+photo dimensions and brightness.
 
 The app queues events offline and sends them in batches when connected.
 

@@ -57,6 +57,15 @@
         "web"
       ]
     },
+    "device_class": {
+      "enum": [
+        "low",
+        "mid",
+        "high",
+        "unknown"
+      ],
+      "description": "Optional coarse performance tier for comparing inference latency across devices."
+    },
     "inference_time_ms": {
       "type": "number",
       "minimum": 0,

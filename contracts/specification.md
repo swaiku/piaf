@@ -22,6 +22,8 @@ One event describes one completed inference on one photo.
   - Inference time, RFC 3339 including timezone (`2026-11-05T09:30:00Z`).
   - Model release actually used (`1.2.0`).
   - App version and platform (`0.3.0`; `android`, `ios` or `web`).
+  - Optional device performance tier (`device_class`: `low`, `mid`, `high` or
+    `unknown`; example: `mid`), for comparing inference latency across devices.
 - **Performance**
   - Total inference time including preprocessing and postprocessing, excluding
     networking and UI (`425.6` milliseconds).

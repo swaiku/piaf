@@ -226,6 +226,16 @@ class ContractTests(unittest.TestCase):
                     "telemetry-event", ("predictions", 0, "embedding") + suffix, value
                 )
 
+    def test_optional_device_performance_tier(self):
+        payload = self.example("telemetry-event")
+        for tier in ("low", "mid", "high", "unknown"):
+            with self.subTest(device_class=tier):
+                payload["device_class"] = tier
+                self.validators["telemetry-event"].validate(payload)
+        del payload["device_class"]
+        self.validators["telemetry-event"].validate(payload)
+        self.assert_invalid_change("telemetry-event", ("device_class",), "flagship")
+
     def test_manifest_needs_both_model_roles(self):
         for role in ("detector", "classifier"):
             with self.subTest(missing=role):

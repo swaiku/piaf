@@ -8,6 +8,7 @@
   "model_version": "1.2.0",
   "app_version": "0.3.0",
   "platform": "android",
+  "device_class": "mid",
   "inference_time_ms": 425.6,
   "pigeon_count": 2,
   "predictions": [
