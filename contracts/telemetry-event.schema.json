@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:piaf:contracts:telemetry-event:1.0.0",
+  "title": "PIAF telemetry event",
+  "description": "One on-device inference on a photo.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "install_id",
+    "prediction_id",
+    "image_id",
+    "occurred_at",
+    "model_version",
+    "app_version",
+    "platform",
+    "inference_time_ms",
+    "pigeon_count",
+    "predictions"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "event_id": {
+      "$ref": "#/$defs/uuid",
+      "description": "Random event UUID, preserved across retries."
+    },
+    "install_id": {
+      "$ref": "#/$defs/uuid",
+      "description": "Random, anonymous installation UUID."
+    },
+    "prediction_id": {
+      "$ref": "#/$defs/uuid",
+      "description": "Random inference UUID referenced by feedback."
+    },
+    "image_id": {
+      "$ref": "#/$defs/uuid",
+      "description": "Photo UUID reused in feedback; the storage service resolves this identifier."
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Inference time on the phone, RFC 3339 including timezone."
+    },
+    "model_version": {
+      "$ref": "#/$defs/semver"
+    },
+    "app_version": {
+      "$ref": "#/$defs/semver"
+    },
+    "platform": {
+      "enum": [
+        "android",
+        "ios",
+        "web"
+      ]
+    },
+    "inference_time_ms": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Total preprocessing, inference and postprocessing wall time; excludes networking and UI."
+    },
+    "pigeon_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Detections after filtering/NMS; must equal predictions.length (API check)."
+    },
+    "predictions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/prediction"
+      }
+    },
+    "image_stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width_px",
+        "height_px"
+      ],
+      "properties": {
+        "width_px": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height_px": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "brightness": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Mean (0.2126 R + 0.7152 G + 0.0722 B) / 255 over decoded sRGB pixels before resizing."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$(?![\\s\\S])"
+    },
+    "species": {
+      "enum": [
+        "feral pigeon",
+        "wood pigeon",
+        "collared dove",
+        "other"
+      ]
+    },
+    "prediction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_id",
+        "bbox",
+        "predicted_class",
+        "confidence",
+        "abstained"
+      ],
+      "properties": {
+        "object_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "bbox": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "description": "Normalized [left, top, right, bottom] in the original photo, origin top-left. Positive width/height are API checks."
+        },
+        "predicted_class": {
+          "$ref": "#/$defs/species"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Maximum classifier class probability before abstention."
+        },
+        "abstained": {
+          "type": "boolean"
+        },
+        "embedding": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pipeline_id",
+            "values"
+          ],
+          "properties": {
+            "pipeline_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$(?![\\s\\S])",
+              "description": "Immutable extraction/preprocessing/reduction pipeline ID; fixes vector dimension."
+            },
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "abstained": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "predicted_class": {
+                "const": "other"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
