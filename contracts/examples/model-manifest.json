@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0.0",
+  "version": "1.2.0",
+  "created_at": "2026-11-05T08:00:00Z",
+  "min_app_version": "0.3.0",
+  "files": [
+    {
+      "name": "detector.tflite",
+      "role": "detector",
+      "format": "litert",
+      "url": "https://storage.example.org/releases/1.2.0/detector.tflite",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "size_bytes": 6000000
+    },
+    {
+      "name": "classifier.tflite",
+      "role": "classifier",
+      "format": "litert",
+      "url": "https://storage.example.org/releases/1.2.0/classifier.tflite",
+      "sha256": "7f3a9c2e8d1b4f605a6c7d8e9f00112233445566778899aabbccddeeff102030",
+      "size_bytes": 4200000
+    }
+  ],
+  "classes": [
+    "feral pigeon",
+    "wood pigeon",
+    "collared dove",
+    "other"
+  ],
+  "input": {
+    "detector": {
+      "width_px": 640,
+      "height_px": 640,
+      "color_space": "RGB",
+      "normalization": {
+        "scale": 0.00392156862745098,
+        "mean": [
+          0,
+          0,
+          0
+        ],
+        "std": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "classifier": {
+      "width_px": 224,
+      "height_px": 224,
+      "color_space": "RGB",
+      "normalization": {
+        "scale": 0.00392156862745098,
+        "mean": [
+          0,
+          0,
+          0
+        ],
+        "std": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  },
+  "thresholds": {
+    "detection": 0.25,
+    "abstention": 0.6,
+    "nms_iou": 0.45
+  }
+}

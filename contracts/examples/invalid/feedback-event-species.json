@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0.0",
+  "event_id": "71f132c1-642b-4ce1-9983-06b5b0551728",
+  "install_id": "e2f418d6-dc13-4b4b-8b53-5b2239e51216",
+  "prediction_id": "bb9521d4-b22c-497e-bede-33442e7b29c3",
+  "object_id": "a90ed4f0-7f97-4e51-bbf9-99c81e3220ef",
+  "image_id": "80a43ada-8a77-4311-8005-48be60c845a9",
+  "occurred_at": "2026-11-05T09:31:00Z",
+  "model_version": "1.2.0",
+  "predicted_class": "wood pigeon",
+  "predicted_abstained": false,
+  "corrected_class": "sparrow"
+}

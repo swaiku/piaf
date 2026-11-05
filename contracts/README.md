@@ -2,33 +2,37 @@
 
 The mobile app repository depends only on this folder. A change here changes the contract, so it goes through a pull request reviewed by P2, P3 and P4, with a version bump.
 
-Owners: P3 and P4, reviewed by P2. There is no code here, only JSON schemas and their descriptions, still to be written.
+Owners: P3 and P4, reviewed by P2. The English [specification](specification.md)
+defines the three contracts below.
+Inference configuration is explicitly supplied by the manifest in v1.
 
 ## To produce
 
-- [ ] `model-manifest.schema.json`, described in this README
-- [ ] `telemetry-event.schema.json`
-- [ ] `feedback-event.schema.json`
+- [x] `model-manifest.schema.json`
+- [x] `telemetry-event.schema.json`
+- [x] `feedback-event.schema.json`
 - [ ] `api-openapi.md`: the endpoints the app can see (details live in `pigeon-api/`)
-- [ ] A versioning rule (SemVer: a new field is a minor change, a removed or renamed field is a major one)
+- [x] A versioning rule (see below)
 
 ## Model manifest (`manifest.json`)
 
-Published with every release in the bucket. Fields to define:
+Published with every release in the bucket. Schema:
+[model-manifest.schema.json](model-manifest.schema.json). Example:
+[model-manifest.json](examples/model-manifest.json).
 
 | Field | Purpose |
 |---|---|
-| `version` | SemVer of the release, for example `1.4.0` |
-| `channel` | `stable` or `canary` |
-| `created_at` | creation date |
-| `files[]` | per file: name, role (`detector` or `classifier`), format (`litert`, a `.tflite` file, or `onnx`), URL, size, SHA-256 |
+| `schema_version` | JSON contract version (`1.0.0`) |
+| `version` | SemVer of the release, for example `1.2.0` |
+| `created_at` | model release creation time, RFC 3339 including timezone |
+| `files[]` | name, role (`detector` or `classifier`), format (`litert` or `onnx`), HTTPS URL, SHA-256, optional size in bytes |
 | `classes[]` | the four classes, in the order of the classifier outputs |
-| `input` | input size of the detector and the classifier, normalization |
-| `thresholds` | detection threshold, abstention confidence threshold, NMS threshold |
+| `input` | per-model dimensions, RGB color space and explicit normalization |
+| `thresholds` | detection and abstention thresholds; optional app-side NMS threshold |
 | `min_app_version` | oldest app version that can read this release |
-| `metrics` | evaluation metrics on the frozen test set (counting, species, abstention) |
-| `lineage` | Git commit, DVC data revision, MLflow run id |
-| `signature` | later: an Ed25519 signature of the manifest |
+
+P2 must confirm the export/preprocessing boundary before publishing a real
+release. Example values are illustrative.
 
 A release in the bucket looks like this:
 
@@ -36,22 +40,63 @@ A release in the bucket looks like this:
 releases/<version>/
 ├─ detector.tflite      classifier.tflite       (plus .onnx for a web build)
 └─ manifest.json
-channels/stable.json    channels/canary.json    (each points to a version)
 ```
 
 ## OTA distribution
 
-- `GET /models/latest?channel=<c>&current=<v>&platform=<p>&install_id=<anonymous>` returns the manifest, or "up to date".
-- The canary is assigned by hashing `install_id`, for example to 10% of installs.
+- `GET /models/latest` returns a compatible manifest, or "up to date". Request
+  parameters and response details remain for `api-openapi.md` with P3.
 - The app checks the SHA-256, swaps the model atomically and keeps the previous one for rollback.
-- Files come from the bucket, not from the API.
+- Files are downloaded from the bucket using their manifest URLs.
 
 ## Telemetry event (sent by the app, anonymous)
 
-Fields to define. The minimum: `install_id` (random, not tied to a person), `model_version`, `channel`, timestamp, inference time, pigeon count, and for each pigeon the predicted class, the confidence and an abstention flag. Optional: image statistics (brightness, resolution) and a reduced embedding.
+Schema: [telemetry-event.schema.json](telemetry-event.schema.json). Examples:
+[two birds](examples/telemetry-event.json),
+[no birds](examples/telemetry-event-empty.json).
 
-The app sends events in batches and later, since it can be offline. It never sends images or location.
+One event per completed inference: random event, installation, prediction and
+photo UUIDs; contract/app/model versions; platform; action timestamp; total
+inference latency; bird count; per-bird UUID, normalized box, final species,
+confidence before abstention and abstention flag. Optional: `device_class`
+(`low`, `mid`, `high`, `unknown`), reduced embedding and its pipeline ID per bird,
+photo dimensions and brightness.
+
+The app queues events offline and sends them in batches when connected.
 
 ## Feedback event
 
-Fields to define: a reference to the photo or crop, the predicted class, the class the user corrected it to, `model_version`, and a boolean for consent to upload the image. The image is sent only when consent is true.
+Schema: [feedback-event.schema.json](feedback-event.schema.json). Example:
+[feedback-event.json](examples/feedback-event.json).
+
+One event per species correction: random event and installation UUIDs; original
+prediction, bird and stored photo/crop UUIDs; contract/model versions; correction
+timestamp; original species/abstention; corrected species. Feedback references
+the already stored photo or crop by its `image_id`.
+
+## Versioning and validation
+
+The contract set starts at `1.0.0`. Contract, model-release and app versions are
+independent.
+
+- Patch: clarify descriptions without changing accepted payloads.
+- Minor: add optional fields while preserving existing meanings.
+- Major: add required fields, remove or rename fields, change meanings, or tighten
+  constraints in a way that rejects previously valid payloads.
+
+All schemas are self-contained JSON Schema Draft 2020-12. Their `$id` values
+identify the schemas. Enable UUID, date-time and URI format
+checking, and reject non-JSON numbers such as NaN and Infinity. Unknown fields
+are rejected. Deploy support for a new schema version before emitting it and
+retain validators for supported old versions and offline queues.
+
+From the repository root, with Python 3.12 and `uv`:
+
+```sh
+uv run contracts/tests/test_contracts.py
+```
+
+The script declares its own `jsonschema[format]` dependency. Tests cover all three
+schemas, linked examples and invalid payloads. Files in
+[examples/invalid/](examples/invalid/) must be rejected. P3 must also implement
+the [checks outside JSON Schema](specification.md#checks-outside-json-schema).

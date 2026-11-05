@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:piaf:contracts:feedback-event:1.0.0",
+  "title": "PIAF species feedback event",
+  "description": "One species correction referencing an already stored photo or crop.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "install_id",
+    "prediction_id",
+    "object_id",
+    "image_id",
+    "occurred_at",
+    "model_version",
+    "predicted_class",
+    "predicted_abstained",
+    "corrected_class"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "event_id": {
+      "$ref": "#/$defs/uuid",
+      "description": "Random correction event UUID; preserved across retries. A new edit receives a new ID."
+    },
+    "install_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "prediction_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "object_id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "image_id": {
+      "$ref": "#/$defs/uuid",
+      "description": "UUID resolving to an already stored photo or crop, with parent/object mapping if cropped."
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time of the correction, RFC 3339 including timezone."
+    },
+    "model_version": {
+      "$ref": "#/$defs/semver",
+      "description": "Release that produced the original prediction, even if the app has since updated."
+    },
+    "predicted_class": {
+      "$ref": "#/$defs/species"
+    },
+    "predicted_abstained": {
+      "type": "boolean"
+    },
+    "corrected_class": {
+      "$ref": "#/$defs/species",
+      "description": "User-supplied species; requires review before training."
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$(?![\\s\\S])"
+    },
+    "species": {
+      "enum": [
+        "feral pigeon",
+        "wood pigeon",
+        "collared dove",
+        "other"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "predicted_abstained": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "predicted_class": {
+            "const": "other"
+          }
+        }
+      }
+    }
+  ]
+}

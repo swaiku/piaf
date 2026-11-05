@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0.0",
+  "event_id": "169de820-934a-4ebc-94f4-8f7ebbcbbfd8",
+  "install_id": "e2f418d6-dc13-4b4b-8b53-5b2239e51216",
+  "prediction_id": "af632ca2-8778-468e-b767-f2bd33475eb4",
+  "image_id": "09dac32f-8062-4875-a988-7669c530f217",
+  "occurred_at": "2026-11-05T09:30:10Z",
+  "model_version": "1.2.0",
+  "app_version": "0.3.0",
+  "platform": "android",
+  "inference_time_ms": 210,
+  "pigeon_count": 0,
+  "predictions": []
+}
