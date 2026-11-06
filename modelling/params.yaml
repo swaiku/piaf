@@ -114,3 +114,21 @@ train_student:
 eval_classifier:
   # The abstention threshold is chosen on valid so the model answers this share of the photos.
   coverage: 0.8
+
+tune_student:
+  # Search of the student's hyperparameters (src/scripts/tune_student.py, run by hand, not a DVC stage).
+  # Scored on valid only: the test set is never used to choose.
+  n_trials: 10 # per mode (student alone and distilled), plus one trial with the current train_student values
+  seed: 0 # draws the trials
+  # a list is sampled uniformly, `log: [low, high]` log-uniformly
+  space:
+    lr: {log: [1.0e-4, 1.0e-3]}
+    epochs: [10, 15, 20]
+    batch: [16, 32]
+    head_epochs: [1, 2]
+    weight_decay: [1.0e-3, 1.0e-2, 5.0e-2]
+    label_smoothing: [0.0, 0.1]
+    drop_rate: [0.0, 0.2, 0.4]
+  distill_space: # added to `space` for the distilled student
+    alpha: [0.3, 0.5, 0.7, 0.9]
+    temperature: [2.0, 3.0, 4.0, 6.0]
