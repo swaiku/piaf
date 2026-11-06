@@ -61,14 +61,17 @@ What the app must compute before a model, and what the model returns. `pigeon-pr
 
 ### Crop (between the detector and the classifier)
 
-P1 has not chosen a crop format yet (`modelling/data/README.md`: "Define the crop format for the classifier" is unchecked, and `prepare_species_data` splits whole photos without making crops). The only crop code is P2's exploration notebook (`modelling/notebooks/1_data_preparation/2_crop_birds.py`), and the classifier results so far use it. **This is P2's proposal, to validate with P1**, who must then produce the crops in the pipeline with these exact rules:
+The crops the classifier is trained on are made by the pipeline stage `crop_species` (P1, `modelling/src/scripts/crop_species.py`, settings in `modelling/params.yaml`, section `crop_species`). The format was agreed between P1 and P2, and the app must make the same crops:
 
 1. Take the detector box `[x0, y0, x1, y1]` in pixels of the upright photo.
 2. Centre of the box, `side = max(width, height) * (1 + 2 * 0.15)`: a square with a 15 % margin on each side of the longest one.
 3. Cut that square. Where it goes past the photo border, fill with **black** (not edge pixels).
 4. Resize to **224 x 224** with **bicubic** interpolation.
 
-Open points: the crops come from a COCO stand-in detector (`rtdetr_r18vd`), not from P1's YOLO26n, so they will move a little once P1's detector makes them. The phone has to use bicubic too: a different filter changes the scores, and the parity test below measures by how much.
+Open points:
+
+- **Which detector makes the crops on the phone is not decided.** The training crops come from a generic COCO detector (`PekingU/rtdetr_r18vd`, class `bird`, score at least 0.3, the most confident box), because the fine-tuned YOLO26n misses too many collared doves and `other` birds on the iNaturalist photos: P2 measured no box for 179 of 850 photos at a confidence of 0.25. On the phone the boxes come from the fine-tuned YOLO26n, so the classifier is trained on crops from one detector and will receive crops from another (box tightness, birds not found). Options: fine-tune the YOLO so that it also finds `other` birds, or ship a small generic detector. To decide with P1 before the first release.
+- The phone has to use bicubic too: a different filter changes the scores, and the parity test below measures by how much.
 
 ### Classifier
 
