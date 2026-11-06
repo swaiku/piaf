@@ -31,6 +31,14 @@ prepare_species_data:
   n_folds: 5 # 1 fold (20%) for the test set, and cross-validation folds on train
   seed: 42
 
+crop_species:
+  # the crop format agreed with P2 (from their notebook 2_crop_birds.py)
+  detector: PekingU/rtdetr_r18vd # COCO-pretrained: our RoverPi detector misses too many doves
+  bird_class: 14 # COCO class `bird`
+  min_score: 0.3 # keep a box only above this confidence
+  margin: 0.15 # extra context around the box, as a fraction of the box side
+  crop_size: 224 # saved square crops, in pixels
+
 download_roverpi:
   # Roboflow Universe, RoverPi pigeon detection, Public Domain. Version 18 is the latest
   # and the one described in the README (952 images = 344 photos, see data/README.md).

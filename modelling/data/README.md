@@ -21,7 +21,7 @@ data/
 ├─ raw/                  downloads as delivered, ignored by Git, DVC outputs
 │  ├─ inat/              stage download_inat: photos per class and metadata.csv
 │  └─ roverpi/           stage download_roverpi: the Roboflow COCO export
-├─ interim/inat_crops/   bird crops (notebook 2_crop_birds.py)
+├─ interim/inat_crops/   bird crops, 224 px (stage crop_species)
 ├─ curation/             small hand-made decisions, in Git
 │  ├─ inat_review.csv           manual review of the species crops
 │  ├─ test_set.csv              frozen species test set
@@ -106,7 +106,7 @@ The frozen file still lists 51 photos: the 3 test copies are excluded, not delet
 - [ ] Document each dataset: source, license, date, image count, classes (RoverPi done, see above).
 - [x] Split without leakage, by photographer or observation instead of by image (species: stage `prepare_species_data`; detection: by source photo, stage `prepare_detection_data`).
 - [x] Define and freeze the test set: the same images for every model, never touched (species: `curation/test_set.csv`; detection: `curation/detection_test_set.csv`).
-- [ ] Define the crop format for the classifier (margin around the box, size).
+- [x] Define the crop format for the classifier: 15 % margin around the box, square, 224 px, made by stage `crop_species` (settings in `params.yaml`).
 - [x] Automatic quality checks (corrupt images, duplicates, class imbalance): stage `prepare_species_data`, report in `processed/species/quality.json`.
 - [ ] Run the quality checks in CI (needs the data in the Google Cloud bucket).
 - [ ] Define how a photo corrected by a user becomes a new dataset version.
