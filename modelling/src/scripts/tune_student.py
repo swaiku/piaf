@@ -1,8 +1,8 @@
-"""Search the student's hyperparameters (run by hand, not a pipeline stage).
+"""Search the student's hyperparameters with Optuna (run by hand, not a pipeline stage).
 
-Settings in params.yaml (`tune_student`). Random search, for the student alone and for the distilled student: each trial trains a student on `train` with the sampled values and is scored by the macro-F1 on `valid` after its last epoch. The first trial of each mode uses the current values, as the reference to beat. The test set is never read.
+Settings in params.yaml (`tune_student`). One Optuna study per mode, for the student alone and for the distilled student, with the same budget. Each trial trains a student on `train` with the sampled values and is scored by the macro-F1 on `valid` after its last epoch. Trials that fall behind the median of the others on `valid` are stopped early. The first trial of each mode is the current `train_student` recipe, the reference to beat. The test set is never read.
 
-Every trial is an MLflow run, nested in one run per mode. Writes outputs/tuning/best_<mode>.json and prints what to copy into params.yaml (`train_student.<mode>`): the stage then trains with it.
+Every trial is an MLflow run, nested in one run per mode (experiment `piaf-classifier-tuning`). The studies are stored in outputs/tuning/optuna.db, so an interrupted search resumes where it stopped (delete the file to start over, e.g. after changing the search space). Writes outputs/tuning/best_<mode>.json and prints what to copy into params.yaml (`train_student.<mode>`): the stage then trains with it.
 
 Run: uv run python src/scripts/tune_student.py [baseline|distill]   (both by default)
 """
@@ -13,9 +13,8 @@ import time
 from pathlib import Path
 
 import mlflow
+import optuna
 import yaml
-from scipy.stats import loguniform
-from sklearn.model_selection import ParameterSampler
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
@@ -26,13 +25,16 @@ from utils.tracking import init_mlflow, lineage
 OUT_DIR = ROOT / "outputs" / "tuning"
 
 
-def sampler(space, n, seed):
-    """`n` random draws: a list is sampled uniformly, {log: [low, high]} log-uniformly."""
-    dist = {k: loguniform(*v["log"]) if isinstance(v, dict) else v for k, v in space.items()}
-    return [
-        {k: float(f"{v:.3g}") if hasattr(v, "dtype") else v for k, v in t.items()}
-        for t in ParameterSampler(dist, n, random_state=seed)
-    ]
+def suggest(trial, space):
+    """Sample every setting: a list is a choice, {log: [low, high]} a log-uniform float."""
+    values = {
+        k: trial.suggest_float(k, *v["log"], log=True)
+        if isinstance(v, dict)
+        else trial.suggest_categorical(k, v)
+        for k, v in space.items()
+    }
+    # 3 significant digits, so the best values read well in params.yaml
+    return {k: float(f"{v:.3g}") if isinstance(v, float) else v for k, v in values.items()}
 
 
 def tune(mode, params, df, soft, device):
@@ -40,65 +42,87 @@ def tune(mode, params, df, soft, device):
     base = params["train_student"][mode]
     # the distilled student has two more knobs: its recipe already has `alpha` and `temperature`
     space = tcfg["space"] | (tcfg["distill_space"] if "alpha" in base else {})
-    # the reference first, then the draws
-    trials = [{}] + sampler(space, tcfg["n_trials"], tcfg["seed"])
 
-    results = []
+    study = optuna.create_study(
+        study_name=f"tune_{mode}",
+        storage=f"sqlite:///{OUT_DIR / 'optuna.db'}",
+        load_if_exists=True,
+        direction="maximize",
+        sampler=optuna.samplers.TPESampler(seed=tcfg["seed"], n_startup_trials=5),
+        # the first trials are never stopped; the others stop below the median of the finished ones
+        pruner=optuna.pruners.MedianPruner(n_startup_trials=3, n_warmup_steps=4),
+    )
+    if not study.trials:
+        study.enqueue_trial({k: base[k] for k in space})  # the reference first
+
+    def objective(trial):
+        cfg = {**base, **suggest(trial, space)}
+        last, pruned = {}, False
+
+        def on_epoch(epoch, metrics):
+            mlflow.log_metrics(metrics, step=epoch)
+            last.update(metrics)
+            trial.report(metrics["valid_macro_f1"], epoch)
+            if trial.should_prune():
+                raise optuna.TrialPruned
+
+        with mlflow.start_run(run_name=f"{mode}_trial_{trial.number}", nested=True):
+            mlflow.set_tags(
+                {
+                    "stage": f"tune_{mode}",
+                    "trial": trial.number,
+                    "reference": str(trial.number == 0),
+                }
+            )
+            mlflow.log_params({f"cfg_{k}": v for k, v in cfg.items()})
+            start = time.time()
+            try:
+                fit(cfg, params["classifier"]["seed"], df, soft, device, on_epoch=on_epoch)
+            except optuna.TrialPruned:
+                pruned = True
+            mlflow.set_tag("pruned", str(pruned))
+            mlflow.log_metrics(
+                {
+                    "final_valid_macro_f1": last["valid_macro_f1"],
+                    "train_minutes": (time.time() - start) / 60,
+                }
+            )
+        if pruned:
+            raise optuna.TrialPruned
+        return last["valid_macro_f1"]
+
     with mlflow.start_run(run_name=f"tune_{mode}"):
         mlflow.set_tags({"stage": f"tune_{mode}", **lineage("crop_species")})
-        mlflow.log_params({"n_trials": len(trials), "space": json.dumps(space)})
-        for i, trial in enumerate(trials):
-            cfg = {**base, **trial}
-            last = {}
-            with mlflow.start_run(run_name=f"{mode}_trial_{i}", nested=True):
-                mlflow.set_tags({"stage": f"tune_{mode}", "trial": i, "reference": str(i == 0)})
-                mlflow.log_params({f"cfg_{k}": v for k, v in cfg.items()})
-                start = time.time()
-                fit(
-                    cfg,
-                    mode,
-                    params["classifier"]["seed"],
-                    df,
-                    soft,
-                    device,
-                    on_epoch=lambda e, m: (mlflow.log_metrics(m, step=e), last.update(m)),
-                )
-                mlflow.log_metrics(
-                    {
-                        "final_valid_macro_f1": last["valid_macro_f1"],
-                        "train_minutes": (time.time() - start) / 60,
-                    }
-                )
-            results.append({"trial": i, "valid_macro_f1": last["valid_macro_f1"], "changed": trial})
-            print(
-                f"{mode} trial {i}: valid macro-F1 {last['valid_macro_f1']:.4f} {trial}", flush=True
-            )
+        mlflow.log_params({"n_trials": tcfg["n_trials"], "space": json.dumps(space)})
+        study.optimize(objective, n_trials=max(tcfg["n_trials"] - len(study.trials), 0))
 
-        best = max(
-            results, key=lambda r: r["valid_macro_f1"]
-        )  # a tie keeps the earliest, the reference
+        done = [t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE]
+        best = study.best_trial  # a tie keeps the earliest, the reference
         summary = {
             "mode": mode,
-            "reference_valid_macro_f1": results[0]["valid_macro_f1"],
-            "best_valid_macro_f1": best["valid_macro_f1"],
-            "best_trial": best["trial"],
-            "params": best["changed"],
-            "trials": results,
+            "reference_valid_macro_f1": study.trials[0].value,
+            "best_valid_macro_f1": best.value,
+            "best_trial": best.number,
+            "params": {
+                k: float(f"{v:.3g}") if isinstance(v, float) else v for k, v in best.params.items()
+            },
+            "completed": len(done),
+            "pruned": len(study.trials) - len(done),
         }
         mlflow.log_metrics(
             {k: summary[k] for k in ("reference_valid_macro_f1", "best_valid_macro_f1")}
         )
-        OUT_DIR.mkdir(parents=True, exist_ok=True)
         (OUT_DIR / f"best_{mode}.json").write_text(json.dumps(summary, indent=2) + "\n")
         mlflow.log_artifact(str(OUT_DIR / f"best_{mode}.json"))
     print(
-        f"\nCopy into params.yaml, under train_student.{mode}:\n{yaml.safe_dump(best['changed'])}"
+        f"\nCopy into params.yaml, under train_student.{mode}:\n{yaml.safe_dump(summary['params'])}"
     )
 
 
 def main(modes):
     params = yaml.safe_load((ROOT / "params.yaml").read_text())
     df = load_crops(params["classifier"]["valid_fold"])
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
     init_mlflow("piaf-classifier-tuning")
     for mode in modes:
         tune(mode, params, df, teacher_logits(df) if mode == "distill" else None, pick_device())

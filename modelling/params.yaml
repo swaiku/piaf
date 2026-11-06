@@ -116,11 +116,11 @@ eval_classifier:
   coverage: 0.8
 
 tune_student:
-  # Search of the student's hyperparameters (src/scripts/tune_student.py, run by hand, not a DVC stage).
+  # Search of the student's hyperparameters with Optuna (src/scripts/tune_student.py, run by hand, not a DVC stage).
   # Scored on valid only: the test set is never used to choose.
-  n_trials: 10 # per mode (student alone and distilled), plus one trial with the current train_student values
-  seed: 0 # draws the trials
-  # a list is sampled uniformly, `log: [low, high]` log-uniformly
+  n_trials: 20 # per mode (student alone and distilled), the first one being the current train_student values
+  seed: 0 # seed of Optuna's sampler
+  # a list is a choice, `log: [low, high]` a log-uniform range
   space:
     lr: {log: [1.0e-4, 1.0e-3]}
     epochs: [10, 15, 20]
