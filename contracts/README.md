@@ -42,6 +42,69 @@ releases/<version>/
 └─ manifest.json
 ```
 
+## Export boundary and app side (P2)
+
+What the app must compute before a model, and what the model returns. `pigeon-predictor` is the reference: if the phone and the package disagree on the same photo, that is a bug. P2 owns both sides: the models and the app code that runs them. Status: **fixed** means measured in `modelling/`, **to confirm** means a choice still open, **with P1** means it depends on how P1 trains or crops.
+
+### Photo
+
+- The app takes a JPEG with the `camera` package (`ResolutionPreset.high`, about 720p). Apply the EXIF orientation first, so the pixels are upright. Boxes in telemetry use this upright photo (`specification.md`, checks outside JSON Schema). **To check** on a real phone, in portrait and landscape.
+- Convert to RGB, 8 bits per channel, no colour correction.
+
+### Detector
+
+- Input: one upright photo, resized to the detector's size in the manifest (`input.detector`). The fine-tuned YOLO26n is trained at `imgsz: 512` (`modelling/params.yaml`), so the example's 640 must become 512, or the detector must be trained and exported at 640. **With P1.**
+- Resize with letterboxing (keep the ratio, pad). Use grey (114) as padding and bilinear resize, the Ultralytics defaults, and use the same in the app and in `pigeon-predictor`. **To check** against the exported model.
+- Output boxes must be mapped back to the original photo and normalized `[left, top, right, bottom]` (telemetry contract).
+- Whether the exported YOLO26n already removes overlapping boxes (so `thresholds.nms_iou` is useless) is **not checked yet**: the detector is not exported to LiteRT. Until then, keep `nms_iou` optional.
+- `thresholds.detection`: the example says 0.25. P1 chose **0.5** on the validation set (`modelling/metrics/train_detector.json`). The release takes the value measured by the pipeline, not the example.
+
+### Crop (between the detector and the classifier)
+
+The crops the classifier is trained on are made by the pipeline stage `crop_species` (P1, `modelling/src/scripts/crop_species.py`, settings in `modelling/params.yaml`, section `crop_species`). The format was agreed between P1 and P2, and the app must make the same crops:
+
+1. Take the detector box `[x0, y0, x1, y1]` in pixels of the upright photo.
+2. Centre of the box, `side = max(width, height) * (1 + 2 * 0.15)`: a square with a 15 % margin on each side of the longest one.
+3. Cut that square. Where it goes past the photo border, fill with **black** (not edge pixels).
+4. Resize to **224 x 224** with **bicubic** interpolation.
+
+Open points:
+
+- **Which detector makes the crops on the phone is not decided.** The training crops come from a generic COCO detector (`PekingU/rtdetr_r18vd`, class `bird`, score at least 0.3, the most confident box), because the fine-tuned YOLO26n misses too many collared doves and `other` birds on the iNaturalist photos: P2 measured no box for 179 of 850 photos at a confidence of 0.25. On the phone the boxes come from the fine-tuned YOLO26n, so the classifier is trained on crops from one detector and will receive crops from another (box tightness, birds not found). Options: fine-tune the YOLO so that it also finds `other` birds, or ship a small generic detector. To decide with P1 before the first release.
+- The phone has to use bicubic too: a different filter changes the scores, and the parity test below measures by how much.
+
+### Classifier
+
+- Input: `1 x 224 x 224 x 3`, RGB, channels last (NHWC), `float32`, values in `[0, 1]`. **Fixed** (`3_export_formats.py`).
+- The mean and std of the pretrained backbone are **inside the model**. The manifest therefore says `scale = 1/255`, `mean = [0, 0, 0]`, `std = [1, 1, 1]`, and the app only divides by 255. If a release ever moves the normalization out of the model, the manifest must change with it.
+- Output: 4 probabilities that sum to 1 (softmax inside the model), in the order of `classes`. The class order of the trained model must be copied into the manifest by `build_release`, not typed by hand. **Fixed**: `feral pigeon`, `wood pigeon`, `collared dove`, `other`.
+- Confidence for telemetry: the maximum probability, before abstention.
+- Abstention: if the maximum probability is below `thresholds.abstention`, the final class is `other` and the abstention flag is true. The value comes from the coverage and precision curve on the frozen test set (`eval_classifier`), not from the example's 0.60. **To confirm** after the first real training.
+- Integer models: the full-integer `.tflite` takes an `int8` image, not a `float32` one. Releases ship the float-input model, unless the manifest and the app both support integer input. **To decide** after the quantization stage.
+
+### Parity test (before the first real release)
+
+Run the same fixed photos (one pigeon, a group, no pigeon, a rotated photo) through the PyTorch model, the exported LiteRT model in `pigeon-predictor`, and the app. Accept when:
+
+- the exported model gives the same class as PyTorch on at least 99 % of crops, and
+- the probabilities differ by less than 0.02 (float models) on the same crop, and
+- the app and `pigeon-predictor` find the same boxes and classes on the photos above.
+
+These limits are a proposal and are not measured yet.
+
+### App side (`pigeon_finder`)
+
+Today the app only takes and uploads photos: no model runtime, no inference code. What it has to do, in order:
+
+1. **Runtime.** Add a LiteRT plugin for Flutter that runs `.tflite` on the phone. `docs/mobile-app.md` plans `flutter_litert`, **to confirm** by running both exported models on a phone (size, speed, supported operators).
+2. **Release.** Ask `GET /models/latest`, compare `min_app_version` with the app version (SemVer), download each file from its manifest URL, check every SHA-256, then swap the detector, classifier and configuration together. Keep the previous complete release for rollback (see OTA below).
+3. **Inference**, per photo and fully on the phone: upright RGB photo → detector → boxes above `thresholds.detection` → crop (rules above) → classifier → abstention. Everything it needs (sizes, normalization, class order, thresholds) comes from the manifest, never from constants in the code.
+4. **Result.** The bird count is the number of boxes kept, one entry per bird with its box, final species, confidence and abstention flag. This is what earns the points in the app and what the telemetry event carries.
+5. **Telemetry and feedback.** Build the event from the same result (contract below): inference time covers steps 3 and 4 only, without network or UI. Queue events offline and send them in batches.
+6. **Performance.** Run inference off the UI thread. Measure size, time per photo and memory on a real low-end phone (`device_class`), and report them to the P2 checklist in `modelling/README.md`.
+
+`pigeon-predictor` does the same steps in Python. A change to one must be made in the other, and the parity test above runs on both.
+
 ## OTA distribution
 
 - `GET /models/latest` returns a compatible manifest, or "up to date". Request
