@@ -106,17 +106,8 @@ def criteria(report):
     }
 
 
-def main():
-    params = yaml.safe_load((ROOT / "params.yaml").read_text())
-    df = load_crops(DATA_DIR / "crops.csv", params["classifier"]["valid_fold"])
-    coverage = params["eval_classifier"]["coverage"]
-    models = load_models(df)
-
-    report = {n: evaluate(m, coverage) for n, m in models.items()}
-    out = {"models": report, "roadmap_iteration_2": criteria(report)}
-    out = json.loads(json.dumps(out), parse_float=lambda s: round(float(s), 4))
-    METRICS_JSON.write_text(json.dumps(out, indent=2) + "\n")
-
+def log_to_mlflow(report, models, df, coverage):
+    """One run for the stage, a child run per model, and the comparison on the parent."""
     init_mlflow("piaf-classifier")
     with mlflow.start_run(run_name="eval_classifier"):
         mlflow.set_tags({"stage": "eval_classifier", **lineage("crop_species")})
@@ -176,6 +167,19 @@ def main():
         plt.close(fig)
         mlflow.log_artifact(str(METRICS_JSON))
 
+
+def main():
+    params = yaml.safe_load((ROOT / "params.yaml").read_text())
+    df = load_crops(DATA_DIR / "crops.csv", params["classifier"]["valid_fold"])
+    coverage = params["eval_classifier"]["coverage"]
+    models = load_models(df)
+
+    report = {n: evaluate(m, coverage) for n, m in models.items()}
+    out = {"models": report, "roadmap_iteration_2": criteria(report)}
+    out = json.loads(json.dumps(out), parse_float=lambda s: round(float(s), 4))
+    METRICS_JSON.write_text(json.dumps(out, indent=2) + "\n")
+
+    log_to_mlflow(report, models, df, coverage)
     for name, r in report.items():
         t = r["test"]
         print(

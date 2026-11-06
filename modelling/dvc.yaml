@@ -135,8 +135,7 @@ stages:
       - data/processed/species/crops.csv
     params:
       - classifier
-      - train_student
-      - train_student_baseline
+      - train_student.baseline
     outs:
       - outputs/baseline
     metrics:
@@ -152,8 +151,7 @@ stages:
       - outputs/teacher
     params:
       - classifier
-      - train_student
-      - train_student_distill
+      - train_student.distill
     outs:
       - outputs/distill
     metrics:

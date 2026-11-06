@@ -23,6 +23,7 @@ from transformers import AutoModel
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
+from utils.device import pick_device
 from utils.species import CLASSES, load_crops
 from utils.tracking import (
     dataset,
@@ -37,10 +38,6 @@ DATA_DIR = ROOT / "data" / "processed" / "species"
 OUT_DIR = ROOT / "outputs" / "teacher"
 METRICS_JSON = ROOT / "metrics" / "train_teacher.json"
 IMAGENET = (np.array([0.485, 0.456, 0.406]), np.array([0.229, 0.224, 0.225]))
-
-
-def pick_device():
-    return "cuda" if torch.cuda.is_available() else "cpu"  # ROCm reports an AMD GPU as cuda
 
 
 def features(crops, model_name, batch):

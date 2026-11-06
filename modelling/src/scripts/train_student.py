@@ -1,7 +1,7 @@
 """Fine-tune the student (stages `train_student_baseline` and `distill_student`).
 
-Settings in params.yaml. `baseline` trains the student alone with the plain cross-entropy; `distill` adds the teacher's soft labels (outputs/teacher/logits.npz). Same recipe, same seed (classifier.seed), same split: only the loss differs, so the two runs are a fair comparison.
-Trains on `train`, reports `valid` after every epoch, keeps the last epoch (the recipe is fixed, nothing is chosen on valid). Writes outputs/<mode>/model.pt and probs.npz (softmax for valid and test, read by eval_classifier). The hyperparameters are tuned separately: tuned values go in params.yaml, `train_student_<mode>`.
+Settings in params.yaml, `train_student.<mode>`. `baseline` trains the student alone with the plain cross-entropy; `distill` adds the teacher's soft labels (outputs/teacher/logits.npz). The recipes start identical, so the two runs differ only by the loss.
+Trains on `train`, reports `valid` after every epoch and keeps the last epoch (the recipe is fixed, nothing is chosen on valid). Writes outputs/<mode>/model.pt, probs.npz (softmax for valid and test, read by eval_classifier) and model.json (the id of the MLflow logged model).
 
 Run: uv run dvc repro train_student_baseline distill_student
 """
@@ -24,27 +24,25 @@ from torchvision import transforms as T
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
+from utils.device import pick_device
 from utils.species import CLASSES, load_crops
 from utils.tracking import (
     dataset,
-    tag_model,
     init_mlflow,
     lineage,
     log_data_stats,
     log_scores,
+    tag_model,
 )
 
 DATA_DIR = ROOT / "data" / "processed" / "species"
 
 
-def pick_device():
-    return "cuda" if torch.cuda.is_available() else "cpu"  # ROCm reports an AMD GPU as cuda
-
-
-def distillation_loss(logits, y, soft_logits, cfg, alpha):
-    """alpha = 0: cross-entropy with label smoothing. Else (1 - alpha) of it plus alpha times the
-    temperature-softened KL to the teacher (scaled by T^2 so the gradients keep their size)."""
+def distillation_loss(logits, y, soft_logits, cfg):
+    """Cross-entropy with label smoothing, and with `alpha` in cfg: (1 - alpha) of it plus alpha
+    times the temperature-softened KL to the teacher (scaled by T^2 so the gradients keep their size)."""
     hard = F.cross_entropy(logits, y, label_smoothing=cfg["label_smoothing"])
+    alpha = cfg.get("alpha", 0.0)
     if alpha == 0:
         return hard
     t = cfg["temperature"]
@@ -80,26 +78,16 @@ def teacher_logits(df):
     return teacher["logits"]
 
 
-def fit(cfg, mode, seed, df, soft, device, on_epoch=None):
-    """Train one student on `train` and score `valid` after every epoch.
-
-    `soft`: the teacher's logits for every row of df (used when mode is `distill`).
-    Returns the model, its evaluation transform and its softmax on valid after the last epoch.
-    `on_epoch(epoch, metrics)` is called after each epoch.
-    """
-    alpha = cfg["alpha"] if mode == "distill" else 0.0
-    torch.manual_seed(seed)
-    np.random.seed(seed)
+def build_student(cfg, device):
+    """The pretrained student with a new, small-initialised head, and its two transforms."""
     model = timm.create_model(
         cfg["student"], pretrained=True, num_classes=len(CLASSES), drop_rate=cfg["drop_rate"]
     )
     head = model.get_classifier()
     nn.init.normal_(head.weight, std=cfg["head_init_std"])
     nn.init.zeros_(head.bias)
-    model.to(device)
-
     norm = T.Normalize(model.pretrained_cfg["mean"], model.pretrained_cfg["std"])
-    train_tf = T.Compose(
+    augment = T.Compose(
         [
             T.RandomResizedCrop(224, scale=(0.6, 1.0), ratio=(0.9, 1.1)),
             T.RandomHorizontalFlip(),
@@ -108,21 +96,31 @@ def fit(cfg, mode, seed, df, soft, device, on_epoch=None):
             norm,
         ]
     )
-    eval_tf = T.Compose([T.ToTensor(), norm])
+    return model.to(device), augment, T.Compose([T.ToTensor(), norm])
+
+
+def fit(cfg, seed, df, soft, device, on_epoch=None):
+    """Train one student on `train` and score `valid` after every epoch.
+
+    `soft`: the teacher's logits for every row of df (used when cfg has an `alpha`).
+    Returns the model, its evaluation transform and its softmax on valid after the last epoch.
+    `on_epoch(epoch, metrics)` is called after each epoch.
+    """
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    model, train_tf, eval_tf = build_student(cfg, device)
     train, valid = df[df["part"] == "train"], df[df["part"] == "valid"]
-    train_soft = soft[(df["part"] == "train").to_numpy()] if alpha else None
+    train_soft = soft[(df["part"] == "train").to_numpy()] if cfg.get("alpha") else None
     train_dl = torch.utils.data.DataLoader(
         Crops(train, train_tf, train_soft), batch_size=cfg["batch"], shuffle=True, drop_last=True
     )
     valid_dl = torch.utils.data.DataLoader(Crops(valid, eval_tf), batch_size=64)
 
-    head_ids = {id(p) for p in head.parameters()}
+    head = list(model.get_classifier().parameters())
+    head_ids = {id(p) for p in head}
     backbone = [p for p in model.parameters() if id(p) not in head_ids]
     opt = torch.optim.AdamW(
-        [
-            {"params": backbone, "lr": cfg["lr"]},
-            {"params": list(head.parameters()), "lr": cfg["lr"]},
-        ],
+        [{"params": backbone, "lr": cfg["lr"]}, {"params": head, "lr": cfg["lr"]}],
         weight_decay=cfg["weight_decay"],
     )
     sched = torch.optim.lr_scheduler.OneCycleLR(
@@ -137,7 +135,7 @@ def fit(cfg, mode, seed, df, soft, device, on_epoch=None):
         running = 0.0
         for x, y, s in train_dl:
             opt.zero_grad()
-            loss = distillation_loss(model(x.to(device)), y.to(device), s.to(device), cfg, alpha)
+            loss = distillation_loss(model(x.to(device)), y.to(device), s.to(device), cfg)
             loss.backward()
             opt.step()
             sched.step()
@@ -156,76 +154,66 @@ def fit(cfg, mode, seed, df, soft, device, on_epoch=None):
     return model, eval_tf, probs
 
 
+def save_outputs(model, eval_tf, parts, valid_probs, out_dir, device):
+    """Write the weights and the probabilities on valid and test; return those on train."""
+    torch.save(model.state_dict(), out_dir / "model.pt")
+    loaders = {
+        p: torch.utils.data.DataLoader(Crops(parts[p], eval_tf), batch_size=64)
+        for p in ("train", "test")
+    }
+    np.savez(
+        out_dir / "probs.npz",
+        valid=valid_probs,
+        valid_y=parts["valid"]["y"].to_numpy(),
+        test=predict(model, loaders["test"], device),
+        test_y=parts["test"]["y"].to_numpy(),
+    )
+    return predict(model, loaders["train"], device)
+
+
 def main(mode):
     params = yaml.safe_load((ROOT / "params.yaml").read_text())
-    # the tuned values of this mode go over the shared recipe
-    cfg = {**params["train_student"], **params.get(f"train_student_{mode}", {})}
-    seed = params["classifier"]["seed"]
-    df = load_crops(DATA_DIR / "crops.csv", params["classifier"]["valid_fold"])
+    cfg, seed = params["train_student"][mode], params["classifier"]["seed"]
+    valid_fold = params["classifier"]["valid_fold"]
+    df = load_crops(DATA_DIR / "crops.csv", valid_fold)
+    parts = {p: df[df["part"] == p] for p in ("train", "valid", "test")}
     out_dir = ROOT / "outputs" / mode
     out_dir.mkdir(parents=True, exist_ok=True)
-    alpha = cfg["alpha"] if mode == "distill" else 0.0
     device = pick_device()
-    soft = teacher_logits(df) if alpha else None
-    parts = {p: df[df["part"] == p] for p in ("train", "valid", "test")}
 
     init_mlflow("piaf-classifier")
     with mlflow.start_run(run_name=mode):
-        mlflow.set_tags(
-            {"stage": mode, **lineage("crop_species"), "device": device, "student": cfg["student"]}
-        )
+        mlflow.set_tags({"stage": mode, **lineage("crop_species"), "device": device})
         mlflow.log_params(
             {f"cfg_{k}": v for k, v in cfg.items()}
-            | {"alpha": alpha, "seed": seed, "valid_fold": params["classifier"]["valid_fold"]}
+            | {"seed": seed, "valid_fold": valid_fold}
             | {"torch": torch.__version__, "timm": timm.__version__}
         )
         log_data_stats(df, CLASSES)
-        csv = DATA_DIR / "crops.csv"
-        data = {p: dataset(parts[p], f"species_{p}", csv) for p in parts}
+        data = {p: dataset(parts[p], f"species_{p}", DATA_DIR / "crops.csv") for p in parts}
         mlflow.log_input(data["train"], context="training")
         mlflow.log_input(data["valid"], context="validation")
 
         start = time.time()
-        model, eval_tf, probs = fit(
-            cfg, mode, seed, df, soft, device, on_epoch=lambda e, m: mlflow.log_metrics(m, step=e)
+        soft = teacher_logits(df) if cfg.get("alpha") else None
+        model, eval_tf, valid_probs = fit(
+            cfg, seed, df, soft, device, on_epoch=lambda e, m: mlflow.log_metrics(m, step=e)
         )
         mlflow.log_metric("train_minutes", (time.time() - start) / 60)
         mlflow.log_param("n_params", sum(p.numel() for p in model.parameters()))
-
-        torch.save(model.state_dict(), out_dir / "model.pt")
+        train_probs = save_outputs(model, eval_tf, parts, valid_probs, out_dir, device)
         mlflow.log_metric("model_size_mb", (out_dir / "model.pt").stat().st_size / 1e6)
-        loaders = {
-            p: torch.utils.data.DataLoader(Crops(parts[p], eval_tf), batch_size=64)
-            for p in ("train", "test")
-        }
-        train_probs = predict(model, loaders["train"], device)
-        np.savez(
-            out_dir / "probs.npz",
-            valid=probs,
-            valid_y=parts["valid"]["y"].to_numpy(),
-            test=predict(model, loaders["test"], device),
-            test_y=parts["test"]["y"].to_numpy(),
-        )
 
         # the model is kept in MLflow as a copy, found by its model_id (not an official registry)
-        model.cpu().eval()
         info = mlflow.pytorch.log_model(
-            model,
+            model.cpu().eval(),
             name=mode,
-            params={**cfg, "alpha": alpha, "seed": seed},
+            params={**cfg, "seed": seed},
             input_example=np.zeros((1, 3, 224, 224), np.float32),
         )
-        log_scores(
-            "train",
-            parts["train"]["y"].to_numpy(),
-            train_probs,
-            CLASSES,
-            info.model_id,
-            data["train"],
-        )
-        scores = log_scores(
-            "valid", parts["valid"]["y"].to_numpy(), probs, CLASSES, info.model_id, data["valid"]
-        )
+        y = {p: parts[p]["y"].to_numpy() for p in parts}
+        log_scores("train", y["train"], train_probs, CLASSES, info.model_id, data["train"])
+        scores = log_scores("valid", y["valid"], valid_probs, CLASSES, info.model_id, data["valid"])
         out = {
             k: round(v, 4) for k, v in scores.items() if k in ("valid_accuracy", "valid_macro_f1")
         }
@@ -238,12 +226,11 @@ def main(mode):
                 **lineage("crop_species"),
                 **out,
                 "stage": mode,
-                "student": cfg["student"],
-                "alpha": alpha,
                 "seed": seed,
-                "valid_fold": params["classifier"]["valid_fold"],
+                "valid_fold": valid_fold,
+                **cfg,
             },
-            f"Student {cfg['student']}, {'distilled from the teacher' if alpha else 'trained alone'}, "
+            f"Student {cfg['student']}, {'distilled from the teacher' if soft is not None else 'trained alone'}, "
             f"{cfg['epochs']} epochs. Input 1x3x224x224, ImageNet normalization outside the model.",
         )
         (out_dir / "model.json").write_text(json.dumps(ids, indent=2) + "\n")
