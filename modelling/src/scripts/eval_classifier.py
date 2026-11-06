@@ -25,10 +25,9 @@ from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
-from utils.species import CLASSES, load_crops
+from utils.species import CLASSES, CROP_DIR, load_crops
 from utils.tracking import dataset, init_mlflow, lineage, log_scores
 
-DATA_DIR = ROOT / "data" / "processed" / "species"
 METRICS_JSON = ROOT / "metrics" / "eval_classifier.json"
 TOP_SHARE = 0.8  # the iteration 2 metric: the 80% of photos the model is most sure about
 RATIO_TARGET, RATIO_STRETCH, F1_GAIN_TARGET = 0.85, 0.90, 0.02
@@ -112,7 +111,7 @@ def log_to_mlflow(report, models, df, coverage):
     with mlflow.start_run(run_name="eval_classifier"):
         mlflow.set_tags({"stage": "eval_classifier", **lineage("crop_species")})
         mlflow.log_param("coverage", coverage)
-        test = dataset(df[df["part"] == "test"], "species_test", DATA_DIR / "crops.csv")
+        test = dataset(df[df["part"] == "test"], "species_test", CROP_DIR / "metadata.csv")
         curves, rows = {}, []
         for name, m in models.items():
             r = report[name]
@@ -170,7 +169,7 @@ def log_to_mlflow(report, models, df, coverage):
 
 def main():
     params = yaml.safe_load((ROOT / "params.yaml").read_text())
-    df = load_crops(DATA_DIR / "crops.csv", params["classifier"]["valid_fold"])
+    df = load_crops(params["classifier"]["valid_fold"])
     coverage = params["eval_classifier"]["coverage"]
     models = load_models(df)
 

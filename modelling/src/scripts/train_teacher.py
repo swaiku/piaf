@@ -24,7 +24,7 @@ from transformers import AutoModel
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from utils.device import pick_device
-from utils.species import CLASSES, load_crops
+from utils.species import CLASSES, CROP_DIR, load_crops
 from utils.tracking import (
     dataset,
     init_mlflow,
@@ -34,7 +34,6 @@ from utils.tracking import (
     log_scores,
 )
 
-DATA_DIR = ROOT / "data" / "processed" / "species"
 OUT_DIR = ROOT / "outputs" / "teacher"
 METRICS_JSON = ROOT / "metrics" / "train_teacher.json"
 IMAGENET = (np.array([0.485, 0.456, 0.406]), np.array([0.229, 0.224, 0.225]))
@@ -47,9 +46,7 @@ def features(crops, model_name, batch):
     mean, std = IMAGENET
     out = []
     for start in range(0, len(crops), batch):
-        imgs = [
-            Image.open(DATA_DIR / "crops" / c).convert("RGB") for c in crops[start : start + batch]
-        ]
+        imgs = [Image.open(CROP_DIR / c).convert("RGB") for c in crops[start : start + batch]]
         x = np.stack([(np.asarray(i, dtype=np.float32) / 255 - mean) / std for i in imgs])
         x = torch.from_numpy(x.astype(np.float32)).permute(0, 3, 1, 2).to(device)
         with torch.no_grad():
@@ -76,7 +73,7 @@ def teacher_logits(x, y, part, fold, c):
 def main():
     params = yaml.safe_load((ROOT / "params.yaml").read_text())
     cfg, valid_fold = params["train_teacher"], params["classifier"]["valid_fold"]
-    df = load_crops(DATA_DIR / "crops.csv", valid_fold)
+    df = load_crops(valid_fold)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
     init_mlflow("piaf-classifier")
@@ -85,7 +82,7 @@ def main():
         mlflow.log_params({f"cfg_{k}": v for k, v in cfg.items()} | {"valid_fold": valid_fold})
 
         log_data_stats(df, CLASSES)
-        csv = DATA_DIR / "crops.csv"
+        csv = CROP_DIR / "metadata.csv"
         data = {p: dataset(df[df["part"] == p], f"species_{p}", csv) for p in ("train", "valid")}
         mlflow.log_input(data["train"], context="training")
         mlflow.log_input(data["valid"], context="validation")

@@ -25,7 +25,7 @@ from torchvision import transforms as T
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from utils.device import pick_device
-from utils.species import CLASSES, load_crops
+from utils.species import CLASSES, CROP_DIR, load_crops
 from utils.tracking import (
     dataset,
     init_mlflow,
@@ -34,8 +34,6 @@ from utils.tracking import (
     log_scores,
     tag_model,
 )
-
-DATA_DIR = ROOT / "data" / "processed" / "species"
 
 
 def distillation_loss(logits, y, soft_logits, cfg):
@@ -60,7 +58,7 @@ class Crops(torch.utils.data.Dataset):
         return len(self.files)
 
     def __getitem__(self, i):
-        img = Image.open(DATA_DIR / "crops" / self.files[i]).convert("RGB")
+        img = Image.open(CROP_DIR / self.files[i]).convert("RGB")
         soft = self.soft[i] if self.soft is not None else np.zeros(len(CLASSES), np.float32)
         return self.tf(img), int(self.y[i]), torch.as_tensor(soft, dtype=torch.float32)
 
@@ -175,7 +173,7 @@ def main(mode):
     params = yaml.safe_load((ROOT / "params.yaml").read_text())
     cfg, seed = params["train_student"][mode], params["classifier"]["seed"]
     valid_fold = params["classifier"]["valid_fold"]
-    df = load_crops(DATA_DIR / "crops.csv", valid_fold)
+    df = load_crops(valid_fold)
     parts = {p: df[df["part"] == p] for p in ("train", "valid", "test")}
     out_dir = ROOT / "outputs" / mode
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -190,7 +188,7 @@ def main(mode):
             | {"torch": torch.__version__, "timm": timm.__version__}
         )
         log_data_stats(df, CLASSES)
-        data = {p: dataset(parts[p], f"species_{p}", DATA_DIR / "crops.csv") for p in parts}
+        data = {p: dataset(parts[p], f"species_{p}", CROP_DIR / "metadata.csv") for p in parts}
         mlflow.log_input(data["train"], context="training")
         mlflow.log_input(data["valid"], context="validation")
 

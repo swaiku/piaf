@@ -101,8 +101,8 @@ stages:
     deps:
       - src/scripts/train_teacher.py
       - src/utils
-      - data/processed/species/crops
-      - data/processed/species/crops.csv
+      - data/interim/inat_crops
+      - data/processed/species/split.csv
     params:
       - classifier
       - train_teacher
@@ -116,8 +116,8 @@ stages:
     deps:
       - src/scripts/train_student.py
       - src/utils
-      - data/processed/species/crops
-      - data/processed/species/crops.csv
+      - data/interim/inat_crops
+      - data/processed/species/split.csv
     params:
       - classifier
       - train_student.baseline
@@ -131,8 +131,8 @@ stages:
     deps:
       - src/scripts/train_student.py
       - src/utils
-      - data/processed/species/crops
-      - data/processed/species/crops.csv
+      - data/interim/inat_crops
+      - data/processed/species/split.csv
       - outputs/teacher
     params:
       - classifier
@@ -147,7 +147,8 @@ stages:
     deps:
       - src/scripts/eval_classifier.py
       - src/utils
-      - data/processed/species/crops.csv
+      - data/processed/species/split.csv
+      - data/interim/inat_crops
       - outputs/teacher
       - outputs/baseline
       - outputs/distill
