@@ -72,3 +72,44 @@ train_detector:
   patience: 100
   batch: 16
   seed: 42
+
+crop_species:
+  # The crop rules are in contracts/README.md: the app must make the same ones.
+  min_conf: 0.25 # a photo with no box above this gets no crop (lower than the detector's 0.5 to keep more birds)
+  imgsz: 512 # the detector's training size
+  margin: 0.15 # added on each side of the longest side of the box
+  size: 224 # saved square crops
+
+classifier:
+  # Shared by the teacher, the students and the evaluation.
+  # valid = this cross-validation fold of the training photos; train = the other folds; test = the frozen test set.
+  valid_fold: 0
+  seed: 42
+
+train_teacher:
+  model: facebook/dinov2-base # frozen features, with a logistic regression on top
+  C: 0.1
+  batch: 32
+
+train_student:
+  # Same recipe for the student alone and the distilled one: only the loss differs.
+  student: tf_efficientnet_lite0.in1k # timm name; compare candidates in the notebooksans MLflow, coche les essais et clique sur « Compare » : le graphique en coordonnées parallèles montre quelle valeur d’hyperparamètre mène à quel
+  epochs: 15
+  batch: 32
+  lr: 3.0e-4
+  head_epochs: 1 # the first epochs train the new head only
+  head_init_std: 0.01
+  weight_decay: 1.0e-2
+  label_smoothing: 0.1
+  drop_rate: 0.2
+  # distillation only (stage distill_student); common defaults, not tuned
+  alpha: 0.5 # weight of the teacher's soft labels
+  temperature: 3.0
+
+# Tuned values for each mode, over `train_student` above (empty: no tuning yet).
+train_student_baseline: {}
+train_student_distill: {}
+
+eval_classifier:
+  # The abstention threshold is chosen on valid so the model answers this share of the photos.
+  coverage: 0.8

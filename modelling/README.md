@@ -137,10 +137,10 @@ The scores are written by the stages, not copied here: `metrics/eval_detector.js
 
 ## P2: classification, distillation, release
 
-- [ ] Teacher (proposed: DINOv2-base, to be defined): a large model with a head, evaluated with abstention (confidence threshold against coverage and precision).
+- [x] Teacher: DINOv2-base frozen features and a logistic regression (stage `train_teacher`), evaluated with abstention (confidence threshold against coverage and precision, in `eval_classifier`).
 - [ ] Student (to be defined): candidates are EfficientNet-Lite0 from timm (`tf_efficientnet_lite0`, designed for LiteRT, formerly TFLite) and MobileNetV3-Large. Start from ImageNet weights, and pick by measured accuracy, size and latency.
-- [ ] Write the distillation loop in PyTorch: a loss that combines the teacher's soft labels (with a temperature) and the true labels.
-- [ ] Compare three models on the same data: the student alone, the distilled student and the teacher.
+- [x] Write the distillation loop in PyTorch: a loss that combines the teacher's soft labels (with a temperature) and the true labels (`src/scripts/train_student.py`, stage `distill_student`).
+- [ ] Compare three models on the same data: the student alone, the distilled student and the teacher. The stage `eval_classifier` does it on the frozen test set and checks the iteration 2 criteria (`metrics/eval_classifier.json`).
 - [ ] Add the `other` class (a few dozen images of other urban birds) and measure its effect.
 - [ ] Post-training quantization. Consider quantization-aware training only if the loss is too large.
 - [ ] Export to LiteRT, and check that exported outputs match the PyTorch outputs.
@@ -176,7 +176,7 @@ So the target is reachable, but only just. Things we have not checked:
 
 MLflow with a SQLite backend store. The tracking server runs on the Google Cloud machine, and artifacts go to Cloud Storage.
 
-- [ ] Log one MLflow run per stage execution: parameters, metrics, the Git commit and the DVC data revision.
-- [ ] Set the tracking URI and the artifact store through environment variables (see `infra/`).
-- [ ] Decide whether to use the MLflow model registry, or keep the release manifest (see `contracts/`) as the only registry.
+- [x] Log one MLflow run per stage execution: parameters, metrics, the Git commit and the DVC data revision (done for the classifier stages, through `src/utils/tracking.py`).
+- [x] Set the tracking URI through an environment variable: `MLFLOW_TRACKING_URI`, in the shell or in `.env` (see `.env.example`). Without it, runs go to the local `mlflow.db`. The artifact store for the team server is in `infra/`.
+- [x] Decided: **no MLflow model registry**. The release manifest (see `contracts/`) is the only registry, because the API and the app read it, not MLflow. MLflow tracks runs and logged models (a logged model is found by its `model_id`, with its params, scores and the Git and DVC versions as tags). Whether a challenger replaces the champion is decided by the promotion gate from the metrics files.
 - [ ] Each published model points to its MLflow run in `manifest.json` (the `lineage` field).

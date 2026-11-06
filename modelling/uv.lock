@@ -2740,7 +2740,7 @@ requires-dist = [
     { name = "litert-torch", specifier = ">=0.10" },
     { name = "marimo", specifier = ">=0.14" },
     { name = "matplotlib", specifier = ">=3.9" },
-    { name = "mlflow", specifier = ">=2.17" },
+    { name = "mlflow", specifier = ">=3.1" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pandas", specifier = ">=2.2" },
     { name = "pillow", specifier = ">=10.4" },
