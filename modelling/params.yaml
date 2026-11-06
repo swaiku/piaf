@@ -73,13 +73,6 @@ train_detector:
   batch: 16
   seed: 42
 
-crop_species:
-  # The crop rules are in contracts/README.md: the app must make the same ones.
-  min_conf: 0.25 # a photo with no box above this gets no crop (lower than the detector's 0.5 to keep more birds)
-  imgsz: 512 # the detector's training size
-  margin: 0.15 # added on each side of the longest side of the box
-  size: 224 # saved square crops
-
 classifier:
   # Shared by the teacher, the students and the evaluation.
   # valid = this cross-validation fold of the training photos; train = the other folds; test = the frozen test set.

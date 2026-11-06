@@ -2,9 +2,7 @@ import numpy as np
 import pytest
 import torch
 import torch.nn.functional as F
-from crop_species import square_crop
 from eval_classifier import criteria, top_share_accuracy
-from PIL import Image
 from train_student import distillation_loss
 
 
@@ -30,15 +28,6 @@ def test_criteria_follow_the_roadmap_thresholds():
         {"teacher": report(1.0, 0.9), "baseline": report(0.8, 0.70), "distill": report(0.84, 0.71)}
     )
     assert not short["top80_ratio_ok"] and not short["f1_gain_ok"]
-
-
-def test_square_crop_adds_a_margin_and_fills_outside_the_photo_with_black():
-    white = Image.new("RGB", (100, 100), "white")
-    centred = square_crop(white, [40, 40, 60, 60], margin=0.15, size=224)
-    assert centred.size == (224, 224)
-    assert centred.getpixel((112, 112)) == (255, 255, 255)
-    corner = square_crop(white, [0, 0, 20, 20], margin=0.15, size=224)
-    assert corner.getpixel((0, 0)) == (0, 0, 0)  # the square starts outside the photo
 
 
 def test_distillation_loss_is_cross_entropy_without_alpha_and_zero_soft_term_when_equal():

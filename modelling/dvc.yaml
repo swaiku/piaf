@@ -96,21 +96,6 @@ stages:
     metrics:
       - metrics/eval_detector.json:
           cache: false
-  crop_species:
-    cmd: uv run python src/scripts/crop_species.py
-    deps:
-      - src/scripts/crop_species.py
-      - outputs/detector
-      - data/raw/inat
-      - data/processed/species/split.csv
-    params:
-      - crop_species
-    outs:
-      - data/processed/species/crops
-      - data/processed/species/crops.csv
-    metrics:
-      - metrics/crop_species.json:
-          cache: false
   train_teacher:
     cmd: uv run python src/scripts/train_teacher.py
     deps:
