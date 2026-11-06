@@ -38,7 +38,7 @@ uv run dvc pull
 
 After a `dvc repro` that changes data or models, `uv run dvc push` uploads them, and the `dvc.lock` committed in Git records which version goes with the code.
 
-To rebuild everything from the sources instead, download the photos with `uv run dvc repro download_inat` (about 3 minutes, needs internet), or copy an existing `data/` folder, then run notebooks 2 to 4 of `1_data_preparation` in order. The download is repeatable: the same `params.yaml` and the same `data/curation/inat_review.csv` give the same images on every machine, unless a photo was deleted or its license changed on iNaturalist since (the script prints those). Every image already reviewed is fetched again. The photos come from iNaturalist (CC0 and CC-BY only), and `data/ATTRIBUTIONS.md` lists their credits.
+To rebuild everything from the sources instead, download the photos with `uv run dvc repro download_inat` (about 3 minutes, needs internet), or copy an existing `data/` folder. The classifier trains on crops of one bird, made by `uv run dvc repro crop_species` (a few minutes): a COCO-pretrained detector, the most confident `bird` box, a 15 % margin and a square crop resized to 224 px, the format agreed with P2 (settings in `params.yaml`). It uses that generic detector, not our RoverPi one, which misses too many doves and `other` birds. Then run notebooks 3 and 4 of `1_data_preparation` in order. The download is repeatable: the same `params.yaml` and the same `data/curation/inat_review.csv` give the same images on every machine, unless a photo was deleted or its license changed on iNaturalist since (the script prints those). Every image already reviewed is fetched again. The photos come from iNaturalist (CC0 and CC-BY only), and `data/ATTRIBUTIONS.md` lists their credits.
 
 Then clean and split them with `uv run dvc repro prepare_species_data`. It excludes the photos rejected in the review, corrupt or too small files and duplicates, and splits by photographer into `data/processed/species/split.csv` (`train` with a cross-validation `fold`, or `test`). The test set is frozen in `data/curation/test_set.csv` (in Git): it never changes, and new photos of a test photographer are excluded. `uv run dvc metrics show` prints the quality report. The frozen test set was created once with `uv run python src/scripts/prepare_species_data.py --freeze-test`, which refuses to run again while the file exists.
 
@@ -56,8 +56,8 @@ uv run python notebooks/3_model_training_and_evaluation/1_candidates.py        #
 | Order | Notebook | What it does | Needs |
 |---|---|---|---|
 | 1 | `1_data_preparation/1_inat_download.py` | Downloads iNaturalist photos, writes `data/raw/inat/`. Replaced by `src/scripts/download_inat.py` (stage `download_inat`), kept as documentation | internet |
-| 2 | `1_data_preparation/2_crop_birds.py` | Crops the birds with a COCO detector into `data/interim/inat_crops/`. About 8 minutes for 730 images on a 16-core CPU | `download_inat` |
-| 3 | `1_data_preparation/3_review_images.py` | Review the crops by hand (feather, other bird, bad crop), writes `data/curation/inat_review.csv` | 2 |
+| 2 | `1_data_preparation/2_crop_birds.py` | Crops the birds with a COCO detector into `data/interim/inat_crops/`. Replaced by `src/scripts/crop_species.py` (stage `crop_species`), kept as documentation | `download_inat` |
+| 3 | `1_data_preparation/3_review_images.py` | Review the crops by hand (feather, other bird, bad crop), writes `data/curation/inat_review.csv` | `crop_species` |
 | 4 | `1_data_preparation/4_attributions.py` | Writes `data/ATTRIBUTIONS.md` for the images kept | 3 |
 | 5 | `1_data_preparation/5_review_photos.py` | Same review as 3 on the whole photos, no crops needed. Shows the photos not reviewed yet (the ones a new download adds), test photos first | `download_inat` |
 | 6 | `2_exploratory_data_analysis/1_species_eda.py` | Class balance, sizes, duplicates, licenses | 1 |

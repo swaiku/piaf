@@ -259,3 +259,33 @@ stages:
       md5: fb95c574311be5b691333c98ac4067b1.dir
       size: 1120
       nfiles: 1
+  crop_species:
+    cmd: uv run python src/scripts/crop_species.py
+    deps:
+    - path: data/raw/inat
+      hash: md5
+      md5: e2190ecc40b1906f650ee915fedef485.dir
+      size: 109385769
+      nfiles: 881
+    - path: src/scripts/crop_species.py
+      hash: md5
+      md5: a2520687e9e5818e20e3deb54433b38a
+      size: 4211
+    params:
+      params.yaml:
+        crop_species:
+          detector: PekingU/rtdetr_r18vd
+          bird_class: 14
+          min_score: 0.3
+          margin: 0.15
+          crop_size: 224
+    outs:
+    - path: data/interim/inat_crops
+      hash: md5
+      md5: 7ff281172ce191cf36c136c2be68f10f.dir
+      size: 13874672
+      nfiles: 876
+    - path: metrics/crop_species.json
+      hash: md5
+      md5: 6d0eb6612420ff6dce37da528e135c1b
+      size: 310

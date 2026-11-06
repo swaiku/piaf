@@ -10,6 +10,18 @@ stages:
       # persist: DVC keeps the images between runs, so only the missing ones download
       - data/raw/inat:
           persist: true
+  crop_species:
+    cmd: uv run python src/scripts/crop_species.py
+    deps:
+      - src/scripts/crop_species.py
+      - data/raw/inat
+    params:
+      - crop_species
+    outs:
+      - data/interim/inat_crops
+    metrics:
+      - metrics/crop_species.json:
+          cache: false
   prepare_species_data:
     cmd: uv run python src/scripts/prepare_species_data.py
     deps:
