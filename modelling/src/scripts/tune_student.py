@@ -2,7 +2,7 @@
 
 Settings in params.yaml (`tune_student`). One Optuna study per mode, for the student alone and for the distilled student, with the same budget. Each trial trains a student on `train` with the sampled values and is scored by the macro-F1 on `valid` after its last epoch. Trials that fall behind the median of the others on `valid` are stopped early. The first trial of each mode is the current `train_student` recipe, the reference to beat. The test set is never read.
 
-Every trial is an MLflow run, nested in one run per mode (experiment `piaf-classifier-tuning`). The studies are stored in outputs/tuning/optuna.db, so an interrupted search resumes where it stopped (delete the file to start over, e.g. after changing the search space). Writes outputs/tuning/best_<mode>.json and prints what to copy into params.yaml (`train_student.<mode>`): the stage then trains with it.
+Every trial is an MLflow run, nested in one run per mode (experiment `piaf-classifier-tuning`). The studies are stored in outputs/tuning/optuna.db, so an interrupted search resumes where it stopped (delete the file to start over, e.g. after changing the search space). Writes outputs/tuning/best_<mode>.json (with how much each setting mattered) and prints what to copy into params.yaml (`train_student.<mode>`): the stage then trains with it.
 
 Run: uv run python src/scripts/tune_student.py [baseline|distill]   (both by default)
 """
@@ -112,6 +112,11 @@ def tune(mode, params, df, soft, device):
         mlflow.log_metrics(
             {k: summary[k] for k in ("reference_valid_macro_f1", "best_valid_macro_f1")}
         )
+        if len(done) >= 2:  # which settings moved the score (PED-ANOVA): what to keep tuning
+            summary["importances"] = {
+                k: round(v, 3) for k, v in optuna.importance.get_param_importances(study).items()
+            }
+            mlflow.log_metrics({f"importance_{k}": v for k, v in summary["importances"].items()})
         (OUT_DIR / f"best_{mode}.json").write_text(json.dumps(summary, indent=2) + "\n")
         mlflow.log_artifact(str(OUT_DIR / f"best_{mode}.json"))
     print(
