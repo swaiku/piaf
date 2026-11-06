@@ -1,6 +1,6 @@
 # Mobile app spec (separate repository)
 
-Owner of the follow-up: P4. The app is not in this repository. It depends only on `contracts/`.
+The app code is written by P2 (repository `pigeon_finder`), who also owns the models it runs. P4 owns the spec and the follow-up of the telemetry and metrics the app sends. The app is not in this repository. It depends only on `contracts/`: the preprocessing, crop and thresholds it must apply are in [Export boundary and app side](../contracts/README.md#export-boundary-and-app-side-p2).
 
 ## What the app does
 
@@ -26,7 +26,7 @@ Nobody has measured inference time on a phone or in a browser. Test it early.
 - [ ] Keep the previous version for rollback.
 - [ ] Check `min_app_version` and refuse an incompatible release.
 - [ ] Apply the manifest's thresholds (detection, abstention). Never hardcode them in the app.
-- [ ] Use the same preprocessing as `pigeon-predictor` (size, normalization), with a parity test on fixed images.
+- [ ] Use the same preprocessing and crop as `pigeon-predictor` (rules in `contracts/`), with a parity test on fixed images.
 - [ ] Generate the random install id, and ask for explicit consent before any photo upload.
 - [ ] Send telemetry in batches, with a local queue when offline.
 - [ ] Build the correction screen (one quick action).
