@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import ValidationError
 
+from pigeon_api.metrics import HTTPMetrics, Metrics
 from pigeon_api.releases import Releases, version_key
 from pigeon_api.store import Store
 
@@ -62,6 +63,14 @@ def create_app(
 
     app = FastAPI(title="PIAF API", version="0.1.0", lifespan=lifespan)
     app.state.store = store
+    metrics = Metrics()
+    app.state.metrics = metrics
+    app.add_middleware(HTTPMetrics, metrics=metrics)
+
+    @app.get("/metrics", include_in_schema=False)
+    def scrape_metrics():
+        content, content_type = metrics.render()
+        return Response(content=content, headers={"Content-Type": content_type})
 
     @app.get("/health")
     def health():
@@ -143,13 +152,21 @@ def create_app(
                         embedding["values"]
                     ):
                         raise HTTPException(422, "Unknown embedding pipeline or wrong dimension")
-        return store.ingest(kind, events)
+        result = store.ingest(kind, events)
+        # Update only after the complete SQLite transaction committed successfully.
+        for item in result["results"]:
+            metrics.events.labels(kind, item["status"]).inc()
+        return result
 
     for kind in ("telemetry", "feedback"):
 
         def endpoint_factory(event_kind):
             async def endpoint(request: Request):
-                return await ingest(request, event_kind)
+                try:
+                    return await ingest(request, event_kind)
+                except HTTPException as error:
+                    metrics.rejected.labels(event_kind, str(error.status_code)).inc()
+                    raise
 
             return endpoint
 

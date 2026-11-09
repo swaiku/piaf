@@ -6,12 +6,16 @@ on:
     paths:
       - 'pigeon-api/**'
       - 'contracts/**'
+      - 'monitoring/prometheus/**'
+      - 'infra/docker/compose.monitoring.yaml'
       - '.github/workflows/api.yml'
   push:
     branches: [develop, main, feat/p3-platform]
     paths:
       - 'pigeon-api/**'
       - 'contracts/**'
+      - 'monitoring/prometheus/**'
+      - 'infra/docker/compose.monitoring.yaml'
       - '.github/workflows/api.yml'
 
 permissions:
@@ -38,6 +42,11 @@ jobs:
         run: uv run --python 3.12 contracts/tests/test_contracts.py
       - name: Build API image
         run: docker build -f pigeon-api/Dockerfile -t piaf-api:ci .
+      - name: Check Prometheus configuration
+        run: |
+          docker run --rm --entrypoint /bin/promtool \
+            -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:v3.13.5 check config /etc/prometheus/prometheus.yml
       - name: Check installed application and packaged schemas
         run: |
           docker run --rm -e PIAF_API_KEY=ci-only-key piaf-api:ci \

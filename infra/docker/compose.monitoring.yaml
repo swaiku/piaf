@@ -1,0 +1,37 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.13.5
+    container_name: piaf-prometheus
+    user: "65534:65534"
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=14d
+      - --storage.tsdb.retention.size=1GB
+    volumes:
+      - type: bind
+        source: ../../monitoring/prometheus/prometheus.yml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/piaf/prometheus
+        target: /prometheus
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - proxy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  proxy:
+    external: true
+    name: piaf-grafana_default

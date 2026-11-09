@@ -9,6 +9,10 @@
 		}
 	}
 
+	handle /api/metrics {
+		respond 404
+	}
+
 	handle_path /api/* {
 		reverse_proxy piaf-api:8000
 	}
