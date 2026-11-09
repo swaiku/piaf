@@ -43,3 +43,5 @@ jobs:
           docker run --rm -e PIAF_API_KEY=ci-only-key piaf-api:ci \
             /app/pigeon-api/.venv/bin/python -c \
             "from pigeon_api.app import create_app; app = create_app(); print(app.title)"
+
+# Retry CI after resolving GitHub billing.
