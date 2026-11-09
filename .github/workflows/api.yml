@@ -1,0 +1,45 @@
+name: API checks
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'pigeon-api/**'
+      - 'contracts/**'
+      - '.github/workflows/api.yml'
+  push:
+    branches: [develop, main, feat/p3-platform]
+    paths:
+      - 'pigeon-api/**'
+      - 'contracts/**'
+      - '.github/workflows/api.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.21'
+      - name: Install locked environment
+        working-directory: pigeon-api
+        run: uv sync --frozen --python 3.12
+      - name: Check style and tests
+        working-directory: pigeon-api
+        run: |
+          uv run --frozen ruff check src tests
+          uv run --frozen ruff format --check src tests
+          uv run --frozen pytest -q
+      - name: Check shared contracts
+        run: uv run --python 3.12 contracts/tests/test_contracts.py
+      - name: Build API image
+        run: docker build -f pigeon-api/Dockerfile -t piaf-api:ci .
+      - name: Check installed application and packaged schemas
+        run: |
+          docker run --rm -e PIAF_API_KEY=ci-only-key piaf-api:ci \
+            /app/pigeon-api/.venv/bin/python -c \
+            "from pigeon_api.app import create_app; app = create_app(); print(app.title)"

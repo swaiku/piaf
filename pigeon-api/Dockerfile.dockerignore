@@ -1,0 +1,10 @@
+**
+!pigeon-api/
+!pigeon-api/pyproject.toml
+!pigeon-api/uv.lock
+!pigeon-api/src/
+!pigeon-api/src/**
+!contracts/
+!contracts/*.schema.json
+**/__pycache__/
+**/*.pyc
