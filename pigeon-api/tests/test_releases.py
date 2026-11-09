@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pigeon_api.app import create_app
-from pigeon_api.test_release import VERSION, generate
+from pigeon_api.test_release import VERSION, generate, select
 
 
 @pytest.fixture
@@ -120,3 +120,44 @@ def test_generator_keeps_version_immutable(release):
     with pytest.raises(FileExistsError):
         generate(root, "https://example.org/api")
     assert json.loads((root / VERSION / "manifest.json").read_text()) == original
+
+
+def test_publish_second_fixture_then_rollback(tmp_path, release):
+    root, first = release
+    second_version = "0.0.0-test.2"
+    second = generate(root, "https://testserver/api", second_version)
+    assert first["files"][0]["sha256"] != second["files"][0]["sha256"]
+    with session(tmp_path, root) as client:
+        params = {"app_version": "0.3.0", "current_version": VERSION}
+        assert client.get("/models/latest", params=params).json()["version"] == second_version
+        select(root, VERSION)
+        params["current_version"] = second_version
+        assert client.get("/models/latest", params=params).json()["version"] == VERSION
+        for manifest in (first, second):
+            for artifact in manifest["files"]:
+                result = client.get(f"/releases/{manifest['version']}/{artifact['name']}")
+                assert hashlib.sha256(result.content).hexdigest() == artifact["sha256"]
+
+
+@pytest.mark.parametrize("broken", ["missing", "corrupted"])
+def test_failed_selection_preserves_current_pointer(release, broken):
+    root, _ = release
+    generate(root, "https://testserver/api", "0.0.0-test.2")
+    original_pointer = (root / "current.json").read_bytes()
+    if broken == "missing":
+        target = "0.0.0-test.99"
+    else:
+        target = VERSION
+        (root / VERSION / "detector.tflite").write_text("corrupted")
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException):
+        select(root, target)
+    assert (root / "current.json").read_bytes() == original_pointer
+
+
+@pytest.mark.parametrize("version", ["1.0.0", "../escape", "0.0.0-test.01"])
+def test_fixture_commands_reject_non_test_versions(tmp_path, version):
+    with pytest.raises(ValueError, match="fixture versions"):
+        generate(tmp_path / "releases", "https://example.org/api", version)
+    assert not (tmp_path / "releases").exists()
