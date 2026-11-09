@@ -1,0 +1,41 @@
+# Separate Compose project; the existing MLflow and Grafana projects stay independent.
+services:
+  api:
+    image: ${PIAF_API_IMAGE:-piaf-api:9ad4c74}
+    build:
+      context: ../..
+      dockerfile: pigeon-api/Dockerfile
+    container_name: piaf-api
+    restart: unless-stopped
+    env_file:
+      - /srv/piaf/config/api.env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - type: bind
+        source: /srv/piaf/api
+        target: /app/data
+        bind:
+          create_host_path: false
+    networks:
+      - proxy
+    command:
+      - /app/pigeon-api/.venv/bin/uvicorn
+      - pigeon_api.app:create_app
+      - --factory
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8000"
+      - --root-path
+      - /api
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  proxy:
+    external: true
+    name: piaf-grafana_default
