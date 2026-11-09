@@ -1,0 +1,122 @@
+"""Test distribution with intentionally non-executable model fixtures."""
+
+import hashlib
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from pigeon_api.app import create_app
+from pigeon_api.test_release import VERSION, generate
+
+
+@pytest.fixture
+def release(tmp_path):
+    root = tmp_path / "releases"
+    manifest = generate(root, "https://testserver/api")
+    return root, manifest
+
+
+def session(tmp_path, root, allow_test=True):
+    return TestClient(
+        create_app(
+            db_path=tmp_path / "events.db",
+            api_key="test-key",
+            releases_dir=root,
+            allow_test_releases=allow_test,
+        )
+    )
+
+
+def test_download_and_verify_checksums(tmp_path, release):
+    root, manifest = release
+    with session(tmp_path, root) as client:
+        response = client.get("/models/latest", params={"app_version": "0.3.0"})
+        assert response.status_code == 200
+        assert response.json() == manifest
+        for artifact in manifest["files"]:
+            result = client.get(f"/releases/{VERSION}/{artifact['name']}")
+            assert result.status_code == 200
+            assert hashlib.sha256(result.content).hexdigest() == artifact["sha256"]
+            assert len(result.content) == artifact["size_bytes"]
+            assert b"Not a valid TFLite model" in result.content
+
+
+def test_current_release_returns_no_content(tmp_path, release):
+    with session(tmp_path, release[0]) as client:
+        result = client.get(
+            "/models/latest",
+            params={
+                "app_version": "0.3.0",
+                "current_version": VERSION,
+            },
+        )
+        assert result.status_code == 204
+        assert not result.content
+
+
+@pytest.mark.parametrize(
+    "version,status",
+    [
+        ("0.2.9", 409),
+        ("0.3.0-rc.1", 409),
+        ("0.3.0+build.2", 200),
+        ("0.10.0", 200),
+        ("bad", 422),
+    ],
+)
+def test_app_semver(tmp_path, release, version, status):
+    with session(tmp_path, release[0]) as client:
+        assert client.get("/models/latest", params={"app_version": version}).status_code == status
+
+
+def test_rollback_offers_current_pointer_even_when_older(tmp_path, release):
+    with session(tmp_path, release[0]) as client:
+        result = client.get(
+            "/models/latest",
+            params={
+                "app_version": "0.3.0",
+                "current_version": "9.0.0",
+            },
+        )
+        assert result.status_code == 200
+        assert result.json()["version"] == VERSION
+
+
+def test_fixture_disabled_by_default(tmp_path, release):
+    with session(tmp_path, release[0], allow_test=False) as client:
+        assert client.get("/models/latest", params={"app_version": "0.3.0"}).status_code == 503
+        assert client.get(f"/releases/{VERSION}/detector.tflite").status_code == 503
+
+
+@pytest.mark.parametrize("failure", ["missing", "hash", "size", "pair", "schema"])
+def test_broken_release_not_offered(tmp_path, release, failure):
+    root, manifest = release
+    folder = root / VERSION
+    if failure == "missing":
+        (folder / "classifier.tflite").unlink()
+    elif failure == "hash":
+        (folder / "classifier.tflite").write_text("corrupted")
+    elif failure == "size":
+        manifest["files"][0]["size_bytes"] += 1
+    elif failure == "pair":
+        manifest["files"][1]["role"] = "detector"
+    else:
+        manifest["schema_version"] = "9.0.0"
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    with session(tmp_path, root) as client:
+        assert client.get("/models/latest", params={"app_version": "0.3.0"}).status_code == 503
+
+
+def test_missing_release_and_unknown_download(tmp_path, release):
+    with session(tmp_path, tmp_path / "absent") as client:
+        assert client.get("/models/latest", params={"app_version": "0.3.0"}).status_code == 503
+    with session(tmp_path, release[0]) as client:
+        assert client.get(f"/releases/{VERSION}/TEST_ONLY").status_code == 404
+
+
+def test_generator_keeps_version_immutable(release):
+    root, original = release
+    with pytest.raises(FileExistsError):
+        generate(root, "https://example.org/api")
+    assert json.loads((root / VERSION / "manifest.json").read_text()) == original

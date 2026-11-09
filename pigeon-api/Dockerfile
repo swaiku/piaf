@@ -4,7 +4,7 @@ COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app/pigeon-api
 COPY pigeon-api/pyproject.toml pigeon-api/uv.lock ./
 COPY pigeon-api/src ./src
-COPY contracts/telemetry-event.schema.json contracts/feedback-event.schema.json /app/contracts/
+COPY contracts/*.schema.json /app/contracts/
 ENV UV_PYTHON_DOWNLOADS=never
 RUN uv sync --frozen --no-dev --no-editable
 

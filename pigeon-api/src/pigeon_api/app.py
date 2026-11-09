@@ -6,14 +6,24 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.openapi.utils import get_openapi
+from fastapi.responses import FileResponse
 from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema.exceptions import ValidationError
 
+from pigeon_api.releases import Releases, version_key
 from pigeon_api.store import Store
 
 
-def create_app(*, db_path=None, api_key=None, embedding_dimensions=None):
+def create_app(
+    *,
+    db_path=None,
+    api_key=None,
+    embedding_dimensions=None,
+    releases_dir=None,
+    allow_test_releases=None,
+):
     key = api_key if api_key is not None else os.environ.get("PIAF_API_KEY", "")
     if not key:
         raise ValueError("Set a non-empty PIAF_API_KEY")
@@ -36,6 +46,14 @@ def create_app(*, db_path=None, api_key=None, embedding_dimensions=None):
         kind: Draft202012Validator(schema, format_checker=FormatChecker())
         for kind, schema in schemas.items()
     }
+    manifest_schema = json.loads((schema_dir / "model-manifest.schema.json").read_text())
+    releases = Releases(
+        releases_dir or os.environ.get("PIAF_RELEASES_DIR", "data/releases"),
+        manifest_schema,
+        allow_test_releases
+        if allow_test_releases is not None
+        else os.environ.get("PIAF_ALLOW_TEST_RELEASES") == "1",
+    )
 
     @asynccontextmanager
     async def lifespan(app):
@@ -49,6 +67,35 @@ def create_app(*, db_path=None, api_key=None, embedding_dimensions=None):
     def health():
         store.check()
         return {"status": "ok"}
+
+    @app.get("/models/latest")
+    def latest(app_version: str, current_version: str | None = None):
+        try:
+            app_key = version_key(app_version, manifest_schema)
+            current_key = version_key(current_version, manifest_schema) if current_version else None
+        except ValidationError:
+            raise HTTPException(422, "Use valid SemVer versions") from None
+        manifest, _ = releases.load()
+        if app_key < version_key(manifest["min_app_version"], manifest_schema):
+            raise HTTPException(409, "App version incompatible with current release")
+        headers = {"Cache-Control": "no-store"}
+        if current_key == version_key(manifest["version"], manifest_schema):
+            return Response(status_code=204, headers=headers)
+        from fastapi.responses import JSONResponse
+
+        return JSONResponse(manifest, headers=headers)
+
+    @app.get("/releases/{version}/{filename}")
+    def download(version: str, filename: str):
+        manifest, folder = releases.load(version)
+        if filename not in {artifact["name"] for artifact in manifest["files"]}:
+            raise HTTPException(404, "Unknown release file")
+        return FileResponse(
+            folder / filename,
+            media_type="application/octet-stream",
+            filename=filename,
+            headers={"Cache-Control": "no-store"},
+        )
 
     async def ingest(request, kind):
         provided = request.headers.get("x-api-key", "")
