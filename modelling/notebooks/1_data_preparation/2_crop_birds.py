@@ -4,6 +4,25 @@ __generated_with = "0.25.2"
 app = marimo.App(width="medium")
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    > **⚠️ This notebook is not used any more. It is kept as documentation only.**
+    >
+    > The crops are now made by a pipeline stage, with the same format (the one agreed with P2) and the same `data/interim/inat_crops/metadata.csv`.
+    >
+    > **Use instead:**
+    >
+    > | | |
+    > |---|---|
+    > | Code | `src/scripts/crop_species.py` |
+    > | Settings | `params.yaml`, section `crop_species`: the same detector, class, threshold, margin and size as below |
+    > | Run | `uv run dvc repro crop_species` (stage `crop_species` in `dvc.yaml`), or `uv run dvc pull` |
+    >
+    > Unlike this notebook, the stage crops every photo again on each run, so the crops always match the photos and the settings. Changing this notebook has no effect on the pipeline.
+    """)
+
+
 @app.cell
 def _():
     from pathlib import Path

@@ -17,3 +17,6 @@ mlruns/
 
 # Marimo session cache
 __marimo__/
+
+# macOS
+.DS_Store

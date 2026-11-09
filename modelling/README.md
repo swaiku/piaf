@@ -29,7 +29,20 @@ The ROCm index in `pyproject.toml` is `rocm7.2`: if your ROCm is older, change t
 
 ### 2. Get the data
 
-`data/` is not in Git (see `data/README.md`). Either run the four `1_data_preparation` notebooks in order, or copy an existing `data/` folder. The photos come from iNaturalist (CC0 and CC-BY only), and `data/ATTRIBUTIONS.md` lists their credits.
+`data/` is not in Git (see `data/README.md`). The quickest way is to pull it, with the models, from the team's DVC remote, the private bucket `gs://piaf-hesso-machledata-dvc` (needs access to the Google Cloud project `piaf-hesso-machledata`):
+
+```bash
+gcloud auth application-default login   # once, with the account that has access
+uv run dvc pull
+```
+
+After a `dvc repro` that changes data or models, `uv run dvc push` uploads them, and the `dvc.lock` committed in Git records which version goes with the code.
+
+To rebuild everything from the sources instead, download the photos with `uv run dvc repro download_inat` (about 3 minutes, needs internet), or copy an existing `data/` folder. The classifier trains on crops of one bird, made by `uv run dvc repro crop_species` (a few minutes): a COCO-pretrained detector, the most confident `bird` box, a 15 % margin and a square crop resized to 224 px, the format agreed with P2 (settings in `params.yaml`). It uses that generic detector, not our RoverPi one, which misses too many doves and `other` birds. Then run notebooks 3 and 4 of `1_data_preparation` in order. The download is repeatable: the same `params.yaml` and the same `data/curation/inat_review.csv` give the same images on every machine, unless a photo was deleted or its license changed on iNaturalist since (the script prints those). Every image already reviewed is fetched again. The photos come from iNaturalist (CC0 and CC-BY only), and `data/ATTRIBUTIONS.md` lists their credits.
+
+Then clean and split them with `uv run dvc repro prepare_species_data`. It excludes the photos rejected in the review, corrupt or too small files and duplicates, and splits by photographer into `data/processed/species/split.csv` (`train` with a cross-validation `fold`, or `test`). The test set is frozen in `data/curation/test_set.csv` (in Git): it never changes, and new photos of a test photographer are excluded. `uv run dvc metrics show` prints the quality report. The frozen test set was created once with `uv run python src/scripts/prepare_species_data.py --freeze-test`, which refuses to run again while the file exists.
+
+The detection data (RoverPi) comes from Roboflow and needs a free Roboflow API key: copy `.env.example` to `.env` (ignored by Git) and fill in `ROBOFLOW_API_KEY`. Then `uv run dvc repro prepare_detection_data` downloads RoverPi version 18 and keeps one image per photo, dropping the mosaics Roboflow generated. It then cleans and splits the photos (70/15/15, stratified by pigeon count) into YOLO format in `data/processed/detection/`. The frozen test set is `data/curation/detection_test_set.csv`. **RoverPi is not what its numbers suggest:** 952 images, but 344 photos (325 after removing duplicates and near-copies) and 589 pigeons, mostly one per photo. Read [RoverPi: what is really in it](data/README.md#roverpi-what-is-really-in-it) before using it.
 
 ### 3. Run a notebook
 
@@ -42,15 +55,16 @@ uv run python notebooks/3_model_training_and_evaluation/1_candidates.py        #
 
 | Order | Notebook | What it does | Needs |
 |---|---|---|---|
-| 1 | `1_data_preparation/1_inat_download.py` | Downloads iNaturalist photos, incremental, writes `data/raw/inat/` | internet |
-| 2 | `1_data_preparation/2_crop_birds.py` | Crops the birds with a COCO detector into `data/interim/inat_crops/`. About 8 minutes for 730 images on a 16-core CPU | 1 |
-| 3 | `1_data_preparation/3_review_images.py` | Review the crops by hand (feather, other bird, bad crop), writes `data/curation/inat_review.csv` | 2 |
+| 1 | `1_data_preparation/1_inat_download.py` | Downloads iNaturalist photos, writes `data/raw/inat/`. Replaced by `src/scripts/download_inat.py` (stage `download_inat`), kept as documentation | internet |
+| 2 | `1_data_preparation/2_crop_birds.py` | Crops the birds with a COCO detector into `data/interim/inat_crops/`. Replaced by `src/scripts/crop_species.py` (stage `crop_species`), kept as documentation | `download_inat` |
+| 3 | `1_data_preparation/3_review_images.py` | Review the crops by hand (feather, other bird, bad crop), writes `data/curation/inat_review.csv` | `crop_species` |
 | 4 | `1_data_preparation/4_attributions.py` | Writes `data/ATTRIBUTIONS.md` for the images kept | 3 |
-| 5 | `2_exploratory_data_analysis/1_species_eda.py` | Class balance, sizes, duplicates, licenses | 1 |
-| 6 | `3_model_training_and_evaluation/1_candidates.py` | Compares teachers and students with a linear probe, caches the features | 3 |
-| 7 | `3_model_training_and_evaluation/2_finetune_students.py` | Sandbox to try a fine-tuning recipe on one fold. Not the final training | 6 |
-| 8 | `3_model_training_and_evaluation/3_export_formats.py` | Converts the students to LiteRT and compares answers, size and speed | 6 |
-| 9 | `3_model_training_and_evaluation/4_distillation.py` | Controlled test: student alone against distilled student. Uses the GPU if there is one | 3 |
+| 5 | `1_data_preparation/5_review_photos.py` | Same review as 3 on the whole photos, no crops needed. Shows the photos not reviewed yet (the ones a new download adds), test photos first | `download_inat` |
+| 6 | `2_exploratory_data_analysis/1_species_eda.py` | Class balance, sizes, duplicates, licenses | 1 |
+| 7 | `3_model_training_and_evaluation/1_candidates.py` | Compares teachers and students with a linear probe, caches the features | 3 |
+| 8 | `3_model_training_and_evaluation/2_finetune_students.py` | Sandbox to try a fine-tuning recipe on one fold. Not the final training | 7 |
+| 9 | `3_model_training_and_evaluation/3_export_formats.py` | Converts the students to LiteRT and compares answers, size and speed | 7 |
+| 10 | `3_model_training_and_evaluation/4_distillation.py` | Controlled test: student alone against distilled student. Uses the GPU if there is one | 3 |
 
 The notebooks are for exploration. The final training, distillation, quantization and export are pipeline stages (table below), written as scripts once the data split is fixed.
 
@@ -79,8 +93,11 @@ modelling/
 │  ├─ metrics/   counting, accuracy, abstention (coverage and precision)
 │  └─ utils/
 ├─ outputs/      produced artifacts (models, reports), ignored by Git and tracked by DVC
+├─ metrics/      stage results (scores), in Git so DVC can compare them across commits
 ├─ tests/
-├─ dvc.yaml      to write (stages below)
+├─ params.yaml   the stages' settings
+├─ dvc.yaml      the pipeline stages (below)
+├─ dvc.lock      what each stage last ran with, written by DVC
 └─ pyproject.toml  dependencies, managed with uv
 ```
 
@@ -103,13 +120,20 @@ modelling/
 
 ## P1: data and detection
 
-- [ ] Lay out the data (`data/README.md`) and version it with DVC, using a Google Cloud Storage remote.
-- [ ] Write the counting evaluation: mean error, exact-count rate, rate within one pigeon, and box precision and recall.
-- [ ] Fine-tune a detector (proposed: YOLO26n, to be defined) on `roverpi/train` (912 images, 3,645 boxes). Evaluate on `valid` and `test`.
+- [x] Lay out the data (`data/README.md`) and version it with DVC, using a Google Cloud Storage remote.
+- [x] Write the counting evaluation: mean error, exact-count rate, rate within one pigeon, and box precision and recall (`src/metrics/counting.py`, with a way to try every confidence threshold).
+- [x] Prepare the detection data: stages `download_roverpi` and `prepare_detection_data` (one image per photo, quality checks, split stratified by count, frozen test set).
+- [x] Fine-tune a detector (YOLO26n) on `data/processed/detection/` train (238 RoverPi photos, 441 pigeons; the README used to say 912 images and 3,645 boxes, which counted Roboflow's generated copies, see `data/README.md`). Evaluate on `valid` and the frozen `test`. Stages `train_detector` (confidence threshold chosen on `valid`) and `eval_detector`, metrics in `metrics/`, one MLflow run each.
 - [ ] Annotate about thirty photos taken with a phone (count and species per pigeon) to test the full pipeline. Group photos are missing from the current sets.
-- [ ] Build the frozen test set: never used for training, never changed, shared by all models.
-- [ ] Split by photographer so the same person does not appear in training and test.
+- [x] Build the frozen test set: never used for training, never changed, shared by all models (`data/curation/test_set.csv` for the species, `data/curation/detection_test_set.csv` for the detection).
+- [x] Split by photographer so the same person does not appear in training and test (species; RoverPi has no photographer, so its photos are split one image per photo).
 - [ ] Define with P4 how user corrections enter the data.
+
+### Detector: results
+
+The scores are written by the stages, not copied here: `metrics/eval_detector.json` (frozen test set) and `metrics/train_detector.json` (`valid` and the chosen threshold). Show them with `uv run dvc metrics show`.
+
+**Read them against the baseline.** Most RoverPi test photos show a single pigeon, so a model that always answers "1" scores almost as well on the overall numbers: compare with `baseline_always_1` in `metrics/eval_detector.json`. The detector's real gain is on the few group photos, too few for a percentage. Read them one by one in `outputs/eval_detector/per_image.csv` (real and predicted count per photo). These scores do not show that counting works. That needs group photos from elsewhere.
 
 ## P2: classification, distillation, release
 

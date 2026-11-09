@@ -4,6 +4,25 @@ __generated_with = "0.25.2"
 app = marimo.App(width="medium")
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    > **⚠️ This notebook is not used any more. It is kept as documentation only.**
+    >
+    > It was the first, experimental version of the download. It asked iNaturalist for a *random* sample, so every run downloaded different photos, and the manual review (`data/curation/inat_review.csv`) stopped matching them.
+    >
+    > **Use instead:**
+    >
+    > | | |
+    > |---|---|
+    > | Code | `src/scripts/download_inat.py` |
+    > | Settings | `params.yaml`, section `download_inat`: the same species, licenses, region and numbers as below, plus a fixed `snapshot_date` |
+    > | Run | `uv run dvc repro download_inat` (stage `download_inat` in `dvc.yaml`) |
+    >
+    > The script gives the same photos on every machine. It fetches the photos already reviewed again by their id, then fills each species up to its target with the newest observations created up to `snapshot_date`. Changing this notebook has no effect on the pipeline.
+    """)
+
+
 @app.cell
 def _():
     import time

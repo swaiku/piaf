@@ -4,7 +4,8 @@ Monitoring a model that runs on phones. Owner: P4, with P3 for deploying the sta
 
 ```
 monitoring/
-├─ telemetry/    definition and processing of the events received from phones
+├─ metrics.md    metric definitions and counting rules
+├─ telemetry/    event processing (planned)
 ├─ drift/        drift computation (images and outputs)
 ├─ dashboards/   Grafana dashboards, exported as files
 └─ alerts/       alert rules and the triggers for retraining and rollback
@@ -24,19 +25,10 @@ This is what the server sees directly: API latency and errors, the volume of tel
 
 ### Layer 2: prediction quality in the field
 
-Some signals need no ground truth:
+Definitions and counting rules: [metrics.md](metrics.md).
 
-- the distribution of predicted classes (chi-squared against the training reference);
-- the confidence histogram (median, share below the threshold);
-- the abstention rate (`other`);
-- the distribution of pigeon counts per photo;
-- inference latency, by device class;
-- the model version, to compare canary and stable.
-
-Users give us a little ground truth:
-
-- The correction rate is the share of predictions a user corrects, by version and by class. It is a useful error signal, but biased. Only some users correct, and obvious errors get corrected more often than subtle ones.
-- A periodic audit relabels a small sample of photos by hand, mostly low-confidence ones, to estimate true precision.
+User corrections provide a biased error signal. A separate manual audit is needed
+to measure prediction quality against reviewed labels.
 
 ### Layer 3: image drift
 
@@ -87,6 +79,9 @@ Active selection picks, among the uploaded photos, those with low confidence or 
 - [ ] Define what the app does when telemetry is refused (it must still work).
 
 ### Metrics and dashboards
+
+Metric definitions: [metrics.md](metrics.md).
+
 - [ ] Choose the exposed metrics (counters, histograms) and their labels (version, channel, class).
 - [ ] Grafana dashboards: (1) service, (2) prediction quality, (3) drift, (4) canary against stable.
 - [ ] Export the dashboards as files into `dashboards/` so they are versioned.

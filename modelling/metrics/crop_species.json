@@ -1,0 +1,18 @@
+{
+  "photos": 880,
+  "crops": 875,
+  "no_bird": 5,
+  "several_birds": 299,
+  "crops_per_class": {
+    "collared_dove": 200,
+    "feral_pigeon": 198,
+    "other": 278,
+    "wood_pigeon": 199
+  },
+  "no_bird_per_class": {
+    "collared_dove": 0,
+    "feral_pigeon": 2,
+    "other": 2,
+    "wood_pigeon": 1
+  }
+}
