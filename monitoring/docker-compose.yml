@@ -4,8 +4,11 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
+    environment:
+      PROMETHEUS_URL: ${PROMETHEUS_URL:-http://host.docker.internal:9090}
     volumes:
       - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
 
 volumes:
   grafana-data:

@@ -2,7 +2,8 @@
 
 Metrics derived from [telemetry](../contracts/telemetry-event.schema.json) and
 [feedback](../contracts/feedback-event.schema.json), shared with P3 and the mobile team.
-Implementation pending.
+API HTTP and ingestion counters/histograms are exposed by P3's
+`feat/p3-platform` branch. Model-level metrics below are not exported yet.
 
 ## Model usage
 

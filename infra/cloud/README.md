@@ -1,16 +1,29 @@
-# Grafana shutdown
+# Monitoring deployment
 
-- Date: 2026-11-09.
-- Project: `piaf-hesso-machledata`.
-- Existing VM `piaf-platform` (`europe-west6-a`) stopped: `TERMINATED`.
-- Static IP reservation `piaf-grafana-ip` deleted; previous public URL is no longer valid.
-- Firewall rule and VM tag `piaf-grafana-web` removed.
-- Local cloud deployment and HTTPS proxy configuration removed.
-- Certificates were free; no paid certificate subscription was created.
-- Grafana and Caddy data remain on the stopped VM's existing boot disk.
-- Existing disks remain billable. No VM or disk was created for Grafana.
-- Existing VM's original network configuration retained.
-- Grafana and Caddy containers explicitly stopped; restart policy changed to `no`.
-- Public endpoint checked after shutdown: connection timeout, no HTTP response.
-- Starting the VM again resumes compute costs and may restart other existing services.
-- Local Grafana remains available through `monitoring/docker-compose.yml`.
+- Updated: 2026-11-09; existing VM `piaf-platform`, `europe-west6-a`, project `piaf-hesso-machledata`.
+- VM left running for setup, as requested. No additional VM or disk created.
+- Grafana: https://34.65.177.254; API docs: https://34.65.177.254/api/docs.
+- API image: `piaf-api:9fccfcb`, from `origin/feat/p3-platform`; SQLite and API key preserved.
+- SQLite backup: `/srv/piaf/backups/api/before-metrics-20261109T142410Z.db`.
+- Prometheus: `prom/prometheus:v3.13.5`, container `piaf-prometheus`; scrapes `http://piaf-api:8000/metrics` every 15 seconds.
+- Prometheus storage: `/srv/piaf/prometheus`, existing data disk; retention capped at 14 days / 1 GB.
+- Grafana data source: `PIAF Prometheus`, UID `piaf-prometheus`, URL `http://piaf-prometheus:9090`.
+- Docker network: `piaf-grafana_default`; Prometheus host port `9090` binds to loopback only.
+- Grafana provisioning: `/opt/piaf-grafana/provisioning/datasources/prometheus.yaml`; Grafana data remains in its existing volume.
+- Caddy: PIAF API routes forwarded explicitly; Grafana's own `/api/*` routes preserved; public `/api/metrics` returns 404. Versioned configuration: `infra/docker/Caddyfile`.
+- Verified through Grafana: data-source health `OK`; `up{job="piaf-api"}` returns `1`.
+- Dashboards in folder `PIAF`: [P4 Telemetry](https://34.65.177.254/d/piaf-p4-telemetry) and [API Service](https://34.65.177.254/d/piaf-api-service); provisioned from `monitoring/grafana/provisioning/dashboard-files/`.
+- Dashboard provider installed under `/opt/piaf-grafana/provisioning/`; 20 panel queries validated through Grafana. Ingestion series remain empty until matching traffic is received.
+- Login: `admin`; existing password in local `infra/cloud/.env` (Git-ignored).
+- The public IP is ephemeral and may change after a VM stop/start.
+
+Stop the VM after setup, from **PowerShell**:
+
+```powershell
+$projectId = "piaf-hesso-machledata"
+$zone = "europe-west6-a"
+$vmName = "piaf-platform"
+gcloud compute instances stop $vmName --project=$projectId --zone=$zone
+```
+
+Existing disks and stored artifacts remain billable while the VM is stopped.

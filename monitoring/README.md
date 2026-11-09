@@ -1,6 +1,9 @@
 # monitoring/
 
-Monitoring a model that runs on phones. Owner: P4, with P3 for deploying the stack. Nothing is implemented yet.
+Monitoring a model that runs on phones. Owner: P4, with P3 for deploying the stack.
+
+Current scope: Grafana connected to P3's API through Prometheus. Model-quality metrics,
+drift computation and automated retraining triggers remain to implement.
 
 ```
 monitoring/
@@ -83,8 +86,9 @@ Active selection picks, among the uploaded photos, those with low confidence or 
 Metric definitions: [metrics.md](metrics.md).
 
 - [ ] Choose the exposed metrics (counters, histograms) and their labels (version, channel, class).
-- [ ] Grafana dashboards: (1) service, (2) prediction quality, (3) drift, (4) canary against stable.
-- [ ] Export the dashboards as files into `dashboards/` so they are versioned.
+- [x] Grafana dashboards for API service and telemetry collection.
+- [x] Versioned JSON dashboards in `grafana/provisioning/dashboard-files/`.
+- [ ] Prediction-quality and drift dashboards once the corresponding measurements are exported.
 
 ### Drift
 - [ ] Build the reference: embeddings of the training set, versioned with the model because they change with each version.
