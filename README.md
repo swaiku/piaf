@@ -84,7 +84,7 @@ This is a project for the MachLeData (MLOps) course. The repository has no imple
 
 ### Advanced topic and course techniques
 
-The main topic is model distillation (the "optimization of ML models" item in the course), applied to the species classifier: a large teacher trains a small student. The detector is fine-tuned only. It comes with quantization, continual learning and a human in the loop.
+The main topic is model distillation (the "optimization of ML models" item in the course), applied to the species classifier: a large teacher trains a small student. The detector is not distilled. It comes with quantization, continual learning and a human in the loop.
 
 | Technique | Where |
 |---|---|
@@ -235,7 +235,7 @@ Every target is a proposal. The numbers are to be set once we have measurements.
 
 - [ ] GPU for training: on Google Cloud (Vertex AI or a Compute Engine GPU VM). Check GPU quota and credits first.
 - [ ] Google Cloud service for the API: a Compute Engine VM with a persistent disk, or Cloud Run (see the SQLite note in `infra/README.md`).
-- [x] Who writes the distillation loop: P2, in PyTorch, for the species classifier only (`modelling/src/scripts/train_student.py`). The detector is fine-tuned, not distilled, so Ultralytics having no soft-label distillation does not matter.
+- [x] Who writes the distillation loop: P2, in PyTorch, for the species classifier only (`modelling/src/scripts/train_student.py`). The detector is not distilled, so Ultralytics having no soft-label distillation does not matter. Which detector runs on the phone (the generic COCO detector of `crop_species` or the fine-tuned YOLO26n) is still to decide with P1 (see `contracts/README.md`).
 - [ ] Where corrections come from during development, since we will have few or no real users (see the traffic simulator in `monitoring/`).
 
 See the [open issues](https://github.com/swaiku/piaf/issues) for a full list of proposed features (and known issues).
