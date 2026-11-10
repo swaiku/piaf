@@ -1,0 +1,146 @@
+{
+  "models": {
+    "teacher": {
+      "abstention_threshold": 0.9148,
+      "valid": {
+        "accuracy": 0.9556,
+        "macro_f1": 0.954,
+        "top80_accuracy": 1.0,
+        "coverage": 0.8,
+        "precision": 1.0,
+        "n": 135
+      },
+      "test": {
+        "accuracy": 0.9123,
+        "macro_f1": 0.9121,
+        "top80_accuracy": 0.9854,
+        "coverage": 0.7836,
+        "precision": 0.9851,
+        "n": 171,
+        "confusion_matrix": [
+          [
+            33,
+            3,
+            0,
+            1
+          ],
+          [
+            0,
+            35,
+            0,
+            2
+          ],
+          [
+            2,
+            0,
+            39,
+            0
+          ],
+          [
+            3,
+            4,
+            0,
+            49
+          ]
+        ]
+      }
+    },
+    "baseline": {
+      "abstention_threshold": 0.4803,
+      "valid": {
+        "accuracy": 0.7778,
+        "macro_f1": 0.7756,
+        "top80_accuracy": 0.8611,
+        "coverage": 0.8,
+        "precision": 0.8611,
+        "n": 135
+      },
+      "test": {
+        "accuracy": 0.7719,
+        "macro_f1": 0.7677,
+        "top80_accuracy": 0.8321,
+        "coverage": 0.8246,
+        "precision": 0.8227,
+        "n": 171,
+        "confusion_matrix": [
+          [
+            26,
+            3,
+            3,
+            5
+          ],
+          [
+            2,
+            27,
+            3,
+            5
+          ],
+          [
+            2,
+            2,
+            36,
+            1
+          ],
+          [
+            5,
+            5,
+            3,
+            43
+          ]
+        ]
+      }
+    },
+    "distill": {
+      "abstention_threshold": 0.6226,
+      "valid": {
+        "accuracy": 0.8,
+        "macro_f1": 0.7982,
+        "top80_accuracy": 0.8981,
+        "coverage": 0.8,
+        "precision": 0.8981,
+        "n": 135
+      },
+      "test": {
+        "accuracy": 0.807,
+        "macro_f1": 0.8031,
+        "top80_accuracy": 0.8759,
+        "coverage": 0.8129,
+        "precision": 0.8777,
+        "n": 171,
+        "confusion_matrix": [
+          [
+            27,
+            1,
+            2,
+            7
+          ],
+          [
+            3,
+            29,
+            3,
+            2
+          ],
+          [
+            2,
+            2,
+            36,
+            1
+          ],
+          [
+            4,
+            5,
+            1,
+            46
+          ]
+        ]
+      }
+    }
+  },
+  "roadmap_iteration_2": {
+    "top80_ratio_to_teacher": 0.8889,
+    "top80_ratio_ok": true,
+    "top80_ratio_stretch_ok": false,
+    "f1_gain_over_student_alone": 0.0354,
+    "f1_gain_ok": true
+  }
+}
