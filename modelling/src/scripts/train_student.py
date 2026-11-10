@@ -35,6 +35,8 @@ from utils.tracking import (
     tag_model,
 )
 
+STAGES = {"baseline": "train_student_baseline", "distill": "distill_student"}  # in dvc.yaml
+
 
 def distillation_loss(logits, y, soft_logits, cfg):
     """Cross-entropy with label smoothing, and with `alpha` in cfg: (1 - alpha) of it plus alpha
@@ -114,13 +116,9 @@ def fit(cfg, seed, df, soft, device, on_epoch=None):
     )
     valid_dl = torch.utils.data.DataLoader(Crops(valid, eval_tf), batch_size=64)
 
-    head = list(model.get_classifier().parameters())
-    head_ids = {id(p) for p in head}
+    head_ids = {id(p) for p in model.get_classifier().parameters()}
     backbone = [p for p in model.parameters() if id(p) not in head_ids]
-    opt = torch.optim.AdamW(
-        [{"params": backbone, "lr": cfg["lr"]}, {"params": head, "lr": cfg["lr"]}],
-        weight_decay=cfg["weight_decay"],
-    )
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
     sched = torch.optim.lr_scheduler.OneCycleLR(
         opt, max_lr=cfg["lr"], total_steps=cfg["epochs"] * len(train_dl), pct_start=0.15
     )
@@ -181,7 +179,7 @@ def main(mode):
 
     init_mlflow("piaf-classifier")
     with mlflow.start_run(run_name=mode):
-        mlflow.set_tags({"stage": mode, **lineage("crop_species"), "device": device})
+        mlflow.set_tags({"stage": STAGES[mode], **lineage("crop_species"), "device": device})
         mlflow.log_params(
             {f"cfg_{k}": v for k, v in cfg.items()}
             | {"seed": seed, "valid_fold": valid_fold}
@@ -223,7 +221,7 @@ def main(mode):
             {
                 **lineage("crop_species"),
                 **out,
-                "stage": mode,
+                "stage": STAGES[mode],
                 "seed": seed,
                 "valid_fold": valid_fold,
                 **cfg,

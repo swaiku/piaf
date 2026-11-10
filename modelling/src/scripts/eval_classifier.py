@@ -69,7 +69,7 @@ def evaluate(m, coverage):
             "n": len(y),
         }
     out["test"]["confusion_matrix"] = confusion_matrix(
-        m["test_y"], m["test"].argmax(1), labels=range(4)
+        m["test_y"], m["test"].argmax(1), labels=range(len(CLASSES))
     ).tolist()
     return out
 
@@ -175,7 +175,10 @@ def main():
 
     report = {n: evaluate(m, coverage) for n, m in models.items()}
     out = {"models": report, "roadmap_iteration_2": criteria(report)}
-    out = json.loads(json.dumps(out), parse_float=lambda s: round(float(s), 4))
+    # NaN (a model that answers no photo) becomes null: DVC cannot read NaN
+    out = json.loads(
+        json.dumps(out), parse_float=lambda s: round(float(s), 4), parse_constant=lambda c: None
+    )
     METRICS_JSON.write_text(json.dumps(out, indent=2) + "\n")
 
     log_to_mlflow(report, models, df, coverage)

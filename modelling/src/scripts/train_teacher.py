@@ -60,7 +60,7 @@ def probe(c):
 
 def teacher_logits(x, y, part, fold, c):
     """The full-train probe, and logits for every crop: out-of-fold on train, from the full fit on valid and test."""
-    logits = np.zeros((len(y), 4), dtype=np.float32)
+    logits = np.zeros((len(y), len(CLASSES)), dtype=np.float32)
     train = part == "train"
     full = probe(c).fit(x[train], y[train])
     logits[~train] = full.decision_function(x[~train])
