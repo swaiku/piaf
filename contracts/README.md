@@ -79,7 +79,7 @@ Open points:
 - The mean and std of the pretrained backbone are **inside the model**. The manifest therefore says `scale = 1/255`, `mean = [0, 0, 0]`, `std = [1, 1, 1]`, and the app only divides by 255. If a release ever moves the normalization out of the model, the manifest must change with it.
 - Output: 4 probabilities that sum to 1 (softmax inside the model), in the order of `classes`. The class order of the trained model must be copied into the manifest by `build_release`, not typed by hand. **Fixed**: `feral pigeon`, `wood pigeon`, `collared dove`, `other`.
 - Confidence for telemetry: the maximum probability, before abstention.
-- Abstention: if the maximum probability is below `thresholds.abstention`, the final class is `other` and the abstention flag is true. The value comes from the coverage and precision curve on the frozen test set (`eval_classifier`), not from the example's 0.60. **To confirm** after the first real training.
+- Abstention: if the maximum probability is below `thresholds.abstention`, the final class is `other` and the abstention flag is true. The value is chosen on the validation fold by `eval_classifier`, so that the model answers `coverage` of the photos (`params.yaml`), not taken from the example's 0.60. The frozen test set only reports the coverage and precision that this value gives. **To confirm** after the first real training.
 - Integer models: the full-integer `.tflite` takes an `int8` image, not a `float32` one. Releases ship the float-input model, unless the manifest and the app both support integer input. **To decide** after the quantization stage.
 
 ### Parity test (before the first real release)

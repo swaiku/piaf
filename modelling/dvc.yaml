@@ -96,3 +96,65 @@ stages:
     metrics:
       - metrics/eval_detector.json:
           cache: false
+  train_teacher:
+    cmd: uv run python src/scripts/train_teacher.py
+    deps:
+      - src/scripts/train_teacher.py
+      - src/utils
+      - data/interim/inat_crops
+      - data/processed/species/split.csv
+    params:
+      - classifier
+      - train_teacher
+    outs:
+      - outputs/teacher
+    metrics:
+      - metrics/train_teacher.json:
+          cache: false
+  train_student_baseline:
+    cmd: uv run python src/scripts/train_student.py baseline
+    deps:
+      - src/scripts/train_student.py
+      - src/utils
+      - data/interim/inat_crops
+      - data/processed/species/split.csv
+    params:
+      - classifier
+      - train_student.baseline
+    outs:
+      - outputs/baseline
+    metrics:
+      - metrics/train_student_baseline.json:
+          cache: false
+  distill_student:
+    cmd: uv run python src/scripts/train_student.py distill
+    deps:
+      - src/scripts/train_student.py
+      - src/utils
+      - data/interim/inat_crops
+      - data/processed/species/split.csv
+      - outputs/teacher
+    params:
+      - classifier
+      - train_student.distill
+    outs:
+      - outputs/distill
+    metrics:
+      - metrics/train_student_distill.json:
+          cache: false
+  eval_classifier:
+    cmd: uv run python src/scripts/eval_classifier.py
+    deps:
+      - src/scripts/eval_classifier.py
+      - src/utils
+      - data/processed/species/split.csv
+      - data/interim/inat_crops
+      - outputs/teacher
+      - outputs/baseline
+      - outputs/distill
+    params:
+      - classifier
+      - eval_classifier
+    metrics:
+      - metrics/eval_classifier.json:
+          cache: false
