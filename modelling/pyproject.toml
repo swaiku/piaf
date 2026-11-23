@@ -25,6 +25,7 @@ dependencies = [
     "ultralytics>=8.3",
     "mlflow>=3.1",
     "optuna>=5.0.0",
+    "jsonschema[format]>=4.23,<5",
 ]
 
 # PyTorch comes in one build per machine. Pick exactly one extra when installing:

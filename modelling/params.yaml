@@ -127,6 +127,14 @@ export_detector:
   box_iou: 0.9 # two boxes are the same box above this IoU
   box_agreement_min: 0.99 # share of boxes found by both models
 
+build_release:
+  version: 0.1.0 # SemVer of the release
+  min_app_version: 0.3.0 # oldest app that can read it; to confirm with the app (the first one with a model runtime)
+  base_url: https://piaf.example.org/api # pigeon-api's public base, file URLs are <base_url>/releases/<version>/<name>; to set with P3
+  variants: # which exported model ships (stages export_detector and export_student)
+    detector: float16
+    classifier: float16
+
 tune_student:
   # Search of the student's hyperparameters with Optuna (src/scripts/tune_student.py, run by hand, not a DVC stage).
   # Scored on valid only: the test set is never used to choose.

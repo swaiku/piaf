@@ -115,6 +115,22 @@ stages:
     metrics:
       - metrics/export_detector.json:
           cache: false
+  build_release:
+    cmd: uv run python src/scripts/build_release.py
+    deps:
+      - src/scripts/build_release.py
+      - ../contracts/model-manifest.schema.json
+      - outputs/export
+      - outputs/export_detector
+      - outputs/detector/model.json
+      - outputs/distill/model.json
+      - metrics/export_student.json
+      - metrics/export_detector.json
+      - metrics/eval_classifier.json
+    params:
+      - build_release
+    outs:
+      - outputs/release
   train_teacher:
     cmd: uv run python src/scripts/train_teacher.py
     deps:
