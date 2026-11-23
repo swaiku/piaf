@@ -19,6 +19,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from train_student import fit, teacher_logits
+
 from utils.device import pick_device
 from utils.species import load_crops
 from utils.tracking import init_mlflow, lineage

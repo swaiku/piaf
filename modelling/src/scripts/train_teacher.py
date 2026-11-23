@@ -10,12 +10,12 @@ import sys
 from pathlib import Path
 
 import mlflow
+import mlflow.sklearn
 import numpy as np
 import torch
 import yaml
-import mlflow.sklearn
-from scipy.special import softmax
 from PIL import Image
+from scipy.special import softmax
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -30,8 +30,8 @@ from utils.tracking import (
     init_mlflow,
     lineage,
     log_data_stats,
-    tag_model,
     log_scores,
+    tag_model,
 )
 
 OUT_DIR = ROOT / "outputs" / "teacher"
