@@ -1,0 +1,60 @@
+{
+  "pytorch": {
+    "valid": {
+      "accuracy": 0.7778,
+      "macro_f1": 0.7756
+    },
+    "test": {
+      "accuracy": 0.7661,
+      "macro_f1": 0.7658
+    }
+  },
+  "float32": {
+    "size_mb": 13.5716,
+    "valid": {
+      "same_class": 1.0,
+      "max_prob_diff": 0.0,
+      "accuracy": 0.7778,
+      "macro_f1": 0.7756
+    },
+    "test": {
+      "same_class": 1.0,
+      "max_prob_diff": 0.0,
+      "accuracy": 0.7661,
+      "macro_f1": 0.7658
+    },
+    "parity_ok": true
+  },
+  "float16": {
+    "size_mb": 6.9395,
+    "valid": {
+      "same_class": 1.0,
+      "max_prob_diff": 0.0115,
+      "accuracy": 0.7778,
+      "macro_f1": 0.7756
+    },
+    "test": {
+      "same_class": 1.0,
+      "max_prob_diff": 0.0102,
+      "accuracy": 0.7661,
+      "macro_f1": 0.7658
+    },
+    "parity_ok": true
+  },
+  "int8_weights": {
+    "size_mb": 3.823,
+    "valid": {
+      "same_class": 0.9556,
+      "max_prob_diff": 0.2668,
+      "accuracy": 0.7778,
+      "macro_f1": 0.7749
+    },
+    "test": {
+      "same_class": 0.9649,
+      "max_prob_diff": 0.2106,
+      "accuracy": 0.7778,
+      "macro_f1": 0.7763
+    },
+    "parity_ok": false
+  }
+}

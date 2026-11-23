@@ -158,3 +158,20 @@ stages:
     metrics:
       - metrics/eval_classifier.json:
           cache: false
+  export_student:
+    cmd: uv run python src/scripts/export_student.py
+    deps:
+      - src/scripts/export_student.py
+      - src/utils
+      - data/processed/species/split.csv
+      - data/interim/inat_crops
+      - outputs/distill
+    params:
+      - classifier
+      - train_student.distill.student
+      - export_student
+    outs:
+      - outputs/export
+    metrics:
+      - metrics/export_student.json:
+          cache: false

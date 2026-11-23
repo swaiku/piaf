@@ -476,3 +476,49 @@ stages:
       hash: md5
       md5: 7257243c33072e2f0a5c31f5ac99f81b
       size: 2663
+  export_student:
+    cmd: uv run python src/scripts/export_student.py
+    deps:
+    - path: data/interim/inat_crops
+      hash: md5
+      md5: 7ff281172ce191cf36c136c2be68f10f.dir
+      size: 13874672
+      nfiles: 876
+    - path: data/processed/species/split.csv
+      hash: md5
+      md5: 2635f163c496d3a2685d885aa79591cf
+      size: 60901
+    - path: outputs/distill
+      hash: md5
+      md5: 16d2f24cee15caf3e5fcee015177da60.dir
+      size: 13764684
+      nfiles: 3
+    - path: src/scripts/export_student.py
+      hash: md5
+      md5: a43efc5be1d55ee3ec8dd8eb658ac5a3
+      size: 7214
+    - path: src/utils
+      hash: md5
+      md5: f8c68a30ebda6123270885af8fc0df00.dir
+      size: 10249
+      nfiles: 5
+    params:
+      params.yaml:
+        classifier:
+          valid_fold: 0
+          seed: 42
+        export_student:
+          same_class_min: 0.99
+          max_prob_diff: 0.02
+          max_accuracy_drop: 0.02
+        train_student.distill.student: tf_efficientnet_lite0.in1k
+    outs:
+    - path: metrics/export_student.json
+      hash: md5
+      md5: 37f74eb0072611611095c21c632b1c60
+      size: 1139
+    - path: outputs/export
+      hash: md5
+      md5: 51a898be009bb03a1b1c95d7328b19ca.dir
+      size: 24334072
+      nfiles: 3

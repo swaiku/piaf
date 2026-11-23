@@ -115,6 +115,12 @@ eval_classifier:
   # The abstention threshold is chosen on valid so the model answers this share of the photos.
   coverage: 0.8
 
+export_student:
+  # Parity of each LiteRT variant with PyTorch, on valid and on the frozen test set (contracts/README.md).
+  same_class_min: 0.99 # share of crops with the same class as PyTorch
+  max_prob_diff: 0.02 # largest probability gap, float32 and float16 only
+  max_accuracy_drop: 0.02 # accuracy lost against PyTorch (iteration 3 target of the root README)
+
 tune_student:
   # Search of the student's hyperparameters with Optuna (src/scripts/tune_student.py, run by hand, not a DVC stage).
   # Scored on valid only: the test set is never used to choose.
