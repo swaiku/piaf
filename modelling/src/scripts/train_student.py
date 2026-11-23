@@ -118,23 +118,32 @@ def fit(cfg, seed, df, soft, device, on_epoch=None):
 
     head_ids = {id(p) for p in model.get_classifier().parameters()}
     backbone = [p for p in model.parameters() if id(p) not in head_ids]
+    # the head phase runs at the full rate; the one-cycle schedule starts with the backbone
     opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
-    sched = torch.optim.lr_scheduler.OneCycleLR(
-        opt, max_lr=cfg["lr"], total_steps=cfg["epochs"] * len(train_dl), pct_start=0.15
-    )
+    sched = None
     true = valid["y"].to_numpy()
     for epoch in range(1, cfg["epochs"] + 1):
         head_only = epoch <= cfg["head_epochs"]  # warm up the new head on the frozen backbone
         for p in backbone:
             p.requires_grad = not head_only
-        model.train(not head_only)
+        model.train()
+        if head_only:  # freeze the backbone's BatchNorm statistics, keep the head's dropout
+            for m in model.modules():
+                if isinstance(m, torch.nn.modules.batchnorm._BatchNorm):
+                    m.eval()
+        elif sched is None:
+            steps = (cfg["epochs"] - cfg["head_epochs"]) * len(train_dl)
+            sched = torch.optim.lr_scheduler.OneCycleLR(
+                opt, max_lr=cfg["lr"], total_steps=steps, pct_start=0.15
+            )
         running = 0.0
         for x, y, s in train_dl:
             opt.zero_grad()
             loss = distillation_loss(model(x.to(device)), y.to(device), s.to(device), cfg)
             loss.backward()
             opt.step()
-            sched.step()
+            if sched:
+                sched.step()
             running += loss.item()
         probs = predict(model, valid_dl, device)
         if on_epoch:
@@ -144,7 +153,7 @@ def fit(cfg, seed, df, soft, device, on_epoch=None):
                     "train_loss": running / len(train_dl),
                     "valid_accuracy": accuracy_score(true, probs.argmax(1)),
                     "valid_macro_f1": f1_score(true, probs.argmax(1), average="macro"),
-                    "learning_rate": sched.get_last_lr()[0],
+                    "learning_rate": opt.param_groups[0]["lr"],
                 },
             )
     return model, eval_tf, probs
@@ -179,7 +188,13 @@ def main(mode):
 
     init_mlflow("piaf-classifier")
     with mlflow.start_run(run_name=mode):
-        mlflow.set_tags({"stage": STAGES[mode], **lineage("crop_species"), "device": device})
+        mlflow.set_tags(
+            {
+                "stage": STAGES[mode],
+                **lineage("prepare_species_data", "crop_species"),
+                "device": device,
+            }
+        )
         mlflow.log_params(
             {f"cfg_{k}": v for k, v in cfg.items()}
             | {"seed": seed, "valid_fold": valid_fold}
@@ -219,7 +234,7 @@ def main(mode):
         ids = tag_model(
             info,
             {
-                **lineage("crop_species"),
+                **lineage("prepare_species_data", "crop_species"),
                 **out,
                 "stage": STAGES[mode],
                 "seed": seed,
