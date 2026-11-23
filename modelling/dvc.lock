@@ -582,3 +582,59 @@ stages:
       md5: 5c9838e1007f00677781460bbf667489.dir
       size: 14982664
       nfiles: 2
+  build_release:
+    cmd: uv run python src/scripts/build_release.py
+    deps:
+    - path: ../contracts/model-manifest.schema.json
+      hash: md5
+      md5: bc315aa0453f83ce47efe75f28fa69d6
+      size: 6002
+    - path: metrics/eval_classifier.json
+      hash: md5
+      md5: 7257243c33072e2f0a5c31f5ac99f81b
+      size: 2663
+    - path: metrics/export_detector.json
+      hash: md5
+      md5: 817b30bb145a8fc7275b8d81c3a28a17
+      size: 1854
+    - path: metrics/export_student.json
+      hash: md5
+      md5: 37f74eb0072611611095c21c632b1c60
+      size: 1139
+    - path: outputs/detector/model.json
+      hash: md5
+      md5: c97aa23074e4b8c6dc718b5f9bf23870
+      size: 129
+    - path: outputs/distill/model.json
+      hash: md5
+      md5: f31426d8f4d39737153476d8a370c366
+      size: 103
+    - path: outputs/export
+      hash: md5
+      md5: 51a898be009bb03a1b1c95d7328b19ca.dir
+      size: 24334072
+      nfiles: 3
+    - path: outputs/export_detector
+      hash: md5
+      md5: 5c9838e1007f00677781460bbf667489.dir
+      size: 14982664
+      nfiles: 2
+    - path: src/scripts/build_release.py
+      hash: md5
+      md5: a031acd5a03e22921bf218cb93564cf1
+      size: 6861
+    params:
+      params.yaml:
+        build_release:
+          version: 0.1.0
+          min_app_version: 0.3.0
+          base_url: https://piaf.example.org/api
+          variants:
+            detector: float16
+            classifier: float16
+    outs:
+    - path: outputs/release
+      hash: md5
+      md5: dd4f2ff8cdd2641fa1b5dab28397cc25.dir
+      size: 12070060
+      nfiles: 4
