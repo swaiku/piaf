@@ -1,0 +1,460 @@
+{
+  "uid": "piaf-prediction-quality",
+  "title": "PIAF · Prediction Outputs",
+  "tags": [
+    "PIAF",
+    "P4"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 7,
+  "editable": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "Inference Traffic",
+      "type": "link",
+      "url": "/d/piaf-model-usage",
+      "keepTime": true,
+      "includeVars": true
+    },
+    {
+      "title": "Mobile Inference Latency",
+      "type": "link",
+      "url": "/d/piaf-inference-performance",
+      "keepTime": true,
+      "includeVars": true
+    },
+    {
+      "title": "API Health & Ingestion",
+      "type": "link",
+      "url": "/d/piaf-api-health-ingestion",
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Bird predictions",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "noValue": "—"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "sum (increase(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Median confidence",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#56D2BE"
+          },
+          "noValue": "—"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (increase(piaf_model_prediction_confidence_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range])))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Abstention rate",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#B877D9"
+          },
+          "noValue": "—"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "(sum (increase(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"true\"}[$__range])) or vector(0)) / (sum (increase(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range])) > 0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Predicted species",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "sum by (predicted_class) (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) / scalar(sum (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) > 0)",
+          "legendFormat": "{{predicted_class}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 10
+      }
+    },
+    {
+      "id": 15,
+      "type": "heatmap",
+      "title": "Confidence distribution",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "calculate": false,
+        "color": {
+          "scheme": "Blues",
+          "mode": "scheme"
+        },
+        "yAxis": {
+          "unit": "percentunit"
+        },
+        "tooltip": {
+          "show": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "sum by (le) (increase(piaf_model_prediction_confidence_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval]))",
+          "legendFormat": "{{le}}",
+          "instant": false,
+          "range": true,
+          "format": "heatmap"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 10
+      }
+    },
+    {
+      "title": "Species distribution by model",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "sum by (model_version, predicted_class) (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) / on(model_version) group_left() (sum by (model_version) (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) > 0)",
+          "legendFormat": "{{model_version}} · {{predicted_class}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "id": 1
+    },
+    {
+      "title": "Median confidence by model",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le, model_version) (rate(piaf_model_prediction_confidence_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])))",
+          "legendFormat": "{{model_version}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "id": 3
+    },
+    {
+      "title": "Abstention rate by model",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "(sum by (model_version) (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"true\"}[$__rate_interval])) or 0 * sum by (model_version) (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval]))) / (sum by (model_version) (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) > 0)",
+          "legendFormat": "{{model_version}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "id": 2
+    }
+  ],
+  "description": "Historical model metrics generated by the Prometheus simulator.",
+  "templating": {
+    "list": [
+      {
+        "name": "simulation",
+        "type": "textbox",
+        "hide": 2,
+        "query": "history-.+",
+        "current": {
+          "text": "history-.+",
+          "value": "history-.+"
+        }
+      }
+    ]
+  }
+}

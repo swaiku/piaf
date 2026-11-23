@@ -1,0 +1,469 @@
+{
+  "uid": "piaf-model-usage",
+  "title": "PIAF · Inference Traffic",
+  "tags": [
+    "PIAF",
+    "P4"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 7,
+  "editable": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "Mobile Inference Latency",
+      "type": "link",
+      "url": "/d/piaf-inference-performance",
+      "keepTime": true,
+      "includeVars": true
+    },
+    {
+      "title": "Prediction Outputs",
+      "type": "link",
+      "url": "/d/piaf-prediction-quality",
+      "keepTime": true,
+      "includeVars": true
+    },
+    {
+      "title": "API Health & Ingestion",
+      "type": "link",
+      "url": "/d/piaf-api-health-ingestion",
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Photos processed",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "noValue": "—"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "sum (increase(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Model versions in use",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#B877D9"
+          },
+          "noValue": "—"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "count(sum by (model_version) (increase(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range])) > 0) or vector(0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Birds detected",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#56D2BE"
+          },
+          "noValue": "—"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "sum (increase(piaf_model_birds_per_photo_sum{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "title": "Photo traffic by platform",
+      "description": "Photos per minute, measured at API ingestion.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 16,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 82,
+            "lineWidth": 0,
+            "showPoints": "never",
+            "barAlignment": 1,
+            "barWidthFactor": 0.8,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "60 * sum by (platform) (rate(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval]))",
+          "legendFormat": "{{platform}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "id": 1
+    },
+    {
+      "id": 14,
+      "type": "heatmap",
+      "title": "Birds per photo",
+      "description": "Histogram of detected birds per photo. The zero bucket includes empty photos.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "calculate": false,
+        "color": {
+          "scheme": "Blues",
+          "mode": "scheme"
+        },
+        "yAxis": {
+          "unit": "short"
+        },
+        "tooltip": {
+          "show": true
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "sum by (le) (increase(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval]))",
+          "legendFormat": "{{le}}",
+          "instant": false,
+          "range": true,
+          "format": "heatmap"
+        }
+      ],
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 10
+      }
+    },
+    {
+      "title": "Photo traffic by model and platform",
+      "description": "Photos per minute.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "60 * sum by (model_version, platform) (rate(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval]))",
+          "legendFormat": "{{model_version}} · {{platform}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "id": 2
+    },
+    {
+      "title": "Share of inference traffic",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "sum by (model_version) (rate(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) / scalar(sum (rate(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) > 0)",
+          "legendFormat": "{{model_version}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "id": 3
+    },
+    {
+      "title": "Average birds per photo by model",
+      "description": "",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "sum by (model_version) (rate(piaf_model_birds_per_photo_sum{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) / (sum by (model_version) (rate(piaf_model_birds_per_photo_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) > 0)",
+          "legendFormat": "{{model_version}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "id": 4
+    }
+  ],
+  "description": "Historical model metrics generated by the Prometheus simulator.",
+  "templating": {
+    "list": [
+      {
+        "name": "simulation",
+        "type": "textbox",
+        "hide": 2,
+        "query": "history-.+",
+        "current": {
+          "text": "history-.+",
+          "value": "history-.+"
+        }
+      }
+    ]
+  }
+}
