@@ -94,7 +94,9 @@ def tune(mode, params, df, soft, device):
         return last["valid_macro_f1"]
 
     with mlflow.start_run(run_name=f"tune_{mode}"):
-        mlflow.set_tags({"stage": f"tune_{mode}", **lineage("crop_species")})
+        mlflow.set_tags(
+            {"stage": f"tune_{mode}", **lineage("prepare_species_data", "crop_species")}
+        )
         mlflow.log_params({"n_trials": tcfg["n_trials"], "space": json.dumps(space)})
         study.optimize(objective, n_trials=max(tcfg["n_trials"] - len(study.trials), 0))
 

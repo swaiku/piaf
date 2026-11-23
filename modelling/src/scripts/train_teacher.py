@@ -78,7 +78,9 @@ def main():
 
     init_mlflow("piaf-classifier")
     with mlflow.start_run(run_name="train_teacher"):
-        mlflow.set_tags({"stage": "train_teacher", **lineage("crop_species")})
+        mlflow.set_tags(
+            {"stage": "train_teacher", **lineage("prepare_species_data", "crop_species")}
+        )
         mlflow.log_params({f"cfg_{k}": v for k, v in cfg.items()} | {"valid_fold": valid_fold})
 
         log_data_stats(df, CLASSES)
@@ -121,7 +123,7 @@ def main():
         ids = tag_model(
             info,
             {
-                **lineage("crop_species"),
+                **lineage("prepare_species_data", "crop_species"),
                 **out,
                 "stage": "train_teacher",
                 "valid_fold": valid_fold,

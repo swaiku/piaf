@@ -109,7 +109,9 @@ def log_to_mlflow(report, models, df, coverage):
     """One run for the stage, a child run per model, and the comparison on the parent."""
     init_mlflow("piaf-classifier")
     with mlflow.start_run(run_name="eval_classifier"):
-        mlflow.set_tags({"stage": "eval_classifier", **lineage("crop_species")})
+        mlflow.set_tags(
+            {"stage": "eval_classifier", **lineage("prepare_species_data", "crop_species")}
+        )
         mlflow.log_param("coverage", coverage)
         test = dataset(df[df["part"] == "test"], "species_test", CROP_DIR / "metadata.csv")
         curves, rows = {}, []

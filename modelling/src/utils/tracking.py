@@ -30,8 +30,8 @@ def init_mlflow(experiment):
     mlflow.enable_system_metrics_logging()  # CPU, memory and GPU use during the run
 
 
-def lineage(stage):
-    """Git commit and DVC version of the outputs of `stage`, to trace a model to its code and data."""
+def lineage(*stages):
+    """Git commit and DVC version of the outputs of `stages`, to trace a model to its code and data."""
 
     def git(*args):
         out = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False)
@@ -41,9 +41,11 @@ def lineage(stage):
     code = ["src", "params.yaml", "dvc.yaml", "pyproject.toml", "uv.lock"]
     dirty = bool(git("status", "--porcelain", "--", *code))
     tags = {"git_commit": git("rev-parse", "HEAD"), "git_dirty": str(dirty)}
-    lock = yaml.safe_load((ROOT / "dvc.lock").read_text())["stages"].get(stage)
-    if lock:  # absent until the stage has run once under dvc
-        tags.update({f"dvc_{Path(o['path']).name}": o["md5"] for o in lock["outs"]})
+    locked = yaml.safe_load((ROOT / "dvc.lock").read_text())["stages"]
+    for stage in stages:
+        lock = locked.get(stage)
+        if lock:  # absent until the stage has run once under dvc
+            tags.update({f"dvc_{Path(o['path']).name}": o["md5"] for o in lock["outs"]})
     return tags
 
 
