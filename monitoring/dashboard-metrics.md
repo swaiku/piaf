@@ -7,23 +7,27 @@ API Health & Ingestion uses `piaf-api`.
 
 | Metric | Calculation | Group by | Required inputs |
 | --- | --- | --- | --- |
-| Inference volume | Total photos in the selected period and photos per minute over time. Includes photos with zero birds. | Total, platform, or model version and platform | Simulated telemetry, `model_version`, `platform` |
-| Model traffic share | Inference rate for one version ÷ total inference rate over the same window. | Model version | `model_version`, inference rate |
-| Birds per photo | Histogram across all models, including zero. Mean per version = birds detected ÷ photos. | All models for the histogram, model version for the mean | `pigeon_count`, `model_version` |
+| Inference volume | Total photos and stacked counts per UTC hour. The first and last bars cover the selected parts of those hours. | Total, platform | Simulated telemetry, `platform` |
+| Birds detected | Total birds and average birds per photo across the selected period. | Total | `pigeon_count` |
+| Detected birds per photo | Number of photos with 0, 1, 2 or 3+ detections. | Detection count | `pigeon_count` |
+| Active model versions | Versions with at least one photo in the selected period. | Model version | `model_version` |
+| Version comparison | With at least two active versions, stacked hourly bars show each version’s share of photos. Hours with traffic sum to 100%. | Model version | `model_version` |
 
 ## Dashboard - Mobile Inference Latency
 
 | Metric | Calculation | Group by | Required inputs |
 | --- | --- | --- | --- |
-| Mobile inference latency | Distribution and histogram estimates of p50/p95. The simulator records latency in seconds. | Overall distribution and percentiles. Percentiles also by device class and by version, platform and device class. | `inference_time_ms`, `model_version`, `platform`, `device_class` |
+| Mobile inference latency | Histogram estimates of p50 and p95, displayed in milliseconds for the selected period, by 3-hour UTC window, and by device class. | Total, time window, device class | `inference_time_ms`, `device_class` |
+| Latency samples | Number of photos with a recorded inference duration. | Total | `inference_time_ms` |
 
 ## Dashboard - Prediction Outputs
 
 | Metric | Calculation | Group by | Required inputs |
 | --- | --- | --- | --- |
-| Species distribution | Prediction rate for one class ÷ total prediction rate in the same group and window. | Predicted class, overall and per model version | `predictions[].predicted_class`, `model_version` |
-| Confidence | Histogram and estimated p50 of confidence before abstention. | Overall histogram and p50, plus p50 per model version | `predictions[].confidence`, `model_version` |
-| Abstention rate | Predictions with `abstained=true` ÷ all bird predictions in the same group and window. | Overall and per model version | `predictions[].abstained`, `model_version` |
+| Bird predictions | Number of bird predictions, including abstentions. | Total | `predictions` |
+| Assigned species | Number of non-abstained predictions in each class. | Predicted class | `predictions[].predicted_class`, `predictions[].abstained` |
+| Median confidence | Histogram estimate of p50 before applying the abstention threshold. | Total | `predictions[].confidence` |
+| Abstention rate | Predictions with `abstained=true` ÷ all bird predictions. | Total, 3-hour UTC window | `predictions[].abstained` |
 
 ## Dashboard - API Health & Ingestion
 
@@ -38,7 +42,7 @@ API Health & Ingestion uses `piaf-api`.
 ## Shared rules
 
 - **Counting.** Each simulated photo updates the model metrics. The API deduplicates real events by `event_id`. Ratios use the same window and filters, with no value for a zero denominator.
-- **Timing.** The simulator writes one snapshot every 15 seconds across the selected run. Prometheus scrapes API counters every 15 seconds, so late uploads appear around receipt time. `increase()` estimates counts from the samples.
+- **Timing.** The simulator writes one snapshot every 15 seconds. Model dashboards calculate counts from differences between cumulative samples at the window boundaries. The first and last windows can be partial. Prometheus scrapes API counters every 15 seconds, so late uploads appear around receipt time. Queries using `increase()` estimate counts from the samples.
 - **Labels.** The `instance` label identifies a simulation run. Keep per-event IDs out of metric labels.
 
 [Telemetry schema](../contracts/telemetry-event.schema.json) · [Feedback schema](../contracts/feedback-event.schema.json) · [Local Swagger](http://localhost:8000/docs)

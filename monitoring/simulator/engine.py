@@ -13,7 +13,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 SPECIES = ("feral pigeon", "wood pigeon", "collared dove", "other")
-PLATFORMS = ("android", "ios", "web")
+PLATFORMS = ("android", "ios")
 PROFILES = ("normal", "sudden", "gradual")
 DEVICE_FACTORS = {"low": 1.6, "mid": 1.0, "high": 0.65}
 AVERAGE_DEVICE_FACTOR = sum(DEVICE_FACTORS.values()) / len(DEVICE_FACTORS)

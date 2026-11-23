@@ -21,6 +21,7 @@ class GeneratorTests(unittest.TestCase):
                     Config(count=80, feedback_rate=1, profile=profile)
                 )
                 self.assertEqual(len(bundle.telemetry), 80)
+                self.assertEqual({event["platform"] for event in bundle.telemetry}, {"android", "ios"})
                 birds = {}
                 identifiers = set()
                 for event in bundle.telemetry:

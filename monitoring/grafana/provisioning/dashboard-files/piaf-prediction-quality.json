@@ -7,7 +7,7 @@
   ],
   "timezone": "utc",
   "schemaVersion": 41,
-  "version": 7,
+  "version": 9,
   "editable": false,
   "refresh": "30s",
   "time": {
@@ -41,19 +41,20 @@
       "id": 11,
       "type": "stat",
       "title": "Bird predictions",
-      "description": "",
+      "description": "All bird predictions, including abstentions.",
       "datasource": {
         "type": "prometheus",
         "uid": "piaf-prometheus"
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "none",
           "color": {
             "mode": "fixed",
             "fixedColor": "#5794F2"
           },
-          "noValue": "—"
+          "noValue": "—",
+          "decimals": 0
         },
         "overrides": []
       },
@@ -76,7 +77,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "sum (increase(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range]))",
+          "expr": "sum(last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -94,7 +95,7 @@
       "id": 12,
       "type": "stat",
       "title": "Median confidence",
-      "description": "",
+      "description": "Confidence before applying the abstention threshold.",
       "datasource": {
         "type": "prometheus",
         "uid": "piaf-prometheus"
@@ -106,7 +107,8 @@
             "mode": "fixed",
             "fixedColor": "#56D2BE"
           },
-          "noValue": "—"
+          "noValue": "—",
+          "decimals": 1
         },
         "overrides": []
       },
@@ -129,7 +131,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "histogram_quantile(0.5, sum by (le) (increase(piaf_model_prediction_confidence_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range])))",
+          "expr": "histogram_quantile(0.5, sum by (le)(last_over_time(piaf_model_prediction_confidence_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_prediction_confidence_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_prediction_confidence_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds}))))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -147,7 +149,7 @@
       "id": 13,
       "type": "stat",
       "title": "Abstention rate",
-      "description": "",
+      "description": "Share of bird predictions for which the model abstained.",
       "datasource": {
         "type": "prometheus",
         "uid": "piaf-prometheus"
@@ -159,7 +161,8 @@
             "mode": "fixed",
             "fixedColor": "#B877D9"
           },
-          "noValue": "—"
+          "noValue": "—",
+          "decimals": 1
         },
         "overrides": []
       },
@@ -182,7 +185,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "(sum (increase(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"true\"}[$__range])) or vector(0)) / (sum (increase(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range])) > 0)",
+          "expr": "(sum(last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"true\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"true\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"true\"}[$__range] @ ${__to:date:seconds}))) or vector(0))\n/ (sum(last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds}))) > 0)",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -197,129 +200,48 @@
       }
     },
     {
-      "id": 14,
-      "type": "timeseries",
-      "title": "Predicted species",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "piaf-prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "unit": "percentunit"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "placement": "bottom",
-          "displayMode": "list"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "piaf-prometheus"
-          },
-          "expr": "sum by (predicted_class) (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) / scalar(sum (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) > 0)",
-          "legendFormat": "{{predicted_class}}",
-          "instant": false,
-          "range": true,
-          "format": "time_series"
-        }
-      ],
-      "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 12,
-        "h": 10
-      }
-    },
-    {
       "id": 15,
-      "type": "heatmap",
-      "title": "Confidence distribution",
-      "description": "",
+      "type": "timeseries",
+      "title": "Abstention over time",
+      "description": "Share of bird predictions abstained in each 3-hour UTC window, plotted at its start.",
       "datasource": {
         "type": "prometheus",
         "uid": "piaf-prometheus"
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit"
-        },
-        "overrides": []
-      },
-      "options": {
-        "calculate": false,
-        "color": {
-          "scheme": "Blues",
-          "mode": "scheme"
-        },
-        "yAxis": {
-          "unit": "percentunit"
-        },
-        "tooltip": {
-          "show": true
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "piaf-prometheus"
-          },
-          "expr": "sum by (le) (increase(piaf_model_prediction_confidence_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval]))",
-          "legendFormat": "{{le}}",
-          "instant": false,
-          "range": true,
-          "format": "heatmap"
-        }
-      ],
       "gridPos": {
-        "x": 12,
+        "x": 0,
         "y": 4,
-        "w": 12,
-        "h": 10
-      }
-    },
-    {
-      "title": "Species distribution by model",
-      "description": "",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "piaf-prometheus"
+        "w": 14,
+        "h": 12
       },
-      "gridPos": {
-        "x": 0,
-        "y": 14,
-        "w": 12,
-        "h": 8
-      },
+      "interval": "3h",
+      "maxDataPoints": 1000,
       "fieldConfig": {
         "defaults": {
-          "color": {
-            "mode": "palette-classic"
+          "unit": "percent",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "axisLabel": "Abstention rate",
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 5,
+            "spanNulls": false
           },
-          "unit": "percentunit"
+          "max": 100,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#B877D9"
+          }
         },
         "overrides": []
       },
       "options": {
         "legend": {
-          "showLegend": true,
+          "showLegend": false,
           "placement": "bottom",
           "displayMode": "list"
         },
@@ -334,48 +256,87 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "sum by (model_version, predicted_class) (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) / on(model_version) group_left() (sum by (model_version) (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) > 0)",
-          "legendFormat": "{{model_version}} · {{predicted_class}}",
+          "expr": "100 * ((sum (\n  (last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"true\"}[3h] offset -3h)\n    and on() (vector(time()) <= ${__to:date:seconds} - 10800)\n    or last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"true\"}[3h] @ ${__to:date:seconds})\n    and on() (vector(time()) > ${__to:date:seconds} - 10800))\n  -\n  (last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"true\"}[3h])\n    and on() (vector(time()) >= ${__from:date:seconds})\n    or last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"true\"}[3h] @ ${__from:date:seconds})\n    and on() (vector(time()) < ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"true\"}[6h] offset -3h))\n)\nand on() (vector(time()) < ${__to:date:seconds}) or 0 * (sum (\n  (last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h] offset -3h)\n    and on() (vector(time()) <= ${__to:date:seconds} - 10800)\n    or last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h] @ ${__to:date:seconds})\n    and on() (vector(time()) > ${__to:date:seconds} - 10800))\n  -\n  (last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h])\n    and on() (vector(time()) >= ${__from:date:seconds})\n    or last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h] @ ${__from:date:seconds})\n    and on() (vector(time()) < ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[6h] offset -3h))\n)\nand on() (vector(time()) < ${__to:date:seconds})))\n/ ((sum (\n  (last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h] offset -3h)\n    and on() (vector(time()) <= ${__to:date:seconds} - 10800)\n    or last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h] @ ${__to:date:seconds})\n    and on() (vector(time()) > ${__to:date:seconds} - 10800))\n  -\n  (last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h])\n    and on() (vector(time()) >= ${__from:date:seconds})\n    or last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h] @ ${__from:date:seconds})\n    and on() (vector(time()) < ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[6h] offset -3h))\n)\nand on() (vector(time()) < ${__to:date:seconds})) > 0))",
+          "legendFormat": "Abstention rate",
           "instant": false,
           "range": true,
-          "format": "time_series"
+          "format": "time_series",
+          "interval": "3h"
         }
-      ],
-      "id": 1
+      ]
     },
     {
-      "title": "Median confidence by model",
-      "description": "",
-      "type": "timeseries",
+      "id": 14,
+      "type": "barchart",
+      "title": "Assigned species",
+      "description": "Number of birds assigned each class over the selected period. Abstentions are excluded.",
       "datasource": {
         "type": "prometheus",
         "uid": "piaf-prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 14,
-        "w": 12,
-        "h": 8
+        "x": 14,
+        "y": 4,
+        "w": 10,
+        "h": 12
       },
       "fieldConfig": {
         "defaults": {
-          "color": {
-            "mode": "palette-classic"
+          "unit": "none",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "axisLabel": "Birds",
+            "fillOpacity": 87,
+            "lineWidth": 0
           },
-          "unit": "percentunit"
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#56D2BE"
+          }
         },
         "overrides": []
       },
       "options": {
+        "orientation": "horizontal",
+        "showValue": "always",
+        "stacking": "none",
+        "groupWidth": 0.75,
+        "barWidth": 0.82,
         "legend": {
-          "showLegend": true,
+          "showLegend": false,
           "placement": "bottom",
           "displayMode": "list"
         },
         "tooltip": {
-          "mode": "multi"
-        }
+          "mode": "single"
+        },
+        "xField": "predicted_class"
       },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "Birds"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Birds",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
       "targets": [
         {
           "refId": "A",
@@ -383,63 +344,13 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "histogram_quantile(0.5, sum by (le, model_version) (rate(piaf_model_prediction_confidence_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])))",
-          "legendFormat": "{{model_version}}",
-          "instant": false,
-          "range": true,
-          "format": "time_series"
+          "expr": "sum by (predicted_class)(last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"false\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"false\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"false\"}[$__range] @ ${__to:date:seconds})))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
-      ],
-      "id": 3
-    },
-    {
-      "title": "Abstention rate by model",
-      "description": "",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "piaf-prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 22,
-        "w": 24,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "unit": "percentunit"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "placement": "bottom",
-          "displayMode": "list"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "piaf-prometheus"
-          },
-          "expr": "(sum by (model_version) (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",abstained=\"true\"}[$__rate_interval])) or 0 * sum by (model_version) (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval]))) / (sum by (model_version) (rate(piaf_model_predictions_total{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) > 0)",
-          "legendFormat": "{{model_version}}",
-          "instant": false,
-          "range": true,
-          "format": "time_series"
-        }
-      ],
-      "id": 2
+      ]
     }
   ],
   "description": "Historical model metrics generated by the Prometheus simulator.",

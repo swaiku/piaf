@@ -1,467 +1,881 @@
 {
-  "uid": "piaf-model-usage",
-  "title": "PIAF · Inference Traffic",
-  "tags": [
-    "PIAF",
-    "P4"
-  ],
-  "timezone": "utc",
-  "schemaVersion": 41,
-  "version": 7,
-  "editable": false,
-  "refresh": "30s",
-  "time": {
-    "from": "now-24h",
-    "to": "now"
+  "apiVersion": "dashboard.grafana.app/v2",
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "piaf-model-usage",
+    "annotations": {
+      "grafana.app/folder": "piaf"
+    }
   },
-  "links": [
-    {
-      "title": "Mobile Inference Latency",
-      "type": "link",
-      "url": "/d/piaf-inference-performance",
-      "keepTime": true,
-      "includeVars": true
-    },
-    {
-      "title": "Prediction Outputs",
-      "type": "link",
-      "url": "/d/piaf-prediction-quality",
-      "keepTime": true,
-      "includeVars": true
-    },
-    {
-      "title": "API Health & Ingestion",
-      "type": "link",
-      "url": "/d/piaf-api-health-ingestion",
-      "keepTime": true
-    }
-  ],
-  "panels": [
-    {
-      "id": 11,
-      "type": "stat",
-      "title": "Photos processed",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "piaf-prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#5794F2"
-          },
-          "noValue": "—"
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "textMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "piaf-prometheus"
-          },
-          "expr": "sum (increase(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range]))",
-          "legendFormat": "",
-          "instant": true,
-          "range": false,
-          "format": "time_series"
-        }
-      ],
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 8,
-        "h": 4
-      }
-    },
-    {
-      "id": 12,
-      "type": "stat",
-      "title": "Model versions in use",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "piaf-prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#B877D9"
-          },
-          "noValue": "—"
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "textMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "piaf-prometheus"
-          },
-          "expr": "count(sum by (model_version) (increase(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range])) > 0) or vector(0)",
-          "legendFormat": "",
-          "instant": true,
-          "range": false,
-          "format": "time_series"
-        }
-      ],
-      "gridPos": {
-        "x": 8,
-        "y": 0,
-        "w": 8,
-        "h": 4
-      }
-    },
-    {
-      "id": 13,
-      "type": "stat",
-      "title": "Birds detected",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "piaf-prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "#56D2BE"
-          },
-          "noValue": "—"
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "textMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "piaf-prometheus"
-          },
-          "expr": "sum (increase(piaf_model_birds_per_photo_sum{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range]))",
-          "legendFormat": "",
-          "instant": true,
-          "range": false,
-          "format": "time_series"
-        }
-      ],
-      "gridPos": {
-        "x": 16,
-        "y": 0,
-        "w": 8,
-        "h": 4
-      }
-    },
-    {
-      "title": "Photo traffic by platform",
-      "description": "Photos per minute, measured at API ingestion.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "piaf-prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 16,
-        "h": 10
-      },
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 82,
-            "lineWidth": 0,
-            "showPoints": "never",
-            "barAlignment": 1,
-            "barWidthFactor": 0.8,
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            },
-            "axisSoftMin": 0
-          },
-          "color": {
-            "mode": "palette-classic"
-          },
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "placement": "bottom",
-          "displayMode": "list"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "piaf-prometheus"
-          },
-          "expr": "60 * sum by (platform) (rate(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval]))",
-          "legendFormat": "{{platform}}",
-          "instant": false,
-          "range": true,
-          "format": "time_series"
-        }
-      ],
-      "id": 1
-    },
-    {
-      "id": 14,
-      "type": "heatmap",
-      "title": "Birds per photo",
-      "description": "Histogram of detected birds per photo. The zero bucket includes empty photos.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "piaf-prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
-      "options": {
-        "calculate": false,
-        "color": {
-          "scheme": "Blues",
-          "mode": "scheme"
-        },
-        "yAxis": {
-          "unit": "short"
-        },
-        "tooltip": {
-          "show": true
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "piaf-prometheus"
-          },
-          "expr": "sum by (le) (increase(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval]))",
-          "legendFormat": "{{le}}",
-          "instant": false,
-          "range": true,
-          "format": "heatmap"
-        }
-      ],
-      "gridPos": {
-        "x": 16,
-        "y": 4,
-        "w": 8,
-        "h": 10
-      }
-    },
-    {
-      "title": "Photo traffic by model and platform",
-      "description": "Photos per minute.",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "piaf-prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 14,
-        "w": 12,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "placement": "bottom",
-          "displayMode": "list"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "piaf-prometheus"
-          },
-          "expr": "60 * sum by (model_version, platform) (rate(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval]))",
-          "legendFormat": "{{model_version}} · {{platform}}",
-          "instant": false,
-          "range": true,
-          "format": "time_series"
-        }
-      ],
-      "id": 2
-    },
-    {
-      "title": "Share of inference traffic",
-      "description": "",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "piaf-prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 14,
-        "w": 12,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          },
-          "unit": "percentunit"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "placement": "bottom",
-          "displayMode": "list"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "piaf-prometheus"
-          },
-          "expr": "sum by (model_version) (rate(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) / scalar(sum (rate(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) > 0)",
-          "legendFormat": "{{model_version}}",
-          "instant": false,
-          "range": true,
-          "format": "time_series"
-        }
-      ],
-      "id": 3
-    },
-    {
-      "title": "Average birds per photo by model",
-      "description": "",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "piaf-prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 22,
-        "w": 24,
-        "h": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "placement": "bottom",
-          "displayMode": "list"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "piaf-prometheus"
-          },
-          "expr": "sum by (model_version) (rate(piaf_model_birds_per_photo_sum{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) / (sum by (model_version) (rate(piaf_model_birds_per_photo_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__rate_interval])) > 0)",
-          "legendFormat": "{{model_version}}",
-          "instant": false,
-          "range": true,
-          "format": "time_series"
-        }
-      ],
-      "id": 4
-    }
-  ],
-  "description": "Historical model metrics generated by the Prometheus simulator.",
-  "templating": {
-    "list": [
+  "spec": {
+    "annotations": [
       {
-        "name": "simulation",
-        "type": "textbox",
-        "hide": 2,
-        "query": "history-.+",
-        "current": {
-          "text": "history-.+",
-          "value": "history-.+"
+        "kind": "AnnotationQuery",
+        "spec": {
+          "query": {
+            "kind": "DataQuery",
+            "group": "grafana",
+            "version": "v0",
+            "datasource": {
+              "name": "-- Grafana --"
+            },
+            "spec": {}
+          },
+          "enable": true,
+          "hide": true,
+          "iconColor": "rgba(0, 211, 255, 1)",
+          "name": "Annotations & Alerts",
+          "builtIn": true,
+          "legacyOptions": {
+            "type": "dashboard"
+          }
+        }
+      }
+    ],
+    "cursorSync": "Off",
+    "description": "Historical model metrics generated by the Prometheus simulator.",
+    "editable": false,
+    "elements": {
+      "panel-1": {
+        "kind": "Panel",
+        "spec": {
+          "id": 1,
+          "title": "Photos per hour by platform",
+          "description": "Photos counted in each UTC hour. The first and last bars can cover part of an hour.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "piaf-prometheus"
+                      },
+                      "spec": {
+                        "expr": "sum by (platform) (\n  (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] offset -1h)\n    and on() (vector(time()) <= ${__to:date:seconds} - 3600)\n    or last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__to:date:seconds})\n    and on() (vector(time()) > ${__to:date:seconds} - 3600))\n  -\n  (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h])\n    and on() (vector(time()) >= ${__from:date:seconds})\n    or last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    and on() (vector(time()) < ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[2h] offset -1h))\n)\nand on() (vector(time()) < ${__to:date:seconds})",
+                        "format": "time_series",
+                        "instant": false,
+                        "interval": "1h",
+                        "legendFormat": "{{platform}}",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "maxDataPoints": 1000,
+                "interval": "1h"
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "",
+            "spec": {
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "decimals": 0,
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisSoftMin": 0,
+                    "barAlignment": 1,
+                    "barWidthFactor": 0.8,
+                    "drawStyle": "bars",
+                    "fillOpacity": 82,
+                    "lineWidth": 0,
+                    "showPoints": "never",
+                    "stacking": {
+                      "group": "A",
+                      "mode": "normal"
+                    }
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "android"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Android"
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "#56B37C",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "ios"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "iOS"
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "#5794F2",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "web"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Web"
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "#B877D9",
+                          "mode": "fixed"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "panel-11": {
+        "kind": "Panel",
+        "spec": {
+          "id": 11,
+          "title": "Photos processed",
+          "description": "",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "piaf-prometheus"
+                      },
+                      "spec": {
+                        "expr": "sum(last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})))",
+                        "format": "time_series",
+                        "instant": true,
+                        "legendFormat": "",
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "textMode": "value"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "decimals": 0,
+                  "color": {
+                    "mode": "fixed",
+                    "fixedColor": "#5794F2"
+                  },
+                  "noValue": "—"
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-12": {
+        "kind": "Panel",
+        "spec": {
+          "id": 12,
+          "title": "Birds per photo",
+          "description": "",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "piaf-prometheus"
+                      },
+                      "spec": {
+                        "expr": "sum(last_over_time(piaf_model_birds_per_photo_sum{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_birds_per_photo_sum{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_birds_per_photo_sum{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})))\n/ (sum(last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds}))) > 0)",
+                        "format": "time_series",
+                        "instant": true,
+                        "legendFormat": "",
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "textMode": "value"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "decimals": 2,
+                  "color": {
+                    "mode": "fixed",
+                    "fixedColor": "#B877D9"
+                  },
+                  "noValue": "—"
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-13": {
+        "kind": "Panel",
+        "spec": {
+          "id": 13,
+          "title": "Birds detected",
+          "description": "",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "piaf-prometheus"
+                      },
+                      "spec": {
+                        "expr": "sum(last_over_time(piaf_model_birds_per_photo_sum{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_birds_per_photo_sum{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_birds_per_photo_sum{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})))",
+                        "format": "time_series",
+                        "instant": true,
+                        "legendFormat": "",
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "",
+            "spec": {
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "textMode": "value"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "decimals": 0,
+                  "color": {
+                    "mode": "fixed",
+                    "fixedColor": "#56D2BE"
+                  },
+                  "noValue": "—"
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-14": {
+        "kind": "Panel",
+        "spec": {
+          "id": 14,
+          "title": "Detected birds per photo",
+          "description": "Number of processed photos in each detection count over the selected period.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "piaf-prometheus"
+                      },
+                      "spec": {
+                        "expr": "label_replace(\n  sum(last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"0([.]0)?\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"0([.]0)?\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"0([.]0)?\"}[$__range] @ ${__to:date:seconds}))),\n  \"birds\", \"0\", \"__name__\", \".*\"\n)\nor label_replace(\n  sum(last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"1([.]0)?\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"1([.]0)?\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"1([.]0)?\"}[$__range] @ ${__to:date:seconds})))\n  - sum(last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"0([.]0)?\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"0([.]0)?\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"0([.]0)?\"}[$__range] @ ${__to:date:seconds}))),\n  \"birds\", \"1\", \"__name__\", \".*\"\n)\nor label_replace(\n  sum(last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"2([.]0)?\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"2([.]0)?\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"2([.]0)?\"}[$__range] @ ${__to:date:seconds})))\n  - sum(last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"1([.]0)?\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"1([.]0)?\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"1([.]0)?\"}[$__range] @ ${__to:date:seconds}))),\n  \"birds\", \"2\", \"__name__\", \".*\"\n)\nor label_replace(\n  sum(last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=\"+Inf\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=\"+Inf\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=\"+Inf\"}[$__range] @ ${__to:date:seconds})))\n  - sum(last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"2([.]0)?\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"2([.]0)?\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_birds_per_photo_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\",le=~\"2([.]0)?\"}[$__range] @ ${__to:date:seconds}))),\n  \"birds\", \"3+\", \"__name__\", \".*\"\n)",
+                        "format": "table",
+                        "instant": true,
+                        "legendFormat": "",
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [
+                {
+                  "kind": "Transformation",
+                  "group": "organize",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {
+                        "Time": true
+                      },
+                      "renameByName": {
+                        "Value": "Photos"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "sortBy",
+                  "spec": {
+                    "options": {
+                      "sort": [
+                        {
+                          "field": "birds"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "barchart",
+            "version": "",
+            "spec": {
+              "options": {
+                "barWidth": 0.85,
+                "groupWidth": 0.75,
+                "legend": {
+                  "showLegend": false
+                },
+                "orientation": "vertical",
+                "showValue": "always",
+                "stacking": "none",
+                "tooltip": {
+                  "mode": "single"
+                },
+                "xField": "birds"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "none",
+                  "decimals": 0,
+                  "min": 0,
+                  "color": {
+                    "mode": "fixed",
+                    "fixedColor": "#56D2BE"
+                  },
+                  "custom": {
+                    "axisLabel": "Photos",
+                    "fillOpacity": 82,
+                    "lineWidth": 0,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-15": {
+        "kind": "Panel",
+        "spec": {
+          "id": 15,
+          "title": "Active model versions",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "piaf-prometheus"
+                      },
+                      "spec": {
+                        "expr": "sum by (model_version) (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds}))) > 0",
+                        "format": "time_series",
+                        "instant": true,
+                        "legendFormat": "{{model_version}}",
+                        "range": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "stat",
+            "version": "",
+            "spec": {
+              "options": {
+                "colorMode": "none",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "text": {
+                  "titleSize": 16,
+                  "valueSize": 16
+                },
+                "textMode": "name"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "noValue": "—"
+                },
+                "overrides": []
+              }
+            }
+          },
+          "transparent": true
+        }
+      },
+      "panel-3": {
+        "kind": "Panel",
+        "spec": {
+          "id": 3,
+          "title": "Hourly traffic share by model version",
+          "description": "Share of photos processed by each version during each UTC hour. Hours with photos total 100%.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "piaf-prometheus"
+                      },
+                      "spec": {
+                        "expr": "(sum by (model_version) (\n  (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] offset -1h)\n    and on() (vector(time()) <= ${__to:date:seconds} - 3600)\n    or last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__to:date:seconds})\n    and on() (vector(time()) > ${__to:date:seconds} - 3600))\n  -\n  (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h])\n    and on() (vector(time()) >= ${__from:date:seconds})\n    or last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    and on() (vector(time()) < ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[2h] offset -1h))\n)\nand on() (vector(time()) < ${__to:date:seconds}))\n/ on() group_left() ((sum (\n  (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] offset -1h)\n    and on() (vector(time()) <= ${__to:date:seconds} - 3600)\n    or last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__to:date:seconds})\n    and on() (vector(time()) > ${__to:date:seconds} - 3600))\n  -\n  (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h])\n    and on() (vector(time()) >= ${__from:date:seconds})\n    or last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    and on() (vector(time()) < ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[2h] offset -1h))\n)\nand on() (vector(time()) < ${__to:date:seconds})) > 0)\nand on() (count(sum by (model_version) (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds}))) > 0) > 1)",
+                        "format": "time_series",
+                        "instant": false,
+                        "interval": "1h",
+                        "legendFormat": "{{model_version}}",
+                        "range": true
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "maxDataPoints": 1000,
+                "interval": "1h"
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "",
+            "spec": {
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "hideZeros": true
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percentunit",
+                  "decimals": 0,
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisSoftMin": 0,
+                    "barAlignment": 1,
+                    "barWidthFactor": 0.8,
+                    "drawStyle": "bars",
+                    "fillOpacity": 82,
+                    "lineWidth": 0,
+                    "showPoints": "never",
+                    "stacking": {
+                      "group": "A",
+                      "mode": "normal"
+                    },
+                    "axisLabel": "Share of photos"
+                  },
+                  "min": 0,
+                  "max": 1
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "layout": {
+      "kind": "RowsLayout",
+      "spec": {
+        "rows": [
+          {
+            "kind": "RowsLayoutRow",
+            "spec": {
+              "title": "",
+              "collapse": false,
+              "hideHeader": true,
+              "layout": {
+                "kind": "GridLayout",
+                "spec": {
+                  "items": [
+                    {
+                      "kind": "GridLayoutItem",
+                      "spec": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 8,
+                        "height": 4,
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-11"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "GridLayoutItem",
+                      "spec": {
+                        "x": 8,
+                        "y": 0,
+                        "width": 8,
+                        "height": 4,
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-13"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "GridLayoutItem",
+                      "spec": {
+                        "x": 16,
+                        "y": 0,
+                        "width": 8,
+                        "height": 4,
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-12"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "GridLayoutItem",
+                      "spec": {
+                        "x": 0,
+                        "y": 4,
+                        "width": 24,
+                        "height": 3,
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-15"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "GridLayoutItem",
+                      "spec": {
+                        "x": 0,
+                        "y": 7,
+                        "width": 16,
+                        "height": 11,
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-1"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "GridLayoutItem",
+                      "spec": {
+                        "x": 16,
+                        "y": 7,
+                        "width": 8,
+                        "height": 11,
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-14"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "kind": "RowsLayoutRow",
+            "spec": {
+              "hideHeader": true,
+              "layout": {
+                "kind": "AutoGridLayout",
+                "spec": {
+                  "columnWidthMode": "standard",
+                  "rowHeightMode": "custom",
+                  "rowHeight": 300,
+                  "maxColumnCount": 1,
+                  "items": [
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-3"
+                        },
+                        "conditionalRendering": {
+                          "kind": "ConditionalRenderingGroup",
+                          "spec": {
+                            "visibility": "show",
+                            "condition": "and",
+                            "items": [
+                              {
+                                "kind": "ConditionalRenderingData",
+                                "spec": {
+                                  "value": true
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "links": [
+      {
+        "title": "Mobile Inference Latency",
+        "type": "link",
+        "icon": "",
+        "tooltip": "",
+        "url": "/d/piaf-inference-performance",
+        "tags": [],
+        "asDropdown": false,
+        "targetBlank": false,
+        "includeVars": true,
+        "keepTime": true
+      },
+      {
+        "title": "Prediction Outputs",
+        "type": "link",
+        "icon": "",
+        "tooltip": "",
+        "url": "/d/piaf-prediction-quality",
+        "tags": [],
+        "asDropdown": false,
+        "targetBlank": false,
+        "includeVars": true,
+        "keepTime": true
+      },
+      {
+        "title": "API Health & Ingestion",
+        "type": "link",
+        "icon": "",
+        "tooltip": "",
+        "url": "/d/piaf-api-health-ingestion",
+        "tags": [],
+        "asDropdown": false,
+        "targetBlank": false,
+        "includeVars": false,
+        "keepTime": true
+      }
+    ],
+    "liveNow": false,
+    "preload": false,
+    "tags": [
+      "PIAF",
+      "P4"
+    ],
+    "timeSettings": {
+      "timezone": "utc",
+      "from": "now-24h",
+      "to": "now",
+      "autoRefresh": "30s",
+      "autoRefreshIntervals": [
+        "5s",
+        "10s",
+        "30s",
+        "1m",
+        "5m",
+        "15m",
+        "30m",
+        "1h",
+        "2h",
+        "1d"
+      ],
+      "hideTimepicker": false,
+      "fiscalYearStartMonth": 0
+    },
+    "title": "PIAF · Inference Traffic",
+    "variables": [
+      {
+        "kind": "TextVariable",
+        "spec": {
+          "name": "simulation",
+          "current": {
+            "text": "history-.+",
+            "value": "history-.+"
+          },
+          "query": "history-.+",
+          "hide": "hideVariable",
+          "skipUrlSync": false
         }
       }
     ]
