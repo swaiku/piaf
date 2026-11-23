@@ -59,23 +59,29 @@ def load_student(name):
     return Exported(model.eval(), cfg["mean"], cfg["std"]).eval()
 
 
-def export(model, out_dir):
-    """The float32 conversion with NHWC input, then the quantized variants made from it."""
-    import litert_torch
-    from ai_edge_quantizer import algorithm_manager, qtyping, quantizer, recipe
+def to_float16(src, dst):
+    """Cast the weights of a float32 .tflite to float16; input and output stay float32."""
+    from ai_edge_quantizer import algorithm_manager, qtyping, quantizer
 
-    paths = {v: out_dir / f"student_{v}.tflite" for v in VARIANTS}
-    nhwc = litert_torch.to_channel_last_io(model, args=[0]).eval()
-    litert_torch.convert(nhwc, (torch.zeros(1, 224, 224, 3),)).export(str(paths["float32"]))
-
-    q = quantizer.Quantizer(str(paths["float32"]))
+    q = quantizer.Quantizer(str(src))
     q.add_weight_only_config(
         ".*",
         qtyping.TFLOperationName.ALL_SUPPORTED,
         16,
         algorithm_key=algorithm_manager.AlgorithmName.FLOAT_CASTING,
     )
-    q.quantize(serialize_to_path=str(paths["float16"]), enable_progress_report=False)
+    q.quantize(serialize_to_path=str(dst), enable_progress_report=False)
+
+
+def export(model, out_dir):
+    """The float32 conversion with NHWC input, then the quantized variants made from it."""
+    import litert_torch
+    from ai_edge_quantizer import quantizer, recipe
+
+    paths = {v: out_dir / f"student_{v}.tflite" for v in VARIANTS}
+    nhwc = litert_torch.to_channel_last_io(model, args=[0]).eval()
+    litert_torch.convert(nhwc, (torch.zeros(1, 224, 224, 3),)).export(str(paths["float32"]))
+    to_float16(paths["float32"], paths["float16"])
     q = quantizer.Quantizer(str(paths["float32"]))
     q.load_quantization_recipe(recipe.dynamic_wi8_afp32())
     q.quantize(serialize_to_path=str(paths["int8_weights"]), enable_progress_report=False)

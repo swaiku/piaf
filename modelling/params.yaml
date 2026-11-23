@@ -121,6 +121,12 @@ export_student:
   max_prob_diff: 0.02 # largest probability gap, float32 and float16 only
   max_accuracy_drop: 0.02 # accuracy lost against PyTorch (iteration 3 target of the root README)
 
+export_detector:
+  # Parity of each LiteRT variant with PyTorch, at train_detector's threshold, on valid and on the frozen test set.
+  same_count_min: 0.99 # share of photos with the same number of pigeons as PyTorch
+  box_iou: 0.9 # two boxes are the same box above this IoU
+  box_agreement_min: 0.99 # share of boxes found by both models
+
 tune_student:
   # Search of the student's hyperparameters with Optuna (src/scripts/tune_student.py, run by hand, not a DVC stage).
   # Scored on valid only: the test set is never used to choose.

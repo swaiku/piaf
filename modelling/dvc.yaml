@@ -96,6 +96,25 @@ stages:
     metrics:
       - metrics/eval_detector.json:
           cache: false
+  export_detector:
+    cmd: uv run python src/scripts/export_detector.py
+    deps:
+      - src/scripts/export_detector.py
+      - src/scripts/export_student.py # reuses its float16 casting
+      - src/scripts/train_detector.py # reuses its prediction code
+      - src/metrics/counting.py
+      - outputs/detector
+      - data/processed/detection/images/valid
+      - data/processed/detection/labels/valid
+      - data/processed/detection/images/test
+      - data/processed/detection/labels/test
+    params:
+      - export_detector
+    outs:
+      - outputs/export_detector
+    metrics:
+      - metrics/export_detector.json:
+          cache: false
   train_teacher:
     cmd: uv run python src/scripts/train_teacher.py
     deps:
