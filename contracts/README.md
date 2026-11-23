@@ -39,8 +39,11 @@ A release in the bucket looks like this:
 ```
 releases/<version>/
 ├─ detector.tflite      classifier.tflite       (plus .onnx for a web build)
-└─ manifest.json
+├─ manifest.json
+└─ lineage.json         commit, DVC versions and MLflow runs of the release (not read by the app)
 ```
+
+`modelling/` builds this folder (stage `build_release`). `lineage.json` is a separate file because the manifest schema has no field for it.
 
 ## Export boundary and app side (P2)
 
