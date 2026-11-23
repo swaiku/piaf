@@ -14,6 +14,7 @@ import argparse
 import json
 from pathlib import Path
 
+import cv2
 import numpy as np
 from ai_edge_litert.interpreter import Interpreter
 from PIL import Image, ImageDraw, ImageOps
@@ -53,9 +54,13 @@ def letterbox(img, size):
     r = min(size / w, size / h)
     new = (round(w * r), round(h * r))
     left, top = round((size - new[0]) / 2 - 0.1), round((size - new[1]) / 2 - 0.1)
-    out = Image.new("RGB", (size, size), (PAD, PAD, PAD))
-    out.paste(img.resize(new, Image.BILINEAR), (left, top))
-    return out, r, (left, top)
+    out = np.full((size, size, 3), PAD, np.uint8)
+    # OpenCV's bilinear, as Ultralytics: PIL's BILINEAR smooths when shrinking, and on a 2048 px photo
+    # that adds a false box spanning two pigeons
+    out[top : top + new[1], left : left + new[0]] = cv2.resize(
+        np.asarray(img), new, interpolation=cv2.INTER_LINEAR
+    )
+    return Image.fromarray(out), r, (left, top)
 
 
 def iou(a, b):
