@@ -103,7 +103,7 @@ These names are starting points, not decisions. We choose the final models by co
 |---|---|---|
 | Detector (counting) | YOLO26n | to be defined |
 | Teacher (species) | DINOv2-base with a classification head | to be defined |
-| Student (species) | EfficientNet-Lite0 or MobileNetV3-Large | to be defined |
+| Student (species) | EfficientNet-Lite0, distilled, shipped as LiteRT float16 (6.9 MB) | decided (`modelling/README.md`) |
 | Experiment tracking | MLflow with a SQLite backend | decided |
 
 ### Architecture

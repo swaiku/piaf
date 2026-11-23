@@ -80,7 +80,7 @@ Open points:
 - Output: 4 probabilities that sum to 1 (softmax inside the model), in the order of `classes`. The class order of the trained model must be copied into the manifest by `build_release`, not typed by hand. **Fixed**: `feral pigeon`, `wood pigeon`, `collared dove`, `other`.
 - Confidence for telemetry: the maximum probability, before abstention.
 - Abstention: if the maximum probability is below `thresholds.abstention`, the final class is `other` and the abstention flag is true. The value is chosen on the validation fold by `eval_classifier`, so that the model answers `coverage` of the photos (`params.yaml`), not taken from the example's 0.60. The frozen test set only reports the coverage and precision that this value gives. **To confirm** after the first real training.
-- Integer models: the full-integer `.tflite` takes an `int8` image, not a `float32` one. Releases ship the float-input model, unless the manifest and the app both support integer input. **To decide** after the quantization stage.
+- Integer models: the full-integer `.tflite` takes an `int8` image, not a `float32` one. Releases ship the float-input model, unless the manifest and the app both support integer input. **Fixed**: the classifier ships as **float16** (`student_float16.tflite`, stage `export_student`): weights in float16, input and output in `float32`, so the rules above do not change. int8 weights fail the parity limits below (4% of crops change class).
 
 ### Parity test (before the first real release)
 
