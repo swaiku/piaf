@@ -114,8 +114,8 @@ modelling/
 | 6 | `train_student_baseline` | P2 | crops → student trained alone (the reference without distillation) |
 | 7 | `distill_student` | P2 | teacher and crops → distilled student |
 | 8 | `eval_classifier` | P2 | models and test set → accuracy, confusion matrix, abstention coverage and precision |
-| 9 | `quantize_export` | P2 | models → quantized LiteRT |
-| 10 | `evaluate_exported` | P2 | exported models and test set → accuracy loss, size, latency |
+| 9 | `export_student` | P2 | distilled student → LiteRT float32, float16 and int8 weights, with their parity against PyTorch, accuracy and size |
+| 10 | (phone) | P2, with P4 | exported model on a real phone → latency, memory |
 | 11 | `build_release` | P2 | models and metrics → `releases/<version>/` and `manifest.json` (see `contracts/`) |
 | 12 | `promotion_gate` | P3, with P1 and P2 | challenger against champion on the frozen test set → decision |
 
@@ -144,8 +144,8 @@ The scores are written by the stages, not copied here: `metrics/eval_detector.js
 - [x] Compare three models on the same data: the student alone, the distilled student and the teacher. The stage `eval_classifier` does it on the frozen test set and checks the iteration 2 criteria (`metrics/eval_classifier.json`). Both criteria pass with one run each: the distilled student reaches 88% of the teacher's top-80% accuracy (target 85%, stretch 90% not reached) and beats the student alone by 2.8 points of macro-F1 (target 2). With 171 test crops, one run is about 3 points of noise, so this gain is not settled by a single seed.
 - [ ] Tune the student's hyperparameters, for the student alone and the distilled one with the same budget (the script is ready, not run yet): `uv run python src/scripts/tune_student.py` (Optuna, scored on `valid`, never on the test set; the studies resume from `outputs/tuning/optuna.db`; settings in `params.yaml`, `tune_student`). Copy the best values into `train_student.baseline` and `train_student.distill`, then rerun the stages. The winner's `valid` score is optimistic: it was picked among 20 trials on 135 crops, and the abstention threshold is set on the same crops. Compare models on the frozen test set only, never `valid` scores from before and after the tuning.
 - [ ] Measure the effect of the `other` class. It is already in the data and in `CLASSES`: 274 iNaturalist photos of other urban birds (house sparrow, stock dove, jackdaw, starling, hooded crow, …).
-- [ ] Post-training quantization. Consider quantization-aware training only if the loss is too large.
-- [ ] Export to LiteRT, and check that exported outputs match the PyTorch outputs. The trained student takes a normalized `1 x 3 x 224 x 224` image and outputs logits; the exported model must follow the contract (`contracts/`): NHWC input in `[0, 1]`, with the normalization and the softmax inside the model.
+- [x] Export to LiteRT, and check that exported outputs match the PyTorch outputs (stage `export_student`, `metrics/export_student.json`). The exported model follows the contract (`contracts/`): NHWC input in `[0, 1]`, with the normalization and the softmax inside the model. float32 (13.6 MB) gives the same probabilities as PyTorch.
+- [x] Post-training quantization, same stage. float16 (6.9 MB) passes the contract's parity: same class on every valid and test crop, probabilities within 0.012. Dynamic-range int8 (3.8 MB, int8 weights) keeps the accuracy (0.778 on test, against 0.766) but changes the class of 4% of the crops, above the contract's 1%, so it fails parity. The release candidate is float16. Quantization-aware training is not needed for now. The full-integer model (int8 input) is not exported: the manifest and the app take a float image.
 - [ ] Write release building and the manifest, with P3.
 - [ ] Measure on a real phone: size, time per photo, memory, with P4 and the app.
 
