@@ -6,6 +6,7 @@ on:
     paths:
       - 'pigeon-api/**'
       - 'contracts/**'
+      - 'infra/cloud/**'
       - 'monitoring/prometheus/**'
       - 'infra/docker/compose.monitoring.yaml'
       - '.github/workflows/api.yml'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'pigeon-api/**'
       - 'contracts/**'
+      - 'infra/cloud/**'
       - 'monitoring/prometheus/**'
       - 'infra/docker/compose.monitoring.yaml'
       - '.github/workflows/api.yml'
@@ -40,6 +42,8 @@ jobs:
           uv run --frozen pytest -q
       - name: Check shared contracts
         run: uv run --python 3.12 contracts/tests/test_contracts.py
+      - name: Check release sync script syntax
+        run: bash -n infra/cloud/sync-release.sh
       - name: Build API image
         run: docker build -f pigeon-api/Dockerfile -t piaf-api:ci .
       - name: Check Prometheus configuration

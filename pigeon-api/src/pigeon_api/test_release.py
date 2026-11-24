@@ -3,11 +3,9 @@
 import argparse
 import hashlib
 import json
-import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from urllib.parse import urlparse
 
 from pigeon_api.releases import Releases
@@ -28,19 +26,7 @@ def select(root, version):
     if not schemas.exists():
         schemas = Path(__file__).resolve().parents[3] / "contracts"
     schema = json.loads((schemas / "model-manifest.schema.json").read_text())
-    Releases(root, schema, allow_test=True).load(version)
-    temporary = None
-    try:
-        with NamedTemporaryFile(mode="w", dir=root, prefix=".current-", delete=False) as file:
-            temporary = Path(file.name)
-            json.dump({"version": version}, file)
-            file.write("\n")
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(temporary, root / "current.json")
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+    Releases(root, schema, allow_test=True).select(version)
 
 
 def generate(root, base_url, version=VERSION):

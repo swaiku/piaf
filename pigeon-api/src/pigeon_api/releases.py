@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from fastapi import HTTPException
 from jsonschema import Draft202012Validator, FormatChecker
@@ -25,6 +27,24 @@ class Releases:
         self.root = Path(root)
         self.schema = schema
         self.allow_test = allow_test
+
+    def select(self, version):
+        """Change the pointer only after validating the complete release."""
+        self.load(version)
+        temporary = None
+        try:
+            with NamedTemporaryFile(
+                mode="w", dir=self.root, prefix=".current-", delete=False
+            ) as file:
+                temporary = Path(file.name)
+                json.dump({"version": version}, file)
+                file.write("\n")
+                file.flush()
+                os.fsync(file.fileno())
+            os.replace(temporary, self.root / "current.json")
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
 
     def load(self, version=None):
         try:
