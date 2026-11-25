@@ -1,13 +1,14 @@
-"""Generate simulated PIAF traffic for the local Grafana dashboards."""
+"""Generate simulated PIAF traffic for Grafana dashboards."""
 
 from dataclasses import replace
+from os import environ
 from urllib.parse import urlencode
 
 import streamlit as st
 
 from history import MAX_HISTORY_HOURS, MAX_USERS, HistorySettings, load_demo_history
 
-GRAFANA_DASHBOARD = "http://127.0.0.1:3000/d/piaf-model-usage"
+GRAFANA_DASHBOARD = environ.get("PIAF_GRAFANA_URL", "http://127.0.0.1:3000").rstrip("/") + "/d/piaf-model-usage"
 
 st.set_page_config(page_title="Simulateur Prometheus")
 st.title("Simulateur Prometheus")

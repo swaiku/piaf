@@ -1,5 +1,7 @@
 # Local monitoring
 
+État du déploiement cloud et liens : [CLOUD.md](CLOUD.md).
+
 ## Start Grafana, Prometheus and the simulator
 
 The local stack builds the API from the sibling `_piaf-api-local` checkout. Set `PIAF_API_WORKTREE` to the API checkout path if it lives elsewhere.
