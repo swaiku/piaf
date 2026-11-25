@@ -156,7 +156,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "sum(increase(piaf_ingestion_events_total{job=\"piaf-api\",outcome=\"accepted\"}[$__range]))",
+          "expr": "sum(last_over_time(piaf_ingestion_events_total{job=\"piaf-api\",outcome=\"accepted\"}[$__range] @ ${__to:date:seconds}) - (last_over_time(piaf_ingestion_events_total{job=\"piaf-api\",outcome=\"accepted\"}[1m] @ ${__from:date:seconds}) or 0 * last_over_time(piaf_ingestion_events_total{job=\"piaf-api\",outcome=\"accepted\"}[$__range] @ ${__to:date:seconds})))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -209,7 +209,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "sum(increase(piaf_ingestion_events_total{job=\"piaf-api\",outcome=\"duplicate\"}[$__range]))",
+          "expr": "sum(last_over_time(piaf_ingestion_events_total{job=\"piaf-api\",outcome=\"duplicate\"}[$__range] @ ${__to:date:seconds}) - (last_over_time(piaf_ingestion_events_total{job=\"piaf-api\",outcome=\"duplicate\"}[1m] @ ${__from:date:seconds}) or 0 * last_over_time(piaf_ingestion_events_total{job=\"piaf-api\",outcome=\"duplicate\"}[$__range] @ ${__to:date:seconds})))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -262,7 +262,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "sum(increase(piaf_ingestion_rejected_requests_total{job=\"piaf-api\"}[$__range]))",
+          "expr": "sum(last_over_time(piaf_ingestion_rejected_requests_total{job=\"piaf-api\"}[$__range] @ ${__to:date:seconds}) - (last_over_time(piaf_ingestion_rejected_requests_total{job=\"piaf-api\"}[1m] @ ${__from:date:seconds}) or 0 * last_over_time(piaf_ingestion_rejected_requests_total{job=\"piaf-api\"}[$__range] @ ${__to:date:seconds})))",
           "legendFormat": "",
           "instant": true,
           "range": false,
