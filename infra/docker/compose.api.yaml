@@ -1,7 +1,7 @@
 # Separate Compose project; the existing MLflow and Grafana projects stay independent.
 services:
   api:
-    image: ${PIAF_API_IMAGE:-piaf-api:9ad4c74}
+    image: ${PIAF_API_IMAGE:?Set the API image with an explicit version tag}
     build:
       context: ../..
       dockerfile: pigeon-api/Dockerfile
