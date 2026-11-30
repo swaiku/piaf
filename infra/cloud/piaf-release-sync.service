@@ -1,0 +1,13 @@
+[Unit]
+Description=Validate and install the approved PIAF release
+Requires=docker.service
+Wants=network-online.target
+After=docker.service network-online.target
+RequiresMountsFor=/srv/piaf
+
+[Service]
+Type=oneshot
+EnvironmentFile=/srv/piaf/config/release-sync.env
+ExecStart=/usr/bin/bash /usr/local/sbin/piaf-sync-release
+TimeoutStartSec=10min
+UMask=0027

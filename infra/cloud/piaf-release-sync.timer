@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for an approved PIAF release every two minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=2min
+Unit=piaf-release-sync.service
+
+[Install]
+WantedBy=timers.target

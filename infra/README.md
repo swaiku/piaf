@@ -1,6 +1,12 @@
 # infra/
 
-Docker, cloud, CI/CD and automatic retraining. Owner: P3, with P4 for the monitoring part. Nothing is implemented yet.
+Docker, cloud, CI/CD and automatic retraining. Owner: P3, with P4 for the monitoring part.
+
+MLflow is running on a Compute Engine VM with persistent SQLite metadata and GCS
+artifacts. Its Dockerfile and Compose configuration are in `docker/`; deployment,
+SSH access, storage checks and VM stop/start commands are in
+[cloud/README.md](cloud/README.md). The API, CI/CD, backups and retraining remain
+to implement. Compose currently starts MLflow only.
 
 ```
 infra/
@@ -23,9 +29,11 @@ infra/
 
 ### Cloud
 - [ ] Host on Google Cloud. SQLite is a file, and the container filesystem on Cloud Run is ephemeral, so either run the API on a Compute Engine VM with a persistent disk, or keep Cloud Run and replicate the database to Cloud Storage (Litestream). Decide which.
-- [ ] Create the Cloud Storage bucket with `data/` (the DVC remote), `releases/`, `channels/` and `uploads/`.
+- [x] Create the MLflow artifact bucket and Docker image repository.
+- [ ] Create storage for versioned data, releases and consented uploads.
 - [ ] Deploy the API and its SQLite file, with a domain and HTTPS.
-- [ ] Deploy the MLflow tracking server on the same machine, with a SQLite backend store and a Cloud Storage artifact store. Protect it (it has no login by default).
+- [x] Deploy MLflow with persistent SQLite and GCS artifacts; access through SSH tunnels.
+- [ ] Implement and verify SQLite backups and restoration.
 - [ ] Training runs on a Google Cloud GPU (Vertex AI custom jobs, or a Compute Engine GPU VM). New projects often have no GPU quota, so request it early, and check the credits.
 - [ ] Manage secrets (Cloud Storage credentials, MLflow credentials, API keys) through the repository's secrets, not in code.
 
@@ -34,8 +42,8 @@ infra/
 - [ ] `data-checks.yml`: data quality checks (corrupt images, class imbalance).
 - [ ] `retrain.yml`: runs every week (cron) and on a signal (`workflow_dispatch`, called by an alert from `monitoring/`). It runs `dvc repro`.
 - [ ] `promote.yml`: the promotion gate, described below.
-- [ ] `release.yml`: publishes the release to the bucket (models and manifest) and updates the channel.
-- [ ] `rollback.yml`: puts a channel back on the previous version. It can be triggered by hand or by an alert.
+- [ ] `release.yml`: publishes models and manifest and updates the current release pointer.
+- [ ] `rollback.yml`: restores the current release pointer to a previous version.
 
 ### Promotion gate (champion/challenger)
 A new model ships only if it beats the current model on the frozen test set.
@@ -43,10 +51,11 @@ A new model ships only if it beats the current model on the frozen test set.
 - [ ] Output: publish or reject, with a readable report (a champion and challenger table).
 
 ### Release lifecycle
-1. The challenger passes the gate, and the release goes to the `canary` channel (about 10% of installs).
-2. `monitoring/` compares the canary with `stable` on the same metrics for a set period.
-3. If the canary holds up, it is promoted to `stable`. If not, `rollback.yml` runs.
-- [ ] Define the observation period and the minimum sample size before deciding (see the limits in `monitoring/README.md`).
+1. Evaluate the candidate against the current model on the frozen test set.
+2. After validation, publish an immutable numbered release and update one current
+   release pointer. There are no stable/canary channels.
+3. Monitor by model version; roll back the pointer if needed. A newly trained model
+   does not automatically become the current release.
 
 ### Traceability
 - [ ] Each release references the commit, the DVC data revision and the MLflow run (the manifest's `lineage` field).
