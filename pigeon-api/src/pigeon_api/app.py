@@ -81,14 +81,15 @@ def create_app(
     def latest(app_version: str, current_version: str | None = None):
         try:
             app_key = version_key(app_version, manifest_schema)
-            current_key = version_key(current_version, manifest_schema) if current_version else None
+            if current_version is not None:
+                version_key(current_version, manifest_schema)
         except ValidationError:
             raise HTTPException(422, "Use valid SemVer versions") from None
         manifest, _ = releases.load()
         if app_key < version_key(manifest["min_app_version"], manifest_schema):
             raise HTTPException(409, "App version incompatible with current release")
         headers = {"Cache-Control": "no-store"}
-        if current_key == version_key(manifest["version"], manifest_schema):
+        if current_version == manifest["version"]:
             return Response(status_code=204, headers=headers)
         from fastapi.responses import JSONResponse
 
