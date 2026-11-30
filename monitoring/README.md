@@ -34,10 +34,12 @@ The model dashboards show all historical runs in the selected period when opened
 PIAF uses distillation to improve quality, size, and speed on phones. The course asks us to demonstrate progress across model iterations with a working end-to-end prototype.
 
 - **Before: check that monitoring works.** A simulated run sent usage, latency, and prediction metrics to Prometheus. The deployed Grafana dashboards displayed them.
-- **Now: verify the signal.** The local command reads Prometheus on demand and recommends a review at **20% disagreement** with **at least 30 matched objects in 7 days**.
-- **Next: automate one model iteration.** A scheduled check opens one review for a flagged version. A reviewer validates the corrections and approves the run. Approval starts the existing DVC distillation and evaluation stages on `develop`. The workflow publishes a versioned candidate and compares its quality, size, and on-device latency with the active model using the same fixed test set and phone.
+- **Now: evaluate the signal automatically.** Local Prometheus evaluates the [versioned rule](alerts/feedback.rules.yml) every five seconds so the demo responds quickly. It recommends a review at **20% disagreement** with **at least 30 matched objects in 7 days**. Only live feedback can fire `PiafModelFeedbackReview`. The cloud deployment cadence is still to be decided.
+- **Next: automate one model iteration.** Route the alert to one review per flagged version. A reviewer validates the corrections and approves the run. Approval starts the existing DVC distillation and evaluation stages on `develop`. The workflow publishes a versioned candidate and compares it with the active model using the same fixed test set and phone.
 
 **Success criteria.** Normal feedback opens no review. Degraded feedback opens one review, even if the check runs again. Approval starts one run and produces the candidate and comparison. The workflow promotes the candidate only when it meets the release criteria defined in advance. A failed evaluation keeps the active model. If promoted, the next monitoring run identifies the new version.
+
+**Where the rule lives.** [Compose](docker-compose.local.yml) loads the Prometheus rules. The [Python command](alerts/retraining_signal.py) displays their result. Grafana displays metrics. P4 and P3 handle the review. Alert delivery and review creation are pending.
 
 ### Minimum local demonstration: verify the review signal
 
@@ -63,6 +65,8 @@ foreach ($scenario in 'normal', 'degraded') {
 
 - Normal, **4/40 (10%)** → `Decision: no review needed`.
 - Degraded, **12/40 (30%)** → `Decision: review recommended`.
+
+Inspect the [`piaf:feedback_review_decision` series in Prometheus](http://127.0.0.1:9090/graph?g0.expr=piaf%3Afeedback_review_decision) and compare the two `quality-*` instances. Run `python -m unittest discover -s monitoring/alerts` to check how the CLI reads rule results and handles an unavailable exporter.
 
 ### Live feedback
 
