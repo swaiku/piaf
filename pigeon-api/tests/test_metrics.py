@@ -158,3 +158,42 @@ def test_download_metrics_use_route_template(tmp_path):
         result = client.get("/metrics")
         assert 'route="/releases/{version}/{filename}"' in result.text
         assert "private-name.tflite" not in result.text
+
+def test_model_metrics_share_simulator_contract_and_count_only_accepted_telemetry(tmp_path):
+    app = application(tmp_path)
+    headers = {"X-API-Key": "private-test-key"}
+    path = Path(__file__).resolve().parents[2] / "contracts/examples/telemetry-event.json"
+    payload = json.loads(path.read_text())
+    payload.pop("device_class")
+    for bird in payload["predictions"]:
+        bird.pop("embedding", None)
+    version = {"model_version": payload["model_version"]}
+    with TestClient(app) as client:
+        for outcome in ("accepted", "duplicate"):
+            result = client.post("/telemetry", json={"events": [payload]}, headers=headers)
+            assert result.status_code == 200
+            assert result.json()["results"][0]["status"] == outcome
+        assert (
+            sample(
+                app,
+                "piaf_model_inference_duration_seconds_bucket",
+                {
+                    **version,
+                    "platform": payload["platform"],
+                    "device_class": "unknown",
+                    "le": "0.5",
+                },
+            )
+            == 1
+        )
+        assert sample(app, "piaf_model_birds_per_photo_sum", version) == payload["pigeon_count"]
+        assert sample(app, "piaf_model_prediction_confidence_count", version) == len(
+            payload["predictions"]
+        )
+        for bird in payload["predictions"]:
+            labels = {
+                **version,
+                "predicted_class": bird["predicted_class"],
+                "abstained": str(bird["abstained"]).lower(),
+            }
+            assert sample(app, "piaf_model_predictions_total", labels) == 1

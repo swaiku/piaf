@@ -77,7 +77,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "1000 * histogram_quantile(0.5, sum by (le)(last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds}))))",
+          "expr": "1000 * histogram_quantile(0.5, sum by (le)(last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds}))))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -131,7 +131,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "1000 * histogram_quantile(0.95, sum by (le)(last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds}))))",
+          "expr": "1000 * histogram_quantile(0.95, sum by (le)(last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds}))))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -185,7 +185,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "sum(last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_count{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})))",
+          "expr": "sum(last_over_time(piaf_model_inference_duration_seconds_count{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_count{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_count{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -282,7 +282,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "1000 * histogram_quantile(0.5, sum by (le) (\n  (last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h] offset -3h)\n    and on() (vector(time()) <= ${__to:date:seconds} - 10800)\n    or last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h] @ ${__to:date:seconds})\n    and on() (vector(time()) > ${__to:date:seconds} - 10800))\n  -\n  (last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h])\n    and on() (vector(time()) >= ${__from:date:seconds})\n    or last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h] @ ${__from:date:seconds})\n    and on() (vector(time()) < ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[6h] offset -3h))\n)\nand on() (vector(time()) < ${__to:date:seconds}))",
+          "expr": "1000 * histogram_quantile(0.5, sum by (le) (\n  (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h] offset -3h)\n    and on() (vector(time()) <= ${__to:date:seconds} - 10800)\n    or last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h] @ ${__to:date:seconds})\n    and on() (vector(time()) > ${__to:date:seconds} - 10800))\n  -\n  (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h])\n    and on() (vector(time()) >= ${__from:date:seconds})\n    or last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h] @ ${__from:date:seconds})\n    and on() (vector(time()) < ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[6h] offset -3h))\n)\nand on() (vector(time()) < ${__to:date:seconds}))",
           "legendFormat": "p50",
           "instant": false,
           "range": true,
@@ -295,7 +295,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "1000 * histogram_quantile(0.95, sum by (le) (\n  (last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h] offset -3h)\n    and on() (vector(time()) <= ${__to:date:seconds} - 10800)\n    or last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h] @ ${__to:date:seconds})\n    and on() (vector(time()) > ${__to:date:seconds} - 10800))\n  -\n  (last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h])\n    and on() (vector(time()) >= ${__from:date:seconds})\n    or last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[3h] @ ${__from:date:seconds})\n    and on() (vector(time()) < ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[6h] offset -3h))\n)\nand on() (vector(time()) < ${__to:date:seconds}))",
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (\n  (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h] offset -3h)\n    and on() (vector(time()) <= ${__to:date:seconds} - 10800)\n    or last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h] @ ${__to:date:seconds})\n    and on() (vector(time()) > ${__to:date:seconds} - 10800))\n  -\n  (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h])\n    and on() (vector(time()) >= ${__from:date:seconds})\n    or last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h] @ ${__from:date:seconds})\n    and on() (vector(time()) < ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[6h] offset -3h))\n)\nand on() (vector(time()) < ${__to:date:seconds}))",
           "legendFormat": "p95",
           "instant": false,
           "range": true,
@@ -407,7 +407,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "label_replace((1000 * histogram_quantile(0.5, sum by (le, device_class)(last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds}))))) >= 0, \"percentile\", \"p50\", \"__name__\", \".*\")\nor label_replace((1000 * histogram_quantile(0.95, sum by (le, device_class)(last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=\"piaf-simulator\",instance=~\"${simulation:raw}\"}[$__range] @ ${__to:date:seconds}))))) >= 0, \"percentile\", \"p95\", \"__name__\", \".*\")",
+          "expr": "label_replace((1000 * histogram_quantile(0.5, sum by (le, device_class)(last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds}))))) >= 0, \"percentile\", \"p50\", \"__name__\", \".*\")\nor label_replace((1000 * histogram_quantile(0.95, sum by (le, device_class)(last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds}))))) >= 0, \"percentile\", \"p95\", \"__name__\", \".*\")",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -416,17 +416,57 @@
       ]
     }
   ],
-  "description": "Historical model metrics generated by the Prometheus simulator.",
+  "description": "Model metrics from the API or the Prometheus simulator.",
   "templating": {
     "list": [
       {
-        "name": "simulation",
-        "type": "textbox",
-        "hide": 2,
-        "query": "history-.+",
+        "type": "custom",
+        "name": "job",
+        "label": "Source",
+        "query": "piaf-api,piaf-simulator",
         "current": {
-          "text": "history-.+",
-          "value": "history-.+"
+          "text": "piaf-simulator",
+          "value": "piaf-simulator",
+          "selected": true
+        },
+        "options": [
+          {
+            "text": "piaf-api",
+            "value": "piaf-api",
+            "selected": false
+          },
+          {
+            "text": "piaf-simulator",
+            "value": "piaf-simulator",
+            "selected": true
+          }
+        ],
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "type": "query",
+        "name": "simulation",
+        "label": "Instance",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "options": [],
+        "skipUrlSync": false,
+        "allowCustomValue": false,
+        "hide": 0,
+        "refresh": 2,
+        "datasource": {
+          "type": "prometheus",
+          "uid": "piaf-prometheus"
+        },
+        "query": {
+          "query": "label_values({job=\"$job\"}, instance)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
         }
       }
     ]

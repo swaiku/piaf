@@ -1,14 +1,14 @@
 services:
   api:
     build:
-      context: ${PIAF_API_WORKTREE:-../../_piaf-api-local}
+      context: ${PIAF_API_WORKTREE:-..}
       dockerfile: pigeon-api/Dockerfile
     environment:
       PIAF_API_KEY: ${PIAF_API_KEY:-piaf-local-test}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      - ${PIAF_API_WORKTREE:-../../_piaf-api-local}/data:/app/data
+      - ${PIAF_API_WORKTREE:-..}/data:/app/data
   grafana:
     extends:
       file: docker-compose.yml

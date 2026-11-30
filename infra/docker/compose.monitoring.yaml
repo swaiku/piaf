@@ -9,6 +9,8 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=14d
       - --storage.tsdb.retention.size=1GB
+      - --enable-feature=promql-duration-expr,promql-extended-range-selectors,promql-experimental-functions
+      - --web.enable-otlp-receiver
     volumes:
       - type: bind
         source: ../../monitoring/prometheus/prometheus.yml
@@ -30,6 +32,23 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  simulator:
+    build:
+      context: ../..
+      dockerfile: monitoring/simulator/Dockerfile
+    image: piaf-simulator:p4
+    container_name: piaf-simulator
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      PIAF_PROMETHEUS_URL: http://piaf-prometheus:9090
+      PIAF_GRAFANA_URL: https://${GRAFANA_DOMAIN:?Set GRAFANA_DOMAIN in the Grafana .env}
+    ports:
+      - "127.0.0.1:8501:8501"
+    networks:
+      - proxy
 
 networks:
   proxy:

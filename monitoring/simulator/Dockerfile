@@ -2,10 +2,10 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-COPY monitoring/simulator/pyproject.toml /tmp/pyproject.toml
-RUN python -c "import tomllib; print(*tomllib.load(open('/tmp/pyproject.toml', 'rb'))['project']['dependencies'], sep='\n')" \
-    > /tmp/requirements.txt \
-    && python -m pip install --no-cache-dir -r /tmp/requirements.txt
+COPY --from=ghcr.io/astral-sh/uv:0.11.21 /uv /usr/local/bin/uv
+COPY monitoring/simulator/pyproject.toml monitoring/simulator/uv.lock monitoring/simulator/
+ENV UV_PYTHON_DOWNLOADS=never PATH=/app/monitoring/simulator/.venv/bin:$PATH
+RUN uv sync --project monitoring/simulator --frozen --no-dev
 
 COPY contracts/*.schema.json contracts/
 COPY monitoring/simulator/*.py monitoring/simulator/

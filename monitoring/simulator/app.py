@@ -85,6 +85,7 @@ if history:
     query = urlencode({
         "from": int(history.start.timestamp() * 1000),
         "to": int(history.end.timestamp() * 1000),
+        "var-job": "piaf-simulator",
         "var-simulation": history.instance,
     })
     st.link_button("Voir cette simulation dans Grafana", f"{GRAFANA_DASHBOARD}?{query}")

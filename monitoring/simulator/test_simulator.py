@@ -137,6 +137,7 @@ class InterfaceTests(unittest.TestCase):
                 {
                     "from": [str(int(start.timestamp() * 1000))],
                     "to": [str(int(end.timestamp() * 1000))],
+                    "var-job": ["piaf-simulator"],
                     "var-simulation": [history.instance],
                 },
             )
