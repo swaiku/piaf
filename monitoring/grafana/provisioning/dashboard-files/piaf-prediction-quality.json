@@ -77,7 +77,7 @@
             "type": "prometheus",
             "uid": "piaf-prometheus"
           },
-          "expr": "sum(last_over_time(piaf_model_predictions_total{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_predictions_total{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_predictions_total{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})))",
+          "expr": "sum(((increase(piaf_model_predictions_total{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[15d + $__range] anchored @ ${__to:date:seconds}) or 0 * last_over_time(piaf_model_predictions_total{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})) - (increase(piaf_model_predictions_total{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[15d] anchored @ ${__from:date:seconds}) or 0 * last_over_time(piaf_model_predictions_total{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})) + ((first_over_time(piaf_model_predictions_total{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds}) unless last_over_time(piaf_model_predictions_total{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[15d] @ ${__from:date:seconds})) or 0 * last_over_time(piaf_model_predictions_total{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds}))) and last_over_time(piaf_model_predictions_total{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds}))",
           "legendFormat": "",
           "instant": true,
           "range": false,
