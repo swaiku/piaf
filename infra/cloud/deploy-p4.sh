@@ -28,6 +28,7 @@ sudo docker run -d --name piaf-prometheus --restart unless-stopped \
   --storage.tsdb.path=/prometheus \
   --storage.tsdb.retention.time=14d \
   --storage.tsdb.retention.size=1GB \
+  --enable-feature=promql-duration-expr,promql-extended-range-selectors,promql-experimental-functions \
   --web.enable-otlp-receiver
 
 sudo docker rm -f piaf-simulator 2>/dev/null || true
