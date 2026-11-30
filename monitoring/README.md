@@ -29,6 +29,45 @@ docker compose -f monitoring/docker-compose.local.yml exec -T simulator python m
 
 The model dashboards show all historical runs in the selected period when opened directly from Grafana.
 
+## Matched user corrections indicate when a deployed pigeon classifier needs review
+
+PIAF uses distillation to improve quality, size, and speed on phones. The course asks us to demonstrate progress across model iterations with a working end-to-end prototype.
+
+- **Before: check that monitoring works.** A simulated run sent usage, latency, and prediction metrics to Prometheus. The deployed Grafana dashboards displayed them.
+- **Now: verify the signal.** The local command reads Prometheus on demand and recommends a review at **20% disagreement** with **at least 30 matched objects in 7 days**.
+- **Next: automate one model iteration.** A scheduled check opens one review for a flagged version. A reviewer validates the corrections and approves the run. Approval starts the existing DVC distillation and evaluation stages on `develop`. The workflow publishes a versioned candidate and compares its quality, size, and on-device latency with the active model using the same fixed test set and phone.
+
+**Success criteria.** Normal feedback opens no review. Degraded feedback opens one review, even if the check runs again. Approval starts one run and produces the candidate and comparison. The workflow promotes the candidate only when it meets the release criteria defined in advance. A failed evaluation keeps the active model. If promoted, the next monitoring run identifies the new version.
+
+### Minimum local demonstration: verify the review signal
+
+With Docker Desktop running, paste this block from `workspace` or `_piaf`. It verifies the signal in Prometheus. Review creation and the release workflow are pending.
+
+```powershell
+if (Test-Path .\_piaf\monitoring\docker-compose.local.yml) { Set-Location .\_piaf }
+$compose = 'monitoring/docker-compose.local.yml'
+docker compose -f $compose up -d --wait prometheus
+if ($LASTEXITCODE) { throw 'Prometheus did not start. Check Docker Desktop with docker info.' }
+docker compose -f $compose build simulator
+if ($LASTEXITCODE) { throw 'Simulator build failed.' }
+
+foreach ($scenario in 'normal', 'degraded') {
+    $run = docker compose -f $compose run --rm -T --no-deps simulator python monitoring/simulator/history.py --quality $scenario
+    if ($LASTEXITCODE -or !$run) { throw "Simulation failed: $scenario" }
+    python monitoring/alerts/retraining_signal.py 0.0.0-sim.1 --simulation $run
+    if ($LASTEXITCODE) { throw "Evaluation failed: $scenario" }
+}
+```
+
+**Expected results**
+
+- Normal, **4/40 (10%)** → `Decision: no review needed`.
+- Degraded, **12/40 (30%)** → `Decision: review recommended`.
+
+### Live feedback
+
+The local exporter opens the P3 database in read-only mode. Its directory mount allows SQLite to create WAL sidecar files. Run `python monitoring/alerts/retraining_signal.py 1.2.0` with the model version to check the counts in Prometheus. The exporter still needs to be deployed to the cloud VM.
+
 ## Reset local Prometheus history
 
 Run these commands from the repository root to delete all stored Prometheus samples and start collecting again:

@@ -1,0 +1,88 @@
+"""Evaluate the P4 quality signal from Prometheus metrics."""
+
+import argparse
+import json
+from urllib.error import URLError
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+MIN_OBJECTS = 30
+DISAGREEMENT_PERCENT = 20
+
+
+def evaluate(url, version, simulation):
+    labels = {
+        "job": "piaf-simulator" if simulation else "piaf-feedback",
+        "model_version": version,
+    }
+    if simulation:
+        labels["instance"] = simulation
+    selector = ",".join(f"{key}={json.dumps(value)}" for key, value in labels.items())
+    if simulation:
+        query = f"sum by (outcome) (increase(piaf_quality_feedback_total{{{selector}}}[7d] anchored))"
+    else:
+        query = (
+            f"(piaf_quality_feedback_objects_7d{{{selector}}} "
+            'and on (job, instance) (up{job="piaf-feedback"} == 1)) '
+            'or up{job="piaf-feedback"}'
+        )
+    with urlopen(f"{url.rstrip('/')}/api/v1/query?{urlencode({'query': query})}", timeout=10) as response:
+        payload = json.load(response)
+    rows = payload["data"]["result"]
+    if simulation and not rows:
+        raise ValueError(f"No samples found for simulation {simulation!r} and version {version!r}")
+    if not simulation and not any(
+        "outcome" not in row["metric"] and row["value"][1] == "1" for row in rows
+    ):
+        raise ValueError("Prometheus has no healthy piaf-feedback exporter")
+    counts = {
+        row["metric"]["outcome"]: int(row["value"][1])
+        for row in rows if "outcome" in row["metric"]
+    }
+    disagreements = counts.get("disagree", 0)
+    total = counts.get("agree", 0) + disagreements
+    return {
+        "model_version": version,
+        "simulation": simulation,
+        "window_days": 7,
+        "matched_objects": total,
+        "disagreements": disagreements,
+        "disagreement_rate": disagreements / total if total else None,
+        "request_review": (
+            total >= MIN_OBJECTS and 100 * disagreements >= DISAGREEMENT_PERCENT * total
+        ),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model_version")
+    parser.add_argument("--prometheus-url", default="http://127.0.0.1:9090")
+    parser.add_argument("--simulation", help="Instance printed by the simulator")
+    parser.add_argument("--json", action="store_true", help="Print machine-readable output")
+    args = parser.parse_args()
+    try:
+        result = evaluate(args.prometheus_url, args.model_version, args.simulation)
+    except (URLError, TimeoutError, KeyError, ValueError) as error:
+        parser.exit(1, f"Cannot evaluate the quality signal: {error}\n")
+    if args.json:
+        print(json.dumps(result, indent=2))
+        return
+
+    total = result["matched_objects"]
+    rate = result["disagreement_rate"]
+    source = f"simulation {args.simulation}" if args.simulation else "live feedback"
+    print(f"Model {args.model_version} | last {result['window_days']} days | {source}")
+    print(f"Matched objects: {total} (minimum {MIN_OBJECTS})")
+    rate_text = f"{rate:.1%}" if rate is not None else "no rate available"
+    print(f"Disagreements: {result['disagreements']}/{total} ({rate_text}; threshold {DISAGREEMENT_PERCENT}%)")
+    if total < MIN_OBJECTS:
+        print("Decision: insufficient feedback")
+    elif result["request_review"]:
+        print("Decision: review recommended")
+    else:
+        print("Decision: no review needed")
+
+
+if __name__ == "__main__":
+    main()

@@ -9,6 +9,13 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - ${PIAF_API_WORKTREE:-../../_piaf-api-local}/data:/app/data
+  feedback-exporter:
+    image: python:3.12-slim
+    command: ["python", "/app/feedback_exporter.py", "/data/events.db", "9100"]
+    volumes:
+      - ./alerts/feedback_exporter.py:/app/feedback_exporter.py:ro
+      # SQLite WAL readers may need to create shared-memory sidecars.
+      - ${PIAF_API_WORKTREE:-../../_piaf-api-local}/data:/data
   grafana:
     extends:
       file: docker-compose.yml
@@ -50,6 +57,9 @@ configs:
         - job_name: piaf-api
           static_configs:
             - targets: ['api:8000']
+        - job_name: piaf-feedback
+          static_configs:
+            - targets: ['feedback-exporter:9100']
 
 volumes:
   grafana-data:

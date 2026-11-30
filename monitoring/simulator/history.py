@@ -1,5 +1,6 @@
 """Populate local Prometheus with simulated model metrics."""
 
+import argparse
 import gzip
 import json
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from random import Random
 from uuid import uuid4
 
 import requests
+from prometheus_client import CollectorRegistry, Counter
 
 from engine import Config, generate_user
 from metrics import SimulatorMetrics
@@ -150,12 +152,45 @@ def load_demo_history(settings: HistorySettings = HistorySettings()):
     return History(instance, start, end, len(events))
 
 
-if __name__ == "__main__":
+def load_quality_scenario(disagreements):
+    registry = CollectorRegistry()
+    feedback = Counter(
+        "piaf_quality_feedback_total", "Matched feedback for non-abstained predictions",
+        ("model_version", "outcome"), registry=registry,
+    )
+    version = Config().model_version
+    agree = feedback.labels(version, "agree")
+    disagree = feedback.labels(version, "disagree")
+    end = int(datetime.now(UTC).timestamp())
+    start = end - SAMPLE_INTERVAL
+    batch = {}
+    record_snapshot(batch, registry, start, start - SAMPLE_INTERVAL)
+    agree.inc(40 - disagreements)
+    disagree.inc(disagreements)
+    record_snapshot(batch, registry, end, start - SAMPLE_INTERVAL)
+    instance = f"quality-{uuid4().hex[:12]}"
+    with requests.Session() as session:
+        session.trust_env = False
+        write_batch(session, batch, instance)
+    return instance
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--quality", choices=("normal", "degraded"))
+    args = parser.parse_args()
     try:
+        if args.quality:
+            print(load_quality_scenario(4 if args.quality == "normal" else 12))
+            return
         result = load_demo_history()
-    except RuntimeError as error:
+    except (RuntimeError, requests.RequestException) as error:
         raise SystemExit(str(error)) from error
     print(
         f"{result.photos} photos | {result.start.isoformat()} / "
         f"{result.end.isoformat()} | {result.instance}"
     )
+
+
+if __name__ == "__main__":
+    main()
