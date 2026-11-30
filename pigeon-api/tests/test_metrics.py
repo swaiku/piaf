@@ -159,6 +159,7 @@ def test_download_metrics_use_route_template(tmp_path):
         assert 'route="/releases/{version}/{filename}"' in result.text
         assert "private-name.tflite" not in result.text
 
+
 def test_model_metrics_share_simulator_contract_and_count_only_accepted_telemetry(tmp_path):
     app = application(tmp_path)
     headers = {"X-API-Key": "private-test-key"}
