@@ -1,6 +1,6 @@
 groups:
   - name: piaf-feedback-review
-    interval: 1m
+    interval: 5s
     rules:
       - record: piaf:feedback_objects_7d
         expr: |
