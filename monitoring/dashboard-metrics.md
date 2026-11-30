@@ -42,7 +42,7 @@ API Health & Ingestion uses `piaf-api`.
 ## Shared rules
 
 - **Counting.** Each simulated photo updates the model metrics. The API deduplicates real events by `event_id`. Ratios use the same window and filters, with no value for a zero denominator.
-- **Timing.** The simulator writes one snapshot every 15 seconds. Model dashboards calculate counts from differences between cumulative samples at the window boundaries. The first and last windows can be partial. Prometheus scrapes API counters every 15 seconds, so late uploads appear around receipt time. API stat panels subtract the counter sample at the selected start from the last sample; a new series starts from zero. This gives whole-event totals, assuming the API process did not restart during the selected period. Rate charts need at least two samples for a series.
+- **Timing.** The simulator writes one snapshot every 15 seconds. Model dashboards calculate counts from differences between cumulative samples at the window boundaries. The first and last windows can be partial. Prometheus scrapes API counters every 15 seconds, so late uploads appear around receipt time. API stat panels subtract the latest counter sample at or before the selected start, looking back up to 15 days to cover gaps in scraping. If no baseline sample is available, the panels use zero. This gives whole-event totals, assuming the API process did not restart during the selected period. Rate charts need at least two samples for a series.
 - **Labels.** The `instance` label identifies a simulation run. Keep per-event IDs out of metric labels.
 
 [Telemetry schema](../contracts/telemetry-event.schema.json) · [Feedback schema](../contracts/feedback-event.schema.json) · [Local Swagger](http://localhost:8000/docs)
