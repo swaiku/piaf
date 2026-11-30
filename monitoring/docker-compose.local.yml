@@ -34,6 +34,8 @@ services:
     configs:
       - source: piaf-prometheus
         target: /etc/prometheus/prometheus.yml
+    volumes:
+      - ./alerts/feedback.rules.yml:/etc/prometheus/feedback.rules.yml:ro
   simulator:
     build:
       context: ..
@@ -50,6 +52,8 @@ configs:
     content: |
       global:
         scrape_interval: 15s
+      rule_files:
+        - /etc/prometheus/feedback.rules.yml
       storage:
         tsdb:
           out_of_order_time_window: 25h

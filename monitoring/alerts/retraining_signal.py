@@ -2,13 +2,10 @@
 
 import argparse
 import json
+from time import monotonic, sleep
 from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
-
-MIN_OBJECTS = 30
-DISAGREEMENT_PERCENT = 20
-
 
 def evaluate(url, version, simulation):
     labels = {
@@ -18,19 +15,24 @@ def evaluate(url, version, simulation):
     if simulation:
         labels["instance"] = simulation
     selector = ",".join(f"{key}={json.dumps(value)}" for key, value in labels.items())
-    if simulation:
-        query = f"sum by (outcome) (increase(piaf_quality_feedback_total{{{selector}}}[7d] anchored))"
-    else:
+    query = ' or '.join(f'{metric}{{{selector}}}' for metric in (
+        'piaf:feedback_objects_7d', 'piaf:feedback_review_volume_ready', 'piaf:feedback_review_decision',
+    ))
+    if not simulation:
         query = (
-            f"(piaf_quality_feedback_objects_7d{{{selector}}} "
-            'and on (job, instance) (up{job="piaf-feedback"} == 1)) '
+            f'(({query}) and on (job, instance) (up{{job="piaf-feedback"}} == 1)) '
             'or up{job="piaf-feedback"}'
         )
-    with urlopen(f"{url.rstrip('/')}/api/v1/query?{urlencode({'query': query})}", timeout=10) as response:
-        payload = json.load(response)
-    rows = payload["data"]["result"]
-    if simulation and not rows:
-        raise ValueError(f"No samples found for simulation {simulation!r} and version {version!r}")
+    endpoint = f"{url.rstrip('/')}/api/v1/query?{urlencode({'query': query})}"
+    deadline = monotonic() + 12
+    while True:
+        with urlopen(endpoint, timeout=10) as response:
+            rows = json.load(response)["data"]["result"]
+        if not simulation or any(row["metric"].get("outcome") == "review" for row in rows):
+            break
+        if monotonic() >= deadline:
+            raise ValueError(f"No rule result for simulation {simulation!r} and version {version!r}")
+        sleep(1)
     if not simulation and not any(
         "outcome" not in row["metric"] and row["value"][1] == "1" for row in rows
     ):
@@ -48,9 +50,8 @@ def evaluate(url, version, simulation):
         "matched_objects": total,
         "disagreements": disagreements,
         "disagreement_rate": disagreements / total if total else None,
-        "request_review": (
-            total >= MIN_OBJECTS and 100 * disagreements >= DISAGREEMENT_PERCENT * total
-        ),
+        "volume_ready": counts.get("volume_ready") == 1,
+        "request_review": counts.get("review") == 1,
     }
 
 
@@ -73,10 +74,10 @@ def main():
     rate = result["disagreement_rate"]
     source = f"simulation {args.simulation}" if args.simulation else "live feedback"
     print(f"Model {args.model_version} | last {result['window_days']} days | {source}")
-    print(f"Matched objects: {total} (minimum {MIN_OBJECTS})")
+    print(f"Matched objects: {total}")
     rate_text = f"{rate:.1%}" if rate is not None else "no rate available"
-    print(f"Disagreements: {result['disagreements']}/{total} ({rate_text}; threshold {DISAGREEMENT_PERCENT}%)")
-    if total < MIN_OBJECTS:
+    print(f"Disagreements: {result['disagreements']}/{total} ({rate_text})")
+    if not result["volume_ready"]:
         print("Decision: insufficient feedback")
     elif result["request_review"]:
         print("Decision: review recommended")

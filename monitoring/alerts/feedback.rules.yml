@@ -1,0 +1,25 @@
+groups:
+  - name: piaf-feedback-review
+    interval: 1m
+    rules:
+      - record: piaf:feedback_objects_7d
+        expr: |
+          (piaf_quality_feedback_objects_7d{job="piaf-feedback"}
+            and on (job, instance) (up{job="piaf-feedback"} == 1))
+          or increase(piaf_quality_feedback_total{job="piaf-simulator"}[7d] anchored)
+      - record: piaf:feedback_review_volume_ready
+        labels:
+          outcome: volume_ready
+        expr: sum without (outcome) (piaf:feedback_objects_7d) >= bool 30
+      - record: piaf:feedback_review_decision
+        labels:
+          outcome: review
+        expr: |
+          piaf:feedback_review_volume_ready
+          * on (job, instance, model_version)
+          (100 * sum without (outcome) (piaf:feedback_objects_7d{outcome="disagree"})
+            >= bool 20 * sum without (outcome) (piaf:feedback_objects_7d))
+      - alert: PiafModelFeedbackReview
+        expr: piaf:feedback_review_decision{job="piaf-feedback"} == 1
+        annotations:
+          summary: "Review matched feedback for PIAF model {{ $labels.model_version }}"
