@@ -1,0 +1,5 @@
+# Apply only after the GCP allow-trainer/deny-other firewall rules are installed.
+services:
+  mlflow:
+    ports:
+      - "${MLFLOW_INTERNAL_IP:?Set the VM private IP}:5001:5000"
