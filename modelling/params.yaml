@@ -72,3 +72,63 @@ train_detector:
   patience: 100
   batch: 16
   seed: 42
+
+classifier:
+  # Shared by the teacher, the students and the evaluation.
+  # valid = this cross-validation fold of the training photos; train = the other folds; test = the frozen test set.
+  valid_fold: 0
+  seed: 42
+
+train_teacher:
+  model: facebook/dinov2-base # frozen features, with a logistic regression on top
+  C: 0.1
+  batch: 32
+
+train_student:
+  # One complete recipe per mode, so a stage reads exactly what it trains with. They start identical:
+  # the distilled student only adds the teacher's soft labels (`alpha`, `temperature`, common defaults,
+  # not tuned). Tuning edits one block without touching the other.
+  baseline:
+    student: tf_efficientnet_lite0.in1k # timm name; compare candidates in the notebooks
+    epochs: 15
+    batch: 32
+    lr: 3.0e-4
+    head_epochs: 1 # the first epochs train the new head only
+    head_init_std: 0.01
+    weight_decay: 1.0e-2
+    label_smoothing: 0.1
+    drop_rate: 0.2
+  distill:
+    student: tf_efficientnet_lite0.in1k # timm name; compare candidates in the notebooks
+    epochs: 15
+    batch: 32
+    lr: 3.0e-4
+    head_epochs: 1 # the first epochs train the new head only
+    head_init_std: 0.01
+    weight_decay: 1.0e-2
+    label_smoothing: 0.1
+    drop_rate: 0.2
+    alpha: 0.5 # weight of the teacher's soft labels
+    temperature: 3.0
+
+eval_classifier:
+  # The abstention threshold is chosen on valid so the model answers this share of the photos.
+  coverage: 0.8
+
+tune_student:
+  # Search of the student's hyperparameters with Optuna (src/scripts/tune_student.py, run by hand, not a DVC stage).
+  # Scored on valid only: the test set is never used to choose.
+  n_trials: 20 # per mode (student alone and distilled), the first one being the current train_student values
+  seed: 0 # seed of Optuna's sampler
+  # a list is a choice, `log: [low, high]` a log-uniform range
+  space:
+    lr: {log: [1.0e-4, 1.0e-3]}
+    epochs: [10, 15, 20]
+    batch: [16, 32]
+    head_epochs: [1, 2]
+    weight_decay: [1.0e-3, 1.0e-2, 5.0e-2]
+    label_smoothing: [0.0, 0.1]
+    drop_rate: [0.0, 0.2, 0.4]
+  distill_space: # added to `space` for the distilled student
+    alpha: [0.3, 0.5, 0.7, 0.9]
+    temperature: [2.0, 3.0, 4.0, 6.0]

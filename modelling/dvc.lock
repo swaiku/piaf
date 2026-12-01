@@ -289,3 +289,190 @@ stages:
       hash: md5
       md5: 6d0eb6612420ff6dce37da528e135c1b
       size: 310
+  train_teacher:
+    cmd: uv run python src/scripts/train_teacher.py
+    deps:
+    - path: data/interim/inat_crops
+      hash: md5
+      md5: 7ff281172ce191cf36c136c2be68f10f.dir
+      size: 13874672
+      nfiles: 876
+    - path: data/processed/species/split.csv
+      hash: md5
+      md5: 2635f163c496d3a2685d885aa79591cf
+      size: 60901
+    - path: src/scripts/train_teacher.py
+      hash: md5
+      md5: cba43248cc965f80cf8bf742c8da4aeb
+      size: 5468
+    - path: src/utils
+      hash: md5
+      md5: f8c68a30ebda6123270885af8fc0df00.dir
+      size: 10249
+      nfiles: 5
+    params:
+      params.yaml:
+        classifier:
+          valid_fold: 0
+          seed: 42
+        train_teacher:
+          model: facebook/dinov2-base
+          C: 0.1
+          batch: 32
+    outs:
+    - path: metrics/train_teacher.json
+      hash: md5
+      md5: 21aca3386c8eeb3e2f509b59bcb1725c
+      size: 58
+    - path: outputs/teacher
+      hash: md5
+      md5: 2f261741f5f289e39e7d958580dcd8e5.dir
+      size: 105885
+      nfiles: 2
+  train_student_baseline:
+    cmd: uv run python src/scripts/train_student.py baseline
+    deps:
+    - path: data/interim/inat_crops
+      hash: md5
+      md5: 7ff281172ce191cf36c136c2be68f10f.dir
+      size: 13874672
+      nfiles: 876
+    - path: data/processed/species/split.csv
+      hash: md5
+      md5: 2635f163c496d3a2685d885aa79591cf
+      size: 60901
+    - path: src/scripts/train_student.py
+      hash: md5
+      md5: 0fc73f56408c358e7fed3c6548ea6521
+      size: 10548
+    - path: src/utils
+      hash: md5
+      md5: f8c68a30ebda6123270885af8fc0df00.dir
+      size: 10249
+      nfiles: 5
+    params:
+      params.yaml:
+        classifier:
+          valid_fold: 0
+          seed: 42
+        train_student.baseline:
+          student: tf_efficientnet_lite0.in1k
+          epochs: 15
+          batch: 32
+          lr: 0.0003
+          head_epochs: 1
+          head_init_std: 0.01
+          weight_decay: 0.01
+          label_smoothing: 0.1
+          drop_rate: 0.2
+    outs:
+    - path: metrics/train_student_baseline.json
+      hash: md5
+      md5: c0f93874222f5c14d4dfe872d1e1dc58
+      size: 59
+    - path: outputs/baseline
+      hash: md5
+      md5: 9df8a711bc3c199da1c6f608328595ec.dir
+      size: 13764684
+      nfiles: 3
+  distill_student:
+    cmd: uv run python src/scripts/train_student.py distill
+    deps:
+    - path: data/interim/inat_crops
+      hash: md5
+      md5: 7ff281172ce191cf36c136c2be68f10f.dir
+      size: 13874672
+      nfiles: 876
+    - path: data/processed/species/split.csv
+      hash: md5
+      md5: 2635f163c496d3a2685d885aa79591cf
+      size: 60901
+    - path: outputs/teacher
+      hash: md5
+      md5: 2f261741f5f289e39e7d958580dcd8e5.dir
+      size: 105885
+      nfiles: 2
+    - path: src/scripts/train_student.py
+      hash: md5
+      md5: 0fc73f56408c358e7fed3c6548ea6521
+      size: 10548
+    - path: src/utils
+      hash: md5
+      md5: f8c68a30ebda6123270885af8fc0df00.dir
+      size: 10249
+      nfiles: 5
+    params:
+      params.yaml:
+        classifier:
+          valid_fold: 0
+          seed: 42
+        train_student.distill:
+          student: tf_efficientnet_lite0.in1k
+          epochs: 15
+          batch: 32
+          lr: 0.0003
+          head_epochs: 1
+          head_init_std: 0.01
+          weight_decay: 0.01
+          label_smoothing: 0.1
+          drop_rate: 0.2
+          alpha: 0.5
+          temperature: 3.0
+    outs:
+    - path: metrics/train_student_distill.json
+      hash: md5
+      md5: 1cc0c486469f06331dc0c3420ed8f7ef
+      size: 59
+    - path: outputs/distill
+      hash: md5
+      md5: 16d2f24cee15caf3e5fcee015177da60.dir
+      size: 13764684
+      nfiles: 3
+  eval_classifier:
+    cmd: uv run python src/scripts/eval_classifier.py
+    deps:
+    - path: data/interim/inat_crops
+      hash: md5
+      md5: 7ff281172ce191cf36c136c2be68f10f.dir
+      size: 13874672
+      nfiles: 876
+    - path: data/processed/species/split.csv
+      hash: md5
+      md5: 2635f163c496d3a2685d885aa79591cf
+      size: 60901
+    - path: outputs/baseline
+      hash: md5
+      md5: 9df8a711bc3c199da1c6f608328595ec.dir
+      size: 13764684
+      nfiles: 3
+    - path: outputs/distill
+      hash: md5
+      md5: 16d2f24cee15caf3e5fcee015177da60.dir
+      size: 13764684
+      nfiles: 3
+    - path: outputs/teacher
+      hash: md5
+      md5: 2f261741f5f289e39e7d958580dcd8e5.dir
+      size: 105885
+      nfiles: 2
+    - path: src/scripts/eval_classifier.py
+      hash: md5
+      md5: 61a797453116519247b2586d4d0c0688
+      size: 8611
+    - path: src/utils
+      hash: md5
+      md5: f8c68a30ebda6123270885af8fc0df00.dir
+      size: 10249
+      nfiles: 5
+    params:
+      params.yaml:
+        classifier:
+          valid_fold: 0
+          seed: 42
+        eval_classifier:
+          coverage: 0.8
+    outs:
+    - path: metrics/eval_classifier.json
+      hash: md5
+      md5: 7257243c33072e2f0a5c31f5ac99f81b
+      size: 2663

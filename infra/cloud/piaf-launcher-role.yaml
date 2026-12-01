@@ -1,0 +1,27 @@
+title: PIAF training VM launcher
+description: Create, inspect and delete training VMs; no IAM or firewall administration.
+stage: GA
+includedPermissions:
+  - compute.instances.create
+  - compute.instances.get
+  - compute.instances.list
+  - compute.instances.delete
+  - compute.instances.setMetadata
+  - compute.instances.setServiceAccount
+  - compute.instances.setLabels
+  - compute.instances.setTags
+  - compute.instances.getSerialPortOutput
+  - compute.disks.create
+  - compute.disks.get
+  - compute.disks.delete
+  - compute.networks.get
+  - compute.subnetworks.get
+  - compute.subnetworks.use
+  - compute.subnetworks.useExternalIp
+  - compute.machineTypes.get
+  - compute.acceleratorTypes.get
+  - compute.zones.get
+  - compute.regions.get
+  - compute.projects.get
+  - compute.zoneOperations.get
+  - serviceusage.services.use

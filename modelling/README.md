@@ -106,10 +106,11 @@ modelling/
 | # | Stage | Owner | Input → output |
 |---|---|---|---|
 | 1 | `prepare_detection_data` | P1 | RoverPi (COCO) and phone photos → detection set (train, valid, test) |
-| 2 | `prepare_species_data` | P1 | iNaturalist and `other` → crops per class, split without leakage |
+| 2 | `prepare_species_data` | P1 | iNaturalist photos of the four classes → cleaned photos, split without leakage (`split.csv`) |
+| 2b | `crop_species` | P1 | iNaturalist photos → one 224 x 224 crop of the bird per photo (COCO detector) |
 | 3 | `train_detector` | P1 | detection set → fine-tuned detector (proposed: YOLO26n) |
 | 4 | `eval_detector` | P1 | detector and test set → counting error, recall, precision |
-| 5 | `train_teacher` | P2 | crops → large model with a classification head (the teacher; proposed: DINOv2-base) |
+| 5 | `train_teacher` | P2 | crops → the teacher: logistic regression on frozen DINOv2-base features, with out-of-fold logits for distillation |
 | 6 | `train_student_baseline` | P2 | crops → student trained alone (the reference without distillation) |
 | 7 | `distill_student` | P2 | teacher and crops → distilled student |
 | 8 | `eval_classifier` | P2 | models and test set → accuracy, confusion matrix, abstention coverage and precision |
@@ -137,13 +138,14 @@ The scores are written by the stages, not copied here: `metrics/eval_detector.js
 
 ## P2: classification, distillation, release
 
-- [ ] Teacher (proposed: DINOv2-base, to be defined): a large model with a head, evaluated with abstention (confidence threshold against coverage and precision).
-- [ ] Student (to be defined): candidates are EfficientNet-Lite0 from timm (`tf_efficientnet_lite0`, designed for LiteRT, formerly TFLite) and MobileNetV3-Large. Start from ImageNet weights, and pick by measured accuracy, size and latency.
-- [ ] Write the distillation loop in PyTorch: a loss that combines the teacher's soft labels (with a temperature) and the true labels.
-- [ ] Compare three models on the same data: the student alone, the distilled student and the teacher.
-- [ ] Add the `other` class (a few dozen images of other urban birds) and measure its effect.
+- [x] Teacher: DINOv2-base frozen features and a logistic regression (stage `train_teacher`), evaluated with abstention (confidence threshold against coverage and precision, in `eval_classifier`).
+- [ ] Student (to be defined): candidates are EfficientNet-Lite0 from timm (`tf_efficientnet_lite0`, designed for LiteRT, formerly TFLite) and MobileNetV3-Large. Start from ImageNet weights, and pick by measured accuracy, size and latency. The pipeline uses EfficientNet-Lite0 for now; size and latency are not measured yet.
+- [x] Write the distillation loop in PyTorch: a loss that combines the teacher's soft labels (with a temperature) and the true labels (`src/scripts/train_student.py`, stage `distill_student`).
+- [x] Compare three models on the same data: the student alone, the distilled student and the teacher. The stage `eval_classifier` does it on the frozen test set and checks the iteration 2 criteria (`metrics/eval_classifier.json`). Both criteria pass with one run each: the distilled student reaches 88% of the teacher's top-80% accuracy (target 85%, stretch 90% not reached) and beats the student alone by 2.8 points of macro-F1 (target 2). With 171 test crops, one run is about 3 points of noise, so this gain is not settled by a single seed.
+- [ ] Tune the student's hyperparameters, for the student alone and the distilled one with the same budget (the script is ready, not run yet): `uv run python src/scripts/tune_student.py` (Optuna, scored on `valid`, never on the test set; the studies resume from `outputs/tuning/optuna.db`; settings in `params.yaml`, `tune_student`). Copy the best values into `train_student.baseline` and `train_student.distill`, then rerun the stages. The winner's `valid` score is optimistic: it was picked among 20 trials on 135 crops, and the abstention threshold is set on the same crops. Compare models on the frozen test set only, never `valid` scores from before and after the tuning.
+- [ ] Measure the effect of the `other` class. It is already in the data and in `CLASSES`: 274 iNaturalist photos of other urban birds (house sparrow, stock dove, jackdaw, starling, hooded crow, …).
 - [ ] Post-training quantization. Consider quantization-aware training only if the loss is too large.
-- [ ] Export to LiteRT, and check that exported outputs match the PyTorch outputs.
+- [ ] Export to LiteRT, and check that exported outputs match the PyTorch outputs. The trained student takes a normalized `1 x 3 x 224 x 224` image and outputs logits; the exported model must follow the contract (`contracts/`): NHWC input in `[0, 1]`, with the normalization and the softmax inside the model.
 - [ ] Write release building and the manifest, with P3.
 - [ ] Measure on a real phone: size, time per photo, memory, with P4 and the app.
 
@@ -176,7 +178,7 @@ So the target is reachable, but only just. Things we have not checked:
 
 MLflow with a SQLite backend store. The tracking server runs on the Google Cloud machine, and artifacts go to Cloud Storage.
 
-- [ ] Log one MLflow run per stage execution: parameters, metrics, the Git commit and the DVC data revision.
-- [ ] Set the tracking URI and the artifact store through environment variables (see `infra/`).
-- [ ] Decide whether to use the MLflow model registry, or keep the release manifest (see `contracts/`) as the only registry.
+- [x] Log one MLflow run per stage execution: parameters, metrics, the Git commit and the DVC data revision (done for the classifier stages, through `src/utils/tracking.py`). The DVC tags are only filled once the stages have run with `dvc repro` and `dvc.lock` is committed.
+- [x] Set the tracking URI through an environment variable: `MLFLOW_TRACKING_URI`, in the shell or in `.env` (see `.env.example`). Without it, runs go to the local `mlflow.db`. The artifact store for the team server is in `infra/`.
+- [x] Decided: **no MLflow model registry**. The release manifest (see `contracts/`) is the only registry, because the API and the app read it, not MLflow. MLflow tracks runs and logged models (a logged model is found by its `model_id`, with its params, scores and the Git and DVC versions as tags). Whether a challenger replaces the champion is decided by the promotion gate from the metrics files.
 - [ ] Each published model points to its MLflow run in `manifest.json` (the `lineage` field).

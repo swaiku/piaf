@@ -1,4 +1,4 @@
-# PIAF HTTP API — initial ingestion contract
+# PIAF HTTP API
 
 This increment uses the existing event schemas at version `1.0.0` unchanged.
 The app-facing routes below are implemented in `pigeon-api/`. P2/P4 review this
@@ -58,7 +58,22 @@ mapping currently produces a conflict. All corrections still require P1 review.
 The shared app key does not authenticate an individual installation; installation
 IDs are client supplied.
 
-## Subsequent increments
+## Model releases and internal metrics
 
-`/models/latest`, `/upload-url` and `/metrics` are not implemented yet.
-Their HTTP contracts will be added with the respective implementations.
+`GET /models/latest?app_version=<SemVer>&current_version=<SemVer>` is public.
+`app_version` is required; `current_version` is optional. The server returns the
+active model manifest with HTTP 200, or HTTP 204 without a body when the client's
+full version string matches the active release, including `+build` metadata.
+App compatibility uses SemVer precedence, which ignores build metadata. An
+incompatible app receives HTTP 409; malformed versions receive HTTP 422. An
+unavailable or invalid release returns HTTP 503. Responses use `Cache-Control:
+no-store`. The active release is offered even when it is a rollback to an older version.
+
+`GET /releases/{version}/{filename}` publicly serves files listed in a validated
+release manifest. Unknown filenames return HTTP 404; unavailable or invalid
+releases return HTTP 503. Downloads use `Cache-Control: no-store`.
+
+`GET /metrics` exposes internal Prometheus metrics without an API key. It is
+excluded from OpenAPI and blocked on the public `/api/metrics` route by Caddy.
+
+`/upload-url` is not implemented yet.

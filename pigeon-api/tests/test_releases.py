@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shutil
 
 import pytest
 from fastapi.testclient import TestClient
@@ -53,6 +54,30 @@ def test_current_release_returns_no_content(tmp_path, release):
         )
         assert result.status_code == 204
         assert not result.content
+
+
+@pytest.mark.parametrize(
+    "current_version,status",
+    [("0.1.0+build.1", 200), ("0.1.0+build.2", 204), ("0.1.0", 200), ("", 422)],
+)
+def test_release_identity_includes_build_metadata(tmp_path, release, current_version, status):
+    root, manifest = release
+    version = "0.1.0+build.2"
+    folder = root / version
+    shutil.copytree(root / VERSION, folder)
+    manifest["version"] = version
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    (root / "current.json").write_text(json.dumps({"version": version}))
+    with session(tmp_path, root) as client:
+        result = client.get(
+            "/models/latest",
+            params={"app_version": "0.3.0+mobile.1", "current_version": current_version},
+        )
+        assert result.status_code == status
+        if status == 200:
+            assert result.json() == manifest
+        elif status == 204:
+            assert not result.content
 
 
 @pytest.mark.parametrize(
