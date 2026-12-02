@@ -1,0 +1,13 @@
+apiVersion: 1
+
+providers:
+  - name: PIAF
+    orgId: 1
+    folder: PIAF
+    folderUid: piaf
+    type: file
+    disableDeletion: false
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboard-files

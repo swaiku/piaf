@@ -144,3 +144,45 @@ SQLite backups/restoration, image publication and GitHub Actions deployment,
 FastAPI, DVC training orchestration, and monitoring are not implemented here.
 PIAF will publish one current numbered release, without stable/canary channels,
 while keeping previous releases available for rollback.
+
+## P4 monitoring deployment
+
+Grafana and Caddy use `/opt/piaf-grafana/.env` on `piaf-platform`. Read the public host
+with `sudo grep '^GRAFANA_DOMAIN=' /opt/piaf-grafana/.env`. Use that value for the public
+Grafana URL, the API under `/api`, and the REST Client environment. When the public IP
+changes, update that setting and recreate the Grafana/Caddy services with their existing
+Compose project before deploying P4.
+
+On the VM, check out the desired revision and run these commands from the repository root:
+
+```bash
+sudo env PIAF_API_IMAGE="piaf-api:$(git rev-parse --short HEAD)" docker compose \
+  -p piaf-api -f infra/docker/compose.api.yaml up -d --build --wait
+bash infra/cloud/deploy-p4.sh
+```
+
+The API command uses the existing `/srv/piaf/config/api.env` and keeps the existing event
+store. The P4 script loads Prometheus and the simulator with Compose on the existing
+`piaf-grafana_default` network, backs up and updates the provisioned dashboard files,
+and preserves `/srv/piaf/prometheus`. Prometheus scrapes `piaf-api:8000/metrics` every
+15 seconds and keeps up to 14 days or 1 GB of samples. Prometheus and the simulator listen
+on loopback. Check `up{job="piaf-api"}` in Grafana and use the [SSH tunnel](../../monitoring/CLOUD.md)
+to verify a simulation. Public `/api/metrics` returns 404.
+
+### Historical demo events
+
+The read-only comparison on 2026-11-30 found five telemetry events and four feedback
+events from version `0.0.0-sim.3775790361` in both `/srv/piaf/simulation/events.db` and the
+production `/srv/piaf/api/events.db`, with matching IDs and payloads. Production also
+contained three telemetry events from version `0.0.0-sim.997713468`.
+
+Before running drift analysis or retraining, review the selection and quarantine the
+two demo runs. The script moves the selected rows into `quarantined_events` and removes
+them from `events` in one transaction. Exports for drift and training use `events`.
+
+```bash
+sudo python3 infra/cloud/quarantine-simulated-events.py /srv/piaf/api/events.db
+sudo python3 infra/cloud/quarantine-simulated-events.py /srv/piaf/api/events.db --apply
+```
+
+The current simulator writes only to Prometheus.

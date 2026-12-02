@@ -1,0 +1,55 @@
+services:
+  api:
+    build:
+      context: ${PIAF_API_WORKTREE:-..}
+      dockerfile: pigeon-api/Dockerfile
+    environment:
+      PIAF_API_KEY: ${PIAF_API_KEY:-piaf-local-test}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ${PIAF_API_WORKTREE:-..}/data:/app/data
+  grafana:
+    extends:
+      file: docker-compose.yml
+      service: grafana
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+  prometheus:
+    image: prom/prometheus:v3.13.5
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --enable-feature=promql-duration-expr,promql-extended-range-selectors,promql-experimental-functions
+      - --web.enable-otlp-receiver
+    ports:
+      - "127.0.0.1:9090:9090"
+    configs:
+      - source: piaf-prometheus
+        target: /etc/prometheus/prometheus.yml
+  simulator:
+    build:
+      context: ..
+      dockerfile: monitoring/simulator/Dockerfile
+    depends_on:
+      - prometheus
+    environment:
+      PIAF_PROMETHEUS_URL: http://prometheus:9090
+    ports:
+      - "127.0.0.1:8501:8501"
+
+configs:
+  piaf-prometheus:
+    content: |
+      global:
+        scrape_interval: 15s
+      storage:
+        tsdb:
+          out_of_order_time_window: 25h
+      scrape_configs:
+        - job_name: piaf-api
+          static_configs:
+            - targets: ['api:8000']
+
+volumes:
+  grafana-data:

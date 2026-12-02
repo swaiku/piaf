@@ -1,0 +1,145 @@
+# Test manuel dans VS Code avec REST Client. Envoyer les requêtes dans l’ordre.
+# Pour rejouer les cas « accepted », remplacer les event_id et prediction_id liés
+# par de nouveaux UUID dans la télémétrie et la correction.
+
+# Test local : démarrer docker compose -f monitoring/docker-compose.local.yml up -d --build --wait
+# Grafana local : http://127.0.0.1:3000/d/piaf-api-health-ingestion
+@baseUrl = http://127.0.0.1:8000
+@apiKey = piaf-local-test
+
+### 1. Santé de l'API — HTTP 200
+GET {{baseUrl}}/health
+
+### 2. Télémétrie acceptée — HTTP 200, status « accepted »
+POST {{baseUrl}}/telemetry
+Content-Type: application/json
+X-API-Key: {{apiKey}}
+
+{
+  "events": [
+    {
+      "schema_version": "1.0.0",
+      "event_id": "c8128374-40d9-423b-b50e-37a426f3dcb7",
+      "install_id": "d35913b7-af45-451d-b6cd-11657a4ae56b",
+      "prediction_id": "742ba76e-c29a-4d1c-ac17-6ecf1029444a",
+      "image_id": "b9bb3bc8-2323-469e-81a4-31f797ce1ea5",
+      "occurred_at": "2026-11-25T12:00:00Z",
+      "model_version": "1.2.0",
+      "app_version": "0.3.0",
+      "platform": "android",
+      "device_class": "mid",
+      "inference_time_ms": 425.6,
+      "pigeon_count": 1,
+      "predictions": [
+        {
+          "object_id": "8c354d5f-c874-4908-a58a-39df896405ee",
+          "bbox": [0.1, 0.2, 0.4, 0.6],
+          "predicted_class": "wood pigeon",
+          "confidence": 0.94,
+          "abstained": false
+        }
+      ]
+    }
+  ]
+}
+
+### 3. Doublon de télémétrie — HTTP 200, status « duplicate »
+POST {{baseUrl}}/telemetry
+Content-Type: application/json
+X-API-Key: {{apiKey}}
+
+{
+  "events": [
+    {
+      "schema_version": "1.0.0",
+      "event_id": "c8128374-40d9-423b-b50e-37a426f3dcb7",
+      "install_id": "d35913b7-af45-451d-b6cd-11657a4ae56b",
+      "prediction_id": "742ba76e-c29a-4d1c-ac17-6ecf1029444a",
+      "image_id": "b9bb3bc8-2323-469e-81a4-31f797ce1ea5",
+      "occurred_at": "2026-11-25T12:00:00Z",
+      "model_version": "1.2.0",
+      "app_version": "0.3.0",
+      "platform": "android",
+      "device_class": "mid",
+      "inference_time_ms": 425.6,
+      "pigeon_count": 1,
+      "predictions": [
+        {
+          "object_id": "8c354d5f-c874-4908-a58a-39df896405ee",
+          "bbox": [0.1, 0.2, 0.4, 0.6],
+          "predicted_class": "wood pigeon",
+          "confidence": 0.94,
+          "abstained": false
+        }
+      ]
+    }
+  ]
+}
+
+### 4. Correction liée à la prédiction — HTTP 200, status « accepted »
+POST {{baseUrl}}/feedback
+Content-Type: application/json
+X-API-Key: {{apiKey}}
+
+{
+  "events": [
+    {
+      "schema_version": "1.0.0",
+      "event_id": "1a421749-0149-4e91-8589-c12d6e094755",
+      "install_id": "d35913b7-af45-451d-b6cd-11657a4ae56b",
+      "prediction_id": "742ba76e-c29a-4d1c-ac17-6ecf1029444a",
+      "object_id": "8c354d5f-c874-4908-a58a-39df896405ee",
+      "image_id": "b9bb3bc8-2323-469e-81a4-31f797ce1ea5",
+      "occurred_at": "2026-11-25T12:01:00Z",
+      "model_version": "1.2.0",
+      "predicted_class": "wood pigeon",
+      "predicted_abstained": false,
+      "corrected_class": "collared dove"
+    }
+  ]
+}
+
+### 5. Doublon de correction — HTTP 200, status « duplicate »
+POST {{baseUrl}}/feedback
+Content-Type: application/json
+X-API-Key: {{apiKey}}
+
+{
+  "events": [
+    {
+      "schema_version": "1.0.0",
+      "event_id": "1a421749-0149-4e91-8589-c12d6e094755",
+      "install_id": "d35913b7-af45-451d-b6cd-11657a4ae56b",
+      "prediction_id": "742ba76e-c29a-4d1c-ac17-6ecf1029444a",
+      "object_id": "8c354d5f-c874-4908-a58a-39df896405ee",
+      "image_id": "b9bb3bc8-2323-469e-81a4-31f797ce1ea5",
+      "occurred_at": "2026-11-25T12:01:00Z",
+      "model_version": "1.2.0",
+      "predicted_class": "wood pigeon",
+      "predicted_abstained": false,
+      "corrected_class": "collared dove"
+    }
+  ]
+}
+
+### 6. Rejet de télémétrie — HTTP 422 (events doit contenir 1 à 100 événements)
+POST {{baseUrl}}/telemetry
+Content-Type: application/json
+X-API-Key: {{apiKey}}
+
+{"events": []}
+
+### 7. Rejet de correction — HTTP 422 (events doit contenir 1 à 100 événements)
+POST {{baseUrl}}/feedback
+Content-Type: application/json
+X-API-Key: {{apiKey}}
+
+{"events": []}
+
+# Vérification locale : attendre ~15 s pour le scrape Prometheus, puis ouvrir
+# le Grafana local sur une plage de temps comprenant les requêtes.
+# Attendu : 1 accepted + 1 duplicate pour telemetry et feedback ;
+# 1 rejected request pour chaque type. Un rejet compte par requête, pas par événement.
+# Les compteurs de ce dashboard proviennent de l'API. Les trois dashboards « modèle »
+# proviennent actuellement du job piaf-simulator : ils ne prouvent pas que la
+# télémétrie envoyée ici alimente les métriques du modèle.

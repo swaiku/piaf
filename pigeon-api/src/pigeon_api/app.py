@@ -155,8 +155,10 @@ def create_app(
                         raise HTTPException(422, "Unknown embedding pipeline or wrong dimension")
         result = store.ingest(kind, events)
         # Update only after the complete SQLite transaction committed successfully.
-        for item in result["results"]:
+        for event, item in zip(events, result["results"], strict=True):
             metrics.events.labels(kind, item["status"]).inc()
+            if kind == "telemetry" and item["status"] == "accepted":
+                metrics.observe_telemetry(event)
         return result
 
     for kind in ("telemetry", "feedback"):

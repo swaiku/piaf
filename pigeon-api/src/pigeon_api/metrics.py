@@ -40,8 +40,49 @@ class Metrics:
             registry=self.registry,
         )
 
+        self.latency = Histogram(
+            "piaf_model_inference_duration_seconds",
+            "Mobile inference time from accepted telemetry.",
+            ("model_version", "platform", "device_class"),
+            buckets=(0.025, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 0.75, 1, 2, 5, 10),
+            registry=self.registry,
+        )
+        self.birds = Histogram(
+            "piaf_model_birds_per_photo",
+            "Detected birds per photo in accepted telemetry.",
+            ("model_version",),
+            buckets=(0, 1, 2, 3),
+            registry=self.registry,
+        )
+        self.predictions = Counter(
+            "piaf_model_predictions_total",
+            "Predictions in accepted telemetry.",
+            ("model_version", "predicted_class", "abstained"),
+            registry=self.registry,
+        )
+        self.confidence = Histogram(
+            "piaf_model_prediction_confidence",
+            "Confidence before abstention in accepted telemetry.",
+            ("model_version",),
+            buckets=(0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1),
+            registry=self.registry,
+        )
+
     def render(self):
         return generate_latest(self.registry), CONTENT_TYPE_LATEST
+
+    def observe_telemetry(self, event):
+        version = event["model_version"]
+        self.latency.labels(
+            version, event["platform"], event.get("device_class", "unknown")
+        ).observe(event["inference_time_ms"] / 1000)
+        self.birds.labels(version).observe(event["pigeon_count"])
+        confidence = self.confidence.labels(version)
+        for bird in event["predictions"]:
+            self.predictions.labels(
+                version, bird["predicted_class"], str(bird["abstained"]).lower()
+            ).inc()
+            confidence.observe(bird["confidence"])
 
 
 class HTTPMetrics:
