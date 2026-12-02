@@ -1,6 +1,6 @@
 # Dashboard metrics
 
-The three model dashboards default to `piaf-api` for accepted telemetry. The **Source** selector switches to `piaf-simulator` for historical simulations. Links from the simulator select that source, one run and its time range. Both jobs expose the same model metric names, labels and histogram buckets.
+The three model dashboards default to `piaf-simulator` while the mobile app is unavailable. The **Source** selector switches to `piaf-api` to view accepted telemetry. Links from the simulator select `piaf-simulator`, one run and its time range. Both jobs expose the same model metric names, labels and histogram buckets.
 API Health & Ingestion uses `piaf-api`.
 
 ## Dashboard - Inference Traffic

@@ -49,7 +49,7 @@ class Metrics:
         )
         self.birds = Histogram(
             "piaf_model_birds_per_photo",
-            "Detected birds per simulated photo.",
+            "Detected birds per photo in accepted telemetry.",
             ("model_version",),
             buckets=(0, 1, 2, 3),
             registry=self.registry,

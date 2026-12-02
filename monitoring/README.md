@@ -27,7 +27,7 @@ To load the same demo from PowerShell:
 docker compose -f monitoring/docker-compose.local.yml exec -T simulator python monitoring/simulator/history.py
 ```
 
-The model dashboards open on the API source. Select `piaf-simulator` in **Source** to show historical runs in the selected period.
+The model dashboards open on `piaf-simulator` while the mobile app is unavailable. The **Source** selector also offers `piaf-api` to view accepted telemetry.
 
 ## Reset local Prometheus history
 
