@@ -41,5 +41,5 @@ The seminar covers the advanced topic, the SMART goals and the baseline implemen
 ## Final presentation
 
 - [ ] Quantitative results across all iterations (counting, species, abstention, size, latency).
-- [ ] A demo of the closed loop: simulated drift, alert, retraining, canary release, promotion.
+- [ ] A demo of the closed loop: simulated drift, alert, retraining, promotion gate, release, rollback.
 - [ ] Enough theory to serve as exam material, since the advanced topic must be explained in depth.
