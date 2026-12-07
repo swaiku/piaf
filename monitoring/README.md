@@ -29,6 +29,24 @@ docker compose -f monitoring/docker-compose.local.yml exec -T simulator python m
 
 The model dashboards open on `piaf-simulator` while the mobile app is unavailable. The **Source** selector also offers `piaf-api` to view accepted telemetry.
 
+## Vérifier le simulateur dans le cloud
+
+Depuis ton ordinateur, ouvre un tunnel vers la VM en marche. Garde ce terminal ouvert pendant le test.
+
+```powershell
+gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a --ssh-flag="-L 18501:127.0.0.1:8501" --ssh-flag="-L 19090:127.0.0.1:9090"
+```
+
+1. Ouvre [le simulateur cloud](http://127.0.0.1:18501/). Garde les réglages par défaut et clique sur **Simuler dans Prometheus**. Le message vert indique le nombre de photos simulées sur 24 heures.
+2. Clique sur **Voir cette simulation dans Grafana**. Vérifie la source `piaf-simulator`, l’instance `history-…` et des données dans les dashboards d’usage, de latence et de qualité des prédictions.
+3. Dans [Prometheus sur la VM](http://127.0.0.1:19090/graph), exécute la requête ci-dessous en remplaçant `history-…` par l’instance affichée dans Grafana. Le résultat doit être une valeur positive pour ce run. Le même contrôle fonctionne en [local](http://127.0.0.1:9090/graph).
+
+```promql
+sum(piaf_model_inference_duration_seconds_count{job="piaf-simulator",instance="history-…"})
+```
+
+Ce test vérifie le trajet simulateur → Prometheus → Grafana. Pour tester la décision de revue avec des corrections simulées, utilise la procédure locale ci-dessous. Le [déploiement cloud actuel](CLOUD.md) doit encore intégrer l’exporteur et la règle de revue.
+
 ## Matched user corrections indicate when a deployed pigeon classifier needs review
 
 PIAF uses distillation to improve quality, size, and speed on phones. The course asks us to demonstrate progress across model iterations with a working end-to-end prototype.
@@ -43,11 +61,11 @@ PIAF uses distillation to improve quality, size, and speed on phones. The course
 
 ### Minimum local demonstration: verify the review signal
 
-With Docker running, paste one of these blocks from the repository root. It verifies the signal in Prometheus. Review creation and the release workflow are pending.
+With Docker running, paste one of these blocks from the repository root. They recreate the local Prometheus container so it loads the rule from this checkout, including when an older P4 demo is already running. Review creation and the release workflow are pending.
 
 ```bash
 compose=monitoring/docker-compose.local.yml
-docker compose -f "$compose" up -d --wait prometheus &&
+docker compose -f "$compose" up -d --wait --force-recreate prometheus &&
 docker compose -f "$compose" build simulator &&
 for scenario in normal degraded; do
     run=$(docker compose -f "$compose" run --rm -T --no-deps simulator \
@@ -61,7 +79,7 @@ On Windows, the same in PowerShell:
 
 ```powershell
 $compose = 'monitoring/docker-compose.local.yml'
-docker compose -f $compose up -d --wait prometheus
+docker compose -f $compose up -d --wait --force-recreate prometheus
 if ($LASTEXITCODE) { throw 'Prometheus did not start. Check Docker Desktop with docker info.' }
 docker compose -f $compose build simulator
 if ($LASTEXITCODE) { throw 'Simulator build failed.' }
@@ -76,10 +94,10 @@ foreach ($scenario in 'normal', 'degraded') {
 
 **Expected results**
 
-- Normal, **4/40 (10%)** → `Decision: no review needed`.
-- Degraded, **12/40 (30%)** → `Decision: review recommended`.
+- Normal, **4/40 (10%)** → `Decision: no review needed` and Prometheus decision `0`.
+- Degraded, **12/40 (30%)** → `Decision: review recommended` and Prometheus decision `1`.
 
-Inspect the [`piaf:feedback_review_decision` series in Prometheus](http://127.0.0.1:9090/graph?g0.expr=piaf%3Afeedback_review_decision) and compare the two `quality-*` instances. Run `python -m unittest discover -s monitoring/alerts` to test the exporter's SQL and how the CLI reads rule results. Test the thresholds of the rules themselves with promtool:
+Inspect the [`piaf:feedback_review_decision` series in Prometheus](http://127.0.0.1:9090/graph?g0.expr=piaf%3Afeedback_review_decision) and compare the two `quality-*` instances. In [Prometheus Alerts](http://127.0.0.1:9090/alerts), verify that neither simulation fires `PiafModelFeedbackReview`. Run `python -m unittest discover -s monitoring/alerts` to test the exporter's SQL and how the CLI reads rule results. Test the thresholds of the rules themselves with promtool:
 
 ```bash
 docker run --rm -v "$PWD/monitoring/alerts:/w:ro" -w /w --entrypoint promtool prom/prometheus:v3.13.5 test rules feedback.rules.test.yml
