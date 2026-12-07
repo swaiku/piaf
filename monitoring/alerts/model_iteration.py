@@ -1,10 +1,11 @@
 """Train and compare a PIAF candidate against the active release on one runner."""
 
 import argparse
-from contextlib import contextmanager
+import hashlib
 import json
 import sqlite3
 import subprocess
+from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, perf_counter, sleep
@@ -41,6 +42,29 @@ def train(version, base_url, output):
     )
     benchmark(output / version)
     print(f"candidate={output / version}", flush=True)
+
+
+def record_training(output, observed_version, candidate_version):
+    checkpoint = MODELLING / "outputs" / "distill" / "model.pt"
+    model = read(checkpoint.with_name("model.json"))
+    candidate = output / candidate_version
+    manifest = read(candidate / "manifest.json")
+    with checkpoint.open("rb") as stream:
+        checkpoint_hash = hashlib.file_digest(stream, "sha256").hexdigest()
+    write(
+        output / "training.json",
+        {
+            "observed_version": observed_version,
+            "candidate_version": candidate_version,
+            "mlflow_run_id": model["run_id"],
+            "checkpoint_sha256": checkpoint_hash,
+            "artifacts": manifest["files"],
+        },
+    )
+    print(
+        f"iteration=trained mlflow_run_id={model['run_id']} evidence={output / 'training.json'}",
+        flush=True,
+    )
 
 
 def benchmark(folder):
@@ -206,15 +230,16 @@ def verify(api, version, image):
 
 @contextmanager
 def claim(database, version, *, require_review):
-    import fcntl
-    from contextlib import closing
-
-    # One runner uses this persistent state directory; process death releases the lock.
-    with Path(str(database) + ".lock").open("a") as lock:
+    # Use a separate SQLite file so feedback reviews stay writable during training.
+    with closing(sqlite3.connect(str(database) + ".guard.db", timeout=0)) as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise ValueError("Another model iteration is running; retry later") from None
+            lock.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as error:
+            if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+                raise
+            raise ValueError(
+                "Another model iteration is running; retry later"
+            ) from None
         with closing(sqlite3.connect(database)) as connection, connection:
             if require_review:
                 row = connection.execute(
@@ -225,14 +250,16 @@ def claim(database, version, *, require_review):
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS iterations (version TEXT PRIMARY KEY)"
             )
-            completed = connection.execute(
-                "SELECT 1 FROM iterations WHERE version = ?", (version,)
-            ).fetchone() is not None
+            completed = (
+                connection.execute(
+                    "SELECT 1 FROM iterations WHERE version = ?", (version,)
+                ).fetchone()
+                is not None
+            )
         yield not completed
         if not completed:
             with closing(sqlite3.connect(database)) as connection, connection:
                 connection.execute("INSERT INTO iterations VALUES (?)", (version,))
-
 
 
 def publish(candidate, report, api, container, image, verify_api=None, bucket=None):
@@ -416,7 +443,9 @@ if __name__ == "__main__":
                     f"iteration=not_triggered observed_version={args.observed_version}"
                 )
                 parser.exit()
-        with claim(args.database, args.observed_version, require_review=not args.cloud) as acquired:
+        with claim(
+            args.database, args.observed_version, require_review=not args.cloud
+        ) as acquired:
             if acquired:
                 print(
                     f"iteration=started observed_version={args.observed_version} "
@@ -424,6 +453,9 @@ if __name__ == "__main__":
                     flush=True,
                 )
                 train(args.candidate_version, args.api, args.output)
+                record_training(
+                    args.output, args.observed_version, args.candidate_version
+                )
                 candidate = args.output / args.candidate_version
                 passed = compare(
                     candidate,

@@ -74,8 +74,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: comparison-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.PIAF_OUTPUT }}/comparison.json
+          name: model-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.PIAF_OUTPUT }}/training.json
+            ${{ env.PIAF_OUTPUT }}/comparison.json
+            ${{ env.PIAF_OUTPUT }}/${{ env.CANDIDATE }}
           if-no-files-found: ignore
       - name: Publish, verify inference, restore on failure
         if: steps.validate.outputs.publish == 'true'

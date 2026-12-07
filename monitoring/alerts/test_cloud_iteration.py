@@ -6,10 +6,31 @@ from unittest.mock import MagicMock, patch
 from urllib.error import URLError
 
 from dispatch_webhook import dispatch
-from model_iteration import claim, predict, publish
+from model_iteration import claim, predict, publish, record_training
 
 
 class CloudIterationTest(TestCase):
+    def test_training_evidence_links_the_alert_to_saved_artifacts(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkpoint = root / "outputs" / "distill"
+            checkpoint.mkdir(parents=True)
+            (checkpoint / "model.pt").write_bytes(b"trained weights")
+            (checkpoint / "model.json").write_text('{"run_id": "real-run-id"}')
+            candidate = root / "0.1.2"
+            candidate.mkdir()
+            (candidate / "manifest.json").write_text(
+                '{"files": [{"name": "classifier.tflite"}]}'
+            )
+            with patch("model_iteration.MODELLING", root):
+                record_training(root, "0.1.1", "0.1.2")
+            proof = json.loads((root / "training.json").read_text())
+            self.assertEqual(proof["observed_version"], "0.1.1")
+            self.assertEqual(proof["candidate_version"], "0.1.2")
+            self.assertEqual(proof["mlflow_run_id"], "real-run-id")
+            self.assertEqual(len(proof["checkpoint_sha256"]), 64)
+            self.assertEqual(proof["artifacts"], [{"name": "classifier.tflite"}])
+
     def test_inference_supports_detector_nchw_and_classifier_nhwc(self):
         for shape in ((1, 3, 512, 512), (1, 224, 224, 3)):
             with self.subTest(shape=shape):
@@ -22,11 +43,21 @@ class CloudIterationTest(TestCase):
                 interpreter = MagicMock()
                 interpreter.Interpreter.return_value = runtime
                 pixels = numpy.asarray.return_value.__getitem__.return_value.__truediv__.return_value
-                with patch.dict("sys.modules", {
-                    "numpy": numpy, "PIL": MagicMock(),
-                    "ai_edge_litert": MagicMock(), "ai_edge_litert.interpreter": interpreter,
-                }):
-                    predict(Path("release"), {"files": [{"name": "model.tflite"}]}, Path("photo"), 1)
+                with patch.dict(
+                    "sys.modules",
+                    {
+                        "numpy": numpy,
+                        "PIL": MagicMock(),
+                        "ai_edge_litert": MagicMock(),
+                        "ai_edge_litert.interpreter": interpreter,
+                    },
+                ):
+                    predict(
+                        Path("release"),
+                        {"files": [{"name": "model.tflite"}]},
+                        Path("photo"),
+                        1,
+                    )
                 if shape[1] == 3:
                     pixels.transpose.assert_called_once_with(0, 3, 1, 2)
                     expected = pixels.transpose.return_value
@@ -62,20 +93,28 @@ class CloudIterationTest(TestCase):
     def test_completed_version_is_not_repeated(self):
         with TemporaryDirectory() as directory:
             database = Path(directory) / "iterations.db"
-            for version, expected in (("1.2.3", True), ("1.2.3", False), ("1.2.4", True)):
+            for version, expected in (
+                ("1.2.3", True),
+                ("1.2.3", False),
+                ("1.2.4", True),
+            ):
                 with claim(database, version, require_review=False) as acquired:
                     self.assertEqual(acquired, expected)
 
     def test_failed_iteration_can_retry_and_parallel_iteration_is_refused(self):
         with TemporaryDirectory() as directory:
             database = Path(directory) / "iterations.db"
-            with self.assertRaisesRegex(RuntimeError, "Training failed"):
-                with claim(database, "1.2.3", require_review=False) as acquired:
-                    self.assertTrue(acquired)
-                    with self.assertRaisesRegex(ValueError, "Another model iteration"):
-                        with claim(database, "1.2.4", require_review=False):
-                            self.fail("Concurrent training must not start")
-                    raise RuntimeError("Training failed")
+            with (
+                self.assertRaisesRegex(RuntimeError, "Training failed"),
+                claim(database, "1.2.3", require_review=False) as acquired,
+            ):
+                self.assertTrue(acquired)
+                with (
+                    self.assertRaisesRegex(ValueError, "Another model iteration"),
+                    claim(database, "1.2.4", require_review=False),
+                ):
+                    self.fail("Concurrent training must not start")
+                raise RuntimeError("Training failed")
             with claim(database, "1.2.3", require_review=False) as acquired:
                 self.assertTrue(acquired)
 
@@ -91,8 +130,10 @@ class CloudIterationTest(TestCase):
                 "assert context.__enter__(); print('ready', flush=True); time.sleep(30)"
             )
             process = subprocess.Popen(
-                [sys.executable, "-c", code], cwd=Path(__file__).parent,
-                stdout=subprocess.PIPE, text=True,
+                [sys.executable, "-c", code],
+                cwd=Path(__file__).parent,
+                stdout=subprocess.PIPE,
+                text=True,
             )
             try:
                 self.assertEqual(process.stdout.readline().strip(), "ready")
