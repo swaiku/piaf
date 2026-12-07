@@ -17,7 +17,7 @@ import mlflow
 import numpy as np
 import pandas as pd
 import yaml
-from train_detector import EXPERIMENT, ROOT, pick_device, predict_split
+from train_detector import EXPERIMENT, ROOT, lineage, pick_device, predict_split
 
 sys.path.insert(0, str(ROOT / "src"))
 from metrics.counting import count_metrics
@@ -112,11 +112,14 @@ def main():
     METRICS_JSON.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
 
-    # into the run of the training that made this model
+    # its own run, like eval_detector: the training run may live in another machine's mlflow.db
     os.environ.setdefault("MLFLOW_TRACKING_URI", f"sqlite:///{ROOT / 'mlflow.db'}")
     mlflow.set_tracking_uri(os.environ["MLFLOW_TRACKING_URI"])
     mlflow.set_experiment(EXPERIMENT)
-    with mlflow.start_run(run_id=info["mlflow_run_id"]):
+    with mlflow.start_run(run_name="choose_threshold"):
+        mlflow.set_tags(
+            {"stage": "choose_threshold", "train_run_id": info["mlflow_run_id"], **lineage()}
+        )
         mlflow.log_metrics({f"valid_{k}": v for k, v in chosen.items()})
         mlflow.log_artifact(str(MODEL_DIR / "model.json"))
         mlflow.log_artifact(str(MODEL_DIR / "threshold_sweep_valid.json"))
