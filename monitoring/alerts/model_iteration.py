@@ -1,6 +1,7 @@
 """Train and compare a PIAF candidate against the active release on one runner."""
 
 import argparse
+from contextlib import contextmanager
 import json
 import sqlite3
 import subprocess
@@ -109,10 +110,18 @@ def predict(folder, manifest, image_path, repeats):
         model = Interpreter(model_path=str(folder / artifact["name"]), num_threads=1)
         model.allocate_tensors()
         input_tensor = model.get_input_details()[0]
-        _, height, width, channels = input_tensor["shape"]
-        if channels != 3 or input_tensor["dtype"] != np.float32:
+        shape = tuple(input_tensor["shape"])
+        if len(shape) != 4 or shape[0] != 1 or input_tensor["dtype"] != np.float32:
             raise ValueError("Expected the project's RGB float32 model input")
+        if shape[1] == 3:
+            height, width = shape[2:]
+        elif shape[3] == 3:
+            height, width = shape[1:3]
+        else:
+            raise ValueError("Expected three RGB channels")
         pixels = np.asarray(image.resize((width, height)), dtype=np.float32)[None] / 255
+        if shape[1] == 3:
+            pixels = pixels.transpose(0, 3, 1, 2)
         model.set_tensor(input_tensor["index"], pixels)
         model.invoke()
         runtimes.append(model)
@@ -195,26 +204,35 @@ def verify(api, version, image):
         )
 
 
+@contextmanager
 def claim(database, version, *, require_review):
+    import fcntl
     from contextlib import closing
 
-    with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute("BEGIN IMMEDIATE")
-        if require_review:
-            row = connection.execute(
-                "SELECT status FROM reviews WHERE model_version = ?", (version,)
-            ).fetchone()
-            if row != ("pending",):
-                raise ValueError(f"{version}: expected a pending feedback review")
-        connection.execute(
-            "CREATE TABLE IF NOT EXISTS iterations (version TEXT PRIMARY KEY)"
-        )
-        return (
+    # One runner uses this persistent state directory; process death releases the lock.
+    with Path(str(database) + ".lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("Another model iteration is running; retry later") from None
+        with closing(sqlite3.connect(database)) as connection, connection:
+            if require_review:
+                row = connection.execute(
+                    "SELECT status FROM reviews WHERE model_version = ?", (version,)
+                ).fetchone()
+                if row != ("pending",):
+                    raise ValueError(f"{version}: expected a pending feedback review")
             connection.execute(
-                "INSERT INTO iterations VALUES (?) ON CONFLICT DO NOTHING", (version,)
-            ).rowcount
-            == 1
-        )
+                "CREATE TABLE IF NOT EXISTS iterations (version TEXT PRIMARY KEY)"
+            )
+            completed = connection.execute(
+                "SELECT 1 FROM iterations WHERE version = ?", (version,)
+            ).fetchone() is not None
+        yield not completed
+        if not completed:
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute("INSERT INTO iterations VALUES (?)", (version,))
+
 
 
 def publish(candidate, report, api, container, image, verify_api=None, bucket=None):
@@ -398,24 +416,23 @@ if __name__ == "__main__":
                     f"iteration=not_triggered observed_version={args.observed_version}"
                 )
                 parser.exit()
-        if claim(args.database, args.observed_version, require_review=not args.cloud):
-            print(
-                f"iteration=started observed_version={args.observed_version} "
-                f"candidate_version={args.candidate_version}",
-                flush=True,
-            )
-            train(args.candidate_version, args.api, args.output)
-            candidate = args.output / args.candidate_version
-            raise SystemExit(
-                0
-                if compare(
+        with claim(args.database, args.observed_version, require_review=not args.cloud) as acquired:
+            if acquired:
+                print(
+                    f"iteration=started observed_version={args.observed_version} "
+                    f"candidate_version={args.candidate_version}",
+                    flush=True,
+                )
+                train(args.candidate_version, args.api, args.output)
+                candidate = args.output / args.candidate_version
+                passed = compare(
                     candidate,
                     args.active,
                     args.image,
                     args.output / "comparison.json",
                 )
-                else 1
-            )
+        if acquired:
+            raise SystemExit(0 if passed else 1)
         print(f"iteration=already_exists observed_version={args.observed_version}")
     else:
         publish(
