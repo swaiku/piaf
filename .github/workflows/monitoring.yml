@@ -1,0 +1,41 @@
+name: Monitoring checks
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'monitoring/alerts/**'
+      - 'monitoring/simulator/**'
+      # The feedback exporter reads the events table created by the API store.
+      - 'pigeon-api/src/pigeon_api/store.py'
+      - '.github/workflows/monitoring.yml'
+  push:
+    branches: [develop, main]
+    paths:
+      - 'monitoring/alerts/**'
+      - 'monitoring/simulator/**'
+      - 'pigeon-api/src/pigeon_api/store.py'
+      - '.github/workflows/monitoring.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  monitoring:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.21'
+      - name: Test the feedback exporter and the review CLI
+        run: uv run --no-project --python 3.12 python -m unittest discover -s monitoring/alerts -v
+      - name: Check and test the review rules
+        run: |
+          for command in "check rules feedback.rules.yml" "test rules feedback.rules.test.yml"; do
+            docker run --rm -v "$PWD/monitoring/alerts:/w:ro" -w /w --entrypoint promtool \
+              prom/prometheus:v3.13.5 $command
+          done
+      - name: Test the simulator
+        working-directory: monitoring/simulator
+        run: uv run --frozen --python 3.12 python -m unittest discover -v
