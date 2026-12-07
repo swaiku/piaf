@@ -37,6 +37,9 @@ def evaluate(url, version, simulation):
         "outcome" not in row["metric"] and row["value"][1] == "1" for row in rows
     ):
         raise ValueError("Prometheus has no healthy piaf-feedback exporter")
+    instances = {row["metric"].get("instance") for row in rows if "outcome" in row["metric"]}
+    if len(instances) > 1:
+        raise ValueError(f"Several exporters report version {version!r}: {sorted(instances)}")
     counts = {
         row["metric"]["outcome"]: int(row["value"][1])
         for row in rows if "outcome" in row["metric"]

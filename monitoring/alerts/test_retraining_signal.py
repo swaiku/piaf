@@ -30,6 +30,15 @@ class RetrainingSignalTest(unittest.TestCase):
                 self.assertIs(result["volume_ready"], bool(ready))
                 self.assertIs(result["request_review"], bool(review))
 
+    def test_rejects_several_exporters_for_one_version(self):
+        rows = [sample(1, job="piaf-feedback", instance="a")] + [
+            sample(10, job="piaf-feedback", instance=instance, outcome="agree") for instance in "ab"
+        ]
+        response = io.BytesIO(json.dumps({"data": {"result": rows}}).encode())
+        with patch("retraining_signal.urlopen", return_value=response):
+            with self.assertRaisesRegex(ValueError, "Several exporters"):
+                evaluate("http://localhost:9090", "1.2.0", None)
+
     def test_live_health_is_distinct_from_no_feedback(self):
         for up in (0, 1):
             with self.subTest(up=up):
