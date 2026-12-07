@@ -43,10 +43,23 @@ PIAF uses distillation to improve quality, size, and speed on phones. The course
 
 ### Minimum local demonstration: verify the review signal
 
-With Docker Desktop running, paste this block from `workspace` or `_piaf`. It verifies the signal in Prometheus. Review creation and the release workflow are pending.
+With Docker running, paste one of these blocks from the repository root. It verifies the signal in Prometheus. Review creation and the release workflow are pending.
+
+```bash
+compose=monitoring/docker-compose.local.yml
+docker compose -f "$compose" up -d --wait prometheus &&
+docker compose -f "$compose" build simulator &&
+for scenario in normal degraded; do
+    run=$(docker compose -f "$compose" run --rm -T --no-deps simulator \
+        python monitoring/simulator/history.py --quality "$scenario") &&
+    python3 monitoring/alerts/retraining_signal.py 0.0.0-sim.1 --simulation "$run" ||
+    { echo "Failed: $scenario" >&2; break; }
+done
+```
+
+On Windows, the same in PowerShell:
 
 ```powershell
-if (Test-Path .\_piaf\monitoring\docker-compose.local.yml) { Set-Location .\_piaf }
 $compose = 'monitoring/docker-compose.local.yml'
 docker compose -f $compose up -d --wait prometheus
 if ($LASTEXITCODE) { throw 'Prometheus did not start. Check Docker Desktop with docker info.' }
@@ -66,7 +79,11 @@ foreach ($scenario in 'normal', 'degraded') {
 - Normal, **4/40 (10%)** → `Decision: no review needed`.
 - Degraded, **12/40 (30%)** → `Decision: review recommended`.
 
-Inspect the [`piaf:feedback_review_decision` series in Prometheus](http://127.0.0.1:9090/graph?g0.expr=piaf%3Afeedback_review_decision) and compare the two `quality-*` instances. Run `python -m unittest discover -s monitoring/alerts` to check how the CLI reads rule results and handles an unavailable exporter.
+Inspect the [`piaf:feedback_review_decision` series in Prometheus](http://127.0.0.1:9090/graph?g0.expr=piaf%3Afeedback_review_decision) and compare the two `quality-*` instances. Run `python -m unittest discover -s monitoring/alerts` to test the exporter's SQL and how the CLI reads rule results. Test the thresholds of the rules themselves with promtool:
+
+```bash
+docker run --rm -v "$PWD/monitoring/alerts:/w:ro" -w /w --entrypoint promtool prom/prometheus:v3.13.5 test rules feedback.rules.test.yml
+```
 
 ### Live feedback
 
