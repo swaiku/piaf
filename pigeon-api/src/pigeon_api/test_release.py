@@ -83,9 +83,10 @@ def publish_and_verify(root, version):
     """Switch the test API to a fixture and verify its manifest and downloads."""
     import fcntl
 
-    if os.environ.get("PIAF_API_KEY") != "piaf-review-test" or os.environ.get(
-        "PIAF_ALLOW_TEST_RELEASES"
-    ) != "1":
+    if (
+        os.environ.get("PIAF_API_KEY") != "piaf-review-test"
+        or os.environ.get("PIAF_ALLOW_TEST_RELEASES") != "1"
+    ):
         raise ValueError("This command requires the isolated PIAF review API")
     check_test_version(version)
     root = Path(root)

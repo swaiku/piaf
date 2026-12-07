@@ -50,3 +50,7 @@ jobs:
           version=$(sed -n 's/^degraded | model_version=//p' "$RUNNER_TEMP/review-output.txt")
           uv run --no-project --python 3.12 python monitoring/alerts/review_release.py approve "$version" --database "$database" --candidate 0.0.0-test.2
           curl --fail --silent 'http://127.0.0.1:18000/models/latest?app_version=0.3.0' | jq -e '.version == "0.0.0-test.2"'
+          uv run --no-project --python 3.12 python monitoring/alerts/verify_review.py --database "$database" | tee "$RUNNER_TEMP/review-output.txt"
+          version=$(sed -n 's/^degraded | model_version=//p' "$RUNNER_TEMP/review-output.txt")
+          uv run --no-project --python 3.12 python monitoring/alerts/review_release.py reject "$version" --database "$database"
+          curl --fail --silent 'http://127.0.0.1:18000/models/latest?app_version=0.3.0' | jq -e '.version == "0.0.0-test.2"'
