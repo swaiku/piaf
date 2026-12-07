@@ -1,0 +1,30 @@
+[project]
+name = "pigeon-predictor"
+version = "0.1.0"
+description = "Counts and names the pigeons of a photo with a piaf release, as the app does"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.0",
+    "pillow>=10.4",
+    "opencv-python-headless>=4.10",
+    "ai-edge-litert>=1.2",
+]
+
+[project.scripts]
+pigeon-predictor = "pigeon_predictor.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.9,<1"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pigeon_predictor"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
