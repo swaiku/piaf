@@ -12,6 +12,8 @@ Run this command from the repository root:
 docker compose -f monitoring/docker-compose.local.yml up -d --build --wait
 ```
 
+**Verify** — the command exits with code `0`. [API health](http://127.0.0.1:8000/health) responds with HTTP `200`, and the simulator opens at the address below.
+
 - [Simulator](http://127.0.0.1:8501)
 - [Grafana dashboards](http://127.0.0.1:3000/dashboards)
 - [Prometheus](http://127.0.0.1:9090)
@@ -27,7 +29,103 @@ To load the same demo from PowerShell:
 docker compose -f monitoring/docker-compose.local.yml exec -T simulator python monitoring/simulator/history.py
 ```
 
+**Expected output** — one line in the form `<photos> photos | <start> / <end> | history-<id>`. The photo count is positive. Use the printed instance ID in the Prometheus query below.
+
 The model dashboards open on `piaf-simulator` while the mobile app is unavailable. The **Source** selector also offers `piaf-api` to view accepted telemetry.
+
+## Vérifier le simulateur dans le cloud
+
+Depuis ton ordinateur, ouvre un tunnel vers la VM en marche. Garde ce terminal ouvert pendant le test.
+
+```powershell
+gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a --ssh-flag="-L 18501:127.0.0.1:8501" --ssh-flag="-L 19090:127.0.0.1:9090"
+```
+
+**À vérifier** — la commande ouvre un terminal SSH sur la VM. Le [simulateur](http://127.0.0.1:18501/) et [Prometheus](http://127.0.0.1:19090/graph) s’ouvrent dans ton navigateur tant que le tunnel est actif.
+
+1. Ouvre [le simulateur cloud](http://127.0.0.1:18501/). Garde les réglages par défaut et clique sur **Simuler dans Prometheus**. Le message vert indique le nombre de photos simulées sur 24 heures.
+2. Clique sur **Voir cette simulation dans Grafana**. Vérifie la source `piaf-simulator`, l’instance `history-…` et des données dans les dashboards d’usage, de latence et de qualité des prédictions.
+3. Dans [Prometheus sur la VM](http://127.0.0.1:19090/graph), exécute la requête ci-dessous en remplaçant `history-…` par l’instance affichée dans Grafana. Le résultat doit être une valeur positive pour ce run. Le même contrôle fonctionne en [local](http://127.0.0.1:9090/graph).
+
+```promql
+sum(piaf_model_inference_duration_seconds_count{job="piaf-simulator",instance="history-…"})
+```
+
+**Résultat attendu** — une seule valeur numérique strictement positive. Si Prometheus affiche un résultat vide, vérifie l’identifiant du run et utilise la vue **Table** juste après la simulation.
+
+Ce test vérifie le trajet simulateur → Prometheus → Grafana. Pour tester la décision de revue avec des corrections simulées, utilise la procédure locale ci-dessous. Le [déploiement cloud actuel](CLOUD.md) doit encore intégrer l’exporteur et la règle de revue.
+
+## Matched user corrections indicate when a deployed pigeon classifier needs review
+
+PIAF uses distillation to improve quality, size, and speed on phones. The course asks us to demonstrate progress across model iterations with a working end-to-end prototype.
+
+- **Before: check that monitoring works.** A simulated run sent usage, latency, and prediction metrics to Prometheus. The deployed Grafana dashboards displayed them.
+- **Now: evaluate the signal automatically.** Local Prometheus evaluates the [versioned rule](alerts/feedback.rules.yml) every five seconds so the demo responds quickly. It recommends a review at **20% disagreement** with **at least 30 matched objects in 7 days**. Only live feedback can fire `PiafModelFeedbackReview`. The cloud deployment cadence is still to be decided.
+- **Next: automate one model iteration.** Route the alert to one review per flagged version. A reviewer validates the corrections and approves the run. Approval starts the existing DVC distillation and evaluation stages on `develop`. The workflow publishes a versioned candidate and compares it with the active model using the same fixed test set and phone.
+
+**Success criteria.** Normal feedback opens no review. Degraded feedback opens one review, even if the check runs again. Approval starts one run and produces the candidate and comparison. The workflow promotes the candidate only when it meets the release criteria defined in advance. A failed evaluation keeps the active model. If promoted, the next monitoring run identifies the new version.
+
+**Where the rule lives.** [Compose](docker-compose.local.yml) loads the Prometheus rules. The [Python command](alerts/retraining_signal.py) displays their result. Grafana displays metrics. P4 and P3 handle the review. Alert delivery and review creation are pending.
+
+### Minimum local demonstration: verify the review signal
+
+With Docker running, paste one of these blocks from the repository root. They recreate the local Prometheus container so it loads the rule from this checkout, including when an older P4 demo is already running. Review creation and the release workflow are pending.
+
+```bash
+compose=monitoring/docker-compose.local.yml
+docker compose -f "$compose" up -d --wait --force-recreate prometheus &&
+docker compose -f "$compose" build simulator &&
+for scenario in normal degraded; do
+    run=$(docker compose -f "$compose" run --rm -T --no-deps simulator \
+        python monitoring/simulator/history.py --quality "$scenario") &&
+    python3 monitoring/alerts/retraining_signal.py 0.0.0-sim.1 --simulation "$run" ||
+    { echo "Failed: $scenario" >&2; break; }
+done
+```
+
+On Windows, the same in PowerShell:
+
+```powershell
+$compose = 'monitoring/docker-compose.local.yml'
+docker compose -f $compose up -d --wait --force-recreate prometheus
+if ($LASTEXITCODE) { throw 'Prometheus did not start. Check Docker Desktop with docker info.' }
+docker compose -f $compose build simulator
+if ($LASTEXITCODE) { throw 'Simulator build failed.' }
+
+foreach ($scenario in 'normal', 'degraded') {
+    $run = docker compose -f $compose run --rm -T --no-deps simulator python monitoring/simulator/history.py --quality $scenario
+    if ($LASTEXITCODE -or !$run) { throw "Simulation failed: $scenario" }
+    python monitoring/alerts/retraining_signal.py 0.0.0-sim.1 --simulation $run
+    if ($LASTEXITCODE) { throw "Evaluation failed: $scenario" }
+}
+```
+
+**Expected output for both command blocks** — the `quality-…` IDs change each time.
+
+```text
+Model 0.0.0-sim.1 | last 7 days | simulation quality-<normal-id>
+Matched objects: 40
+Disagreements: 4/40 (10.0%)
+Decision: no review needed
+Model 0.0.0-sim.1 | last 7 days | simulation quality-<degraded-id>
+Matched objects: 40
+Disagreements: 12/40 (30.0%)
+Decision: review recommended
+```
+
+Prometheus returns decision `0` for the normal run and `1` for the degraded run.
+
+Inspect the [`piaf:feedback_review_decision` series in Prometheus](http://127.0.0.1:9090/graph?g0.expr=piaf%3Afeedback_review_decision) and compare the two `quality-*` instances. In [Prometheus Alerts](http://127.0.0.1:9090/alerts), verify that neither simulation fires `PiafModelFeedbackReview`. Run `python -m unittest discover -s monitoring/alerts` to test the exporter's SQL and how the CLI reads rule results. Test the thresholds of the rules themselves with promtool:
+
+```bash
+docker run --rm -v "$PWD/monitoring/alerts:/w:ro" -w /w --entrypoint promtool prom/prometheus:v3.13.5 test rules feedback.rules.test.yml
+```
+
+**Expected output** — the Python test suite ends with `OK`, and `promtool` prints `SUCCESS`. Both commands exit with code `0`.
+
+### Live feedback
+
+The local exporter opens the P3 database in read-only mode. Its directory mount allows SQLite to create WAL sidecar files. Run `python monitoring/alerts/retraining_signal.py 1.2.0` with the model version to check the counts in Prometheus. The exporter still needs to be deployed to the cloud VM.
 
 ## Reset local Prometheus history
 

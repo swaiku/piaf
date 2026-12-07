@@ -1,5 +1,6 @@
 """Populate local Prometheus with simulated model metrics."""
 
+import argparse
 import gzip
 import json
 from dataclasses import dataclass
@@ -150,12 +151,43 @@ def load_demo_history(settings: HistorySettings = HistorySettings()):
     return History(instance, start, end, len(events))
 
 
-if __name__ == "__main__":
+def load_quality_scenario(disagreements):
+    # Same gauge as the live exporter, so one rule reads both sources.
+    version = Config().model_version
+    at = str(int(datetime.now(UTC).timestamp()) * 1_000_000_000)
+    points = [
+        {
+            "timeUnixNano": at,
+            "attributes": [string_attribute("model_version", version), string_attribute("outcome", outcome)],
+            "asInt": str(count),
+        }
+        for outcome, count in (("agree", 40 - disagreements), ("disagree", disagreements))
+    ]
+    name = "piaf_quality_feedback_objects_7d"
+    batch = {name: {"name": name, "description": "Matched feedback objects in 7 days", "gauge": {"dataPoints": points}}}
+    instance = f"quality-{uuid4().hex[:12]}"
+    with requests.Session() as session:
+        session.trust_env = False
+        write_batch(session, batch, instance)
+    return instance
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--quality", choices=("normal", "degraded"))
+    args = parser.parse_args()
     try:
+        if args.quality:
+            print(load_quality_scenario(4 if args.quality == "normal" else 12))
+            return
         result = load_demo_history()
-    except RuntimeError as error:
+    except (RuntimeError, requests.RequestException) as error:
         raise SystemExit(str(error)) from error
     print(
         f"{result.photos} photos | {result.start.isoformat()} / "
         f"{result.end.isoformat()} | {result.instance}"
     )
+
+
+if __name__ == "__main__":
+    main()
