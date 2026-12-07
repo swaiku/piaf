@@ -76,7 +76,7 @@ Ouvre une session sur la VM de test PIAF.
 gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a
 ```
 
-Sur la VM, depuis un checkout qui contient cette PR, exécute les commandes suivantes. Le script sur la VM joue le rôle du téléphone. Les appels restent sur la VM et utilisent la pile de test `piaf-review`.
+Sur la VM, depuis un checkout qui contient cette PR, exécute les commandes suivantes. Le script sur la VM joue le rôle du téléphone. Les appels restent sur la VM et utilisent la pile de test `piaf-review`. Le rejeu a été vérifié sur `piaf-platform` avec Python 3.11 et Docker Compose 5.6.1.
 
 ```bash
 docker compose -p piaf-review -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml up -d --build --wait api feedback-exporter prometheus
@@ -99,7 +99,14 @@ disagreements=6/30 alert=firing review=created repeat=already_exists
 PASS
 ```
 
-Pour examiner une demande en dehors du rejeu, passe une version et un chemin de base persistant à [review_request.py](alerts/review_request.py). Le rejeu utilise une base de revue temporaire. La suite de la boucle du schéma passe par la validation humaine, le lancement du job DVC, la publication et la vérification de la version chargée.
+Le rejeu utilise une base de revue temporaire. Pour enregistrer une demande dans un fichier que tu peux consulter ensuite, lance [review_request.py](alerts/review_request.py) avec la version figurant sur l’alerte active et un chemin de base persistant.
+
+```bash
+python3 monitoring/alerts/review_request.py "$VERSION" --prometheus-url http://127.0.0.1:19090 --database reviews.db
+sqlite3 reviews.db 'SELECT model_version, status, evidence FROM reviews;'
+```
+
+Renseigne `VERSION` avec la version affichée par le rejeu dégradé. Une demande créée apparaît avec le statut `pending`. Le champ `evidence` contient les mesures qui ont motivé la revue. La suite de la boucle du schéma passe par la validation humaine, le lancement du job DVC, la publication et la vérification de la version chargée.
 
 ## Matched user corrections indicate when a deployed pigeon classifier needs review
 
