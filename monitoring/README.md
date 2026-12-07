@@ -99,11 +99,38 @@ Le rejeu a passé ces contrôles via l’API de Prometheus sur `piaf-platform` a
 
 1. **Collecter.** Le téléphone analyse une photo et envoie la prédiction à `POST /telemetry`. Quand l’utilisateur corrige une espèce, l’appli envoie le retour associé à `POST /feedback`. L’API enregistre les deux événements dans SQLite.
 2. **Déclencher.** L’exporteur rapproche les prédictions et les retours par version et expose les compteurs sur `/metrics`. Prometheus active `PiafModelFeedbackReview` dès qu’une version cumule au moins 30 objets rapprochés et 20 % de désaccords sur sept jours. Dans Prometheus, la version concernée apparaît avec l’état `firing`.
-3. **Lancer le job.** Alertmanager transmet l’alerte au webhook, le point d’entrée qui reçoit la notification. Le webhook vérifie que les données sont admissibles, puis appelle `workflow_dispatch` pour démarrer un seul run GitHub Actions pour cette version.
-4. **Valider et publier.** Le run entraîne un candidat avec DVC. Il compare sa qualité sur un jeu de test fixe, sa taille et sa latence à celles du modèle actif. Si le candidat satisfait les critères, le job sauvegarde le pointeur de version actif puis publie le candidat. Sinon, la version active reste en place.
+3. **Lancer le job.** Alertmanager transmet l’alerte au webhook, le point d’entrée qui reçoit la notification. Le webhook vérifie que les données sont admissibles, puis appelle `workflow_dispatch` pour démarrer un seul run GitHub Actions pour cette version. L’identifiant du run permet de vérifier le déclenchement.
+4. **Entraîner et valider manuellement.** Le run entraîne un candidat avec DVC et produit un rapport de comparaison sur la qualité, la taille et la latence. Une personne examine ce rapport puis approuve ou refuse la publication. **L’approbation manuelle déclenche la publication** du manifeste et des fichiers. Un refus garde la version active.
 5. **Vérifier.** Un client appelle `GET /models/latest`, charge le modèle, lance une prédiction et vérifie la version effectivement utilisée. Si le contrôle échoue, le job restaure le pointeur précédent. Les nouvelles prédictions alimentent ensuite la surveillance de la version utilisée.
 
 Dans le scénario cible **sans app**, un client sur la VM joue le rôle du téléphone et envoie les deux séries de retours à l’API de test. À 5 désaccords sur 30, aucun run ne démarre. À 6 sur 30, l’alerte devient active et le webhook de test déclenche un seul run pour cette version lorsque les données sont admissibles. Le client final vérifie la version chargée depuis l’API de test.
+
+### Déclencheurs et vérifications des trois parcours
+
+Chaque case indique l’action qui démarre l’étape et le résultat qu’on vérifie. Ce tableau décrit la boucle cible.
+
+| Étape | Local | Cloud avec app | Cloud sans app |
+| --- | --- | --- | --- |
+| Simuler ou collecter | Lancer le script de rejeu. Vérifier 30 prédictions et 30 retours acceptés par l’API par scénario. | Prendre une photo, puis corriger l’espèce dans l’app. Vérifier que l’API reçoit les deux événements liés. | Lancer le client sur la VM. Vérifier les retours de l’API de test pour les scénarios 5/30 et 6/30. |
+| Détecter l’alerte | Démarrer l’exporteur et Prometheus avec Compose. Vérifier `piaf-feedback: UP`, puis `firing` pour la version à 6/30. | Prometheus lit automatiquement `/metrics`. Vérifier `firing` pour la version qui atteint 30 objets et 20 % de désaccords sur sept jours. | Prometheus de test lit `/metrics` sur la VM. Vérifier `firing` à 6/30 et l’absence d’alerte active à 5/30. |
+| Déclencher un job | Le script lit `/api/v1/alerts`. Une alerte active déclenche une exécution locale par version. Vérifier l’identifiant de cette exécution. | Alertmanager appelle le webhook. Si les données sont admissibles, vérifier un seul run GitHub Actions par version, même si l’alerte est renvoyée. | Le webhook de test reçoit l’alerte de la VM. Vérifier zéro run à 5/30 et un seul run de test à 6/30 pour la même version. |
+| Entraîner et valider | L’exécution lance `dvc repro`. Vérifier le candidat et son rapport de qualité, taille et latence. Une personne examine le rapport et décide. | GitHub Actions lance DVC. Le relecteur vérifie le rapport sur le jeu fixe et enregistre sa décision. | Le workflow de test lance DVC. Le relecteur vérifie le rapport du candidat de test et enregistre sa décision. |
+| Publier | Une approbation manuelle publie le manifeste et les fichiers dans l’API locale. Un refus garde la version active. Vérifier la version annoncée par l’API. | Une approbation manuelle déclenche la sauvegarde du pointeur actif et la publication. Un refus garde le pointeur actif. Vérifier la version annoncée. | Une approbation manuelle publie le manifeste et les fichiers dans l’API de test. Un refus garde la version active. Vérifier la version annoncée par l’API de test. |
+| Vérifier la version | Après publication, le client télécharge le modèle, prédit et contrôle la version utilisée. Une erreur fait échouer le test. | Après publication, le client télécharge le modèle, prédit et contrôle la version utilisée. Une erreur fait restaurer le pointeur précédent. | Le client sur la VM télécharge le modèle de test, prédit et contrôle la version utilisée. Une erreur fait restaurer le pointeur de test précédent. |
+
+### Exécuter la validation manuelle de la publication de test
+
+Avec la pile `piaf-review` démarrée, exécute les mêmes commandes en local ou sur la VM. Le rejeu écrit une demande `pending` dans `reviews.db`. Copie la version de la ligne `degraded` dans la commande d’approbation ou de refus.
+
+```bash
+python3 monitoring/alerts/verify_review.py --database reviews.db
+python3 monitoring/alerts/review_release.py approve "$VERSION" --database reviews.db --candidate 0.0.0-test.2
+curl -fsS 'http://127.0.0.1:18000/models/latest?app_version=0.3.0' | jq -r '.version'
+```
+
+Le déclencheur de la publication est la commande `approve` saisie par la personne qui valide. La sortie contient `review=approved` et `published_and_verified=0.0.0-test.2`. La requête renvoie `0.0.0-test.2`. Pour refuser une demande en attente, utilise `review_release.py reject "$VERSION" --database reviews.db`. La sortie indique `review=rejected` et `active=unchanged`.
+
+Ce test utilise les fichiers factices déjà prévus par PIAF. Il vérifie le téléchargement, la taille et le SHA-256 (l’empreinte du contenu) et restaure le pointeur précédent si ce contrôle échoue. La prédiction sur un modèle entraîné appartient au parcours cible du tableau.
 
 ### Sortie attendue en local et sur la VM
 

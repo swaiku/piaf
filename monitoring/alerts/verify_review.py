@@ -1,6 +1,7 @@
 """Replay feedback through a test API and verify the review handoff."""
 
 import argparse
+from contextlib import nullcontext
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -80,9 +81,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api-url", default="http://127.0.0.1:18000")
     parser.add_argument("--prometheus-url", default="http://127.0.0.1:19090")
+    parser.add_argument("--database", type=Path, help="Keep the review for a manual decision")
     args = parser.parse_args()
-    with TemporaryDirectory() as directory:
-        database = Path(directory) / "reviews.db"
+    directory_context = nullcontext(None) if args.database else TemporaryDirectory()
+    with directory_context as directory:
+        database = args.database if directory is None else Path(directory) / "reviews.db"
         verify(args.api_url, args.prometheus_url, database, "normal", 5)
         verify(args.api_url, args.prometheus_url, database, "degraded", 6)
     print("PASS")
