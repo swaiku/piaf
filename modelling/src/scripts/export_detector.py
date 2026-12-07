@@ -6,7 +6,7 @@ an NMS. The float16 variant casts the weights the same way as the classifier
 (`export_student.to_float16`). Static int8 is not tried.
 
 Each variant runs on valid and the frozen test set through the same Ultralytics prediction as
-eval_detector, at the threshold chosen by train_detector. Parity with PyTorch: the share of photos
+eval_detector, at the threshold chosen by choose_threshold. Parity with PyTorch: the share of photos
 with the same count, and the share of boxes found by both at an IoU of at least `box_iou`. Also the
 counting metrics and the file size. Limits in params.yaml (`export_detector`); the test set only reports.
 

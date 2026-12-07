@@ -1,6 +1,6 @@
 """Crop one bird out of each iNaturalist photo for the species classifier (stage `crop_species`).
 
-Settings in params.yaml, the format agreed with P2: a COCO-pretrained detector (class `bird`), the most confident box, a margin, a square crop resized to the classifier input. Writes the crops and their metadata.csv to data/interim/inat_crops/ and a report to metrics/crop_species.json.
+Settings in params.yaml, the format agreed with P2: our fine-tuned detector (outputs/detector, the one the app will run), the most confident box, a margin, a square crop resized to the classifier input. Writes the crops and their metadata.csv to data/interim/inat_crops/ and a report to metrics/crop_species.json.
 
 Run: uv run dvc repro crop_species
 """
@@ -13,7 +13,7 @@ import pandas as pd
 import torch
 import yaml
 from PIL import Image
-from transformers import AutoImageProcessor, AutoModelForObjectDetection
+from ultralytics import YOLO
 
 ROOT = Path(__file__).resolve().parents[2]
 RAW_DIR = ROOT / "data" / "raw" / "inat"
@@ -35,13 +35,9 @@ def square_crop(img, box, margin, size):
     )
 
 
-def best_bird(scores, labels, boxes, bird_class, min_score):
+def best_bird(scores, boxes, min_score):
     """(number of birds, (score, box) of the most confident one or None)."""
-    birds = [
-        (float(s), list(b))
-        for s, label, b in zip(scores, labels, boxes)
-        if int(label) == bird_class and float(s) >= min_score
-    ]
+    birds = [(float(s), list(b)) for s, b in zip(scores, boxes) if float(s) >= min_score]
     return len(birds), max(birds, default=None)
 
 
@@ -56,8 +52,10 @@ def pick_device():
 def main():
     cfg = yaml.safe_load((ROOT / "params.yaml").read_text())["crop_species"]
     device = pick_device()
-    processor = AutoImageProcessor.from_pretrained(cfg["detector"])
-    model = AutoModelForObjectDetection.from_pretrained(cfg["detector"]).eval().to(device)
+    model = YOLO(str(ROOT / cfg["detector"]))
+    # size of train_detector and threshold of choose_threshold: the phone runs the detector with the same
+    info = json.loads((ROOT / cfg["detector"]).with_name("model.json").read_text())
+    imgsz, min_score = info["imgsz"], info["conf_threshold"]
     meta = pd.read_csv(RAW_DIR / "metadata.csv")
 
     # replace the whole folder: the crops always match the current photos and settings
@@ -67,18 +65,8 @@ def main():
     records = []
     for file in meta["file"]:
         img = Image.open(RAW_DIR / file).convert("RGB")
-        with torch.no_grad():
-            out = model(**processor(images=img, return_tensors="pt").to(device))
-        res = processor.post_process_object_detection(
-            out, threshold=cfg["min_score"], target_sizes=[img.size[::-1]]
-        )[0]
-        n_birds, best = best_bird(
-            res["scores"].tolist(),
-            res["labels"].tolist(),
-            res["boxes"].tolist(),
-            cfg["bird_class"],
-            cfg["min_score"],
-        )
+        res = model.predict(img, imgsz=imgsz, conf=min_score, device=device, verbose=False)
+        n_birds, best = best_bird(res[0].boxes.conf.tolist(), res[0].boxes.xyxy.tolist(), min_score)
         rec = {"file": file, "n_birds": n_birds, "crop": None}
         if best:
             score, box = best

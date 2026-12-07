@@ -6,7 +6,7 @@ detector.tflite, classifier.tflite, manifest.json, plus lineage.json. Settings i
 and which exported variant of each model ships.
 
 Everything in the manifest is read from the pipeline, never typed by hand: the class order of the
-classifier, the detector's input size and threshold (train_detector), the abstention threshold
+classifier, the detector's input size (train_detector) and threshold (choose_threshold), the abstention threshold
 (eval_classifier) and the NMS IoU that eval_detector used (Ultralytics' default). Both models take
 RGB in [0, 1]; the classifier's normalization is inside the model.
 
@@ -43,6 +43,7 @@ EXPORTS = {  # role -> (export folder, file prefix, metrics of the export stage)
 TRACED = (
     "prepare_detection_data",
     "train_detector",
+    "choose_threshold",
     "export_detector",
     "prepare_species_data",
     "crop_species",

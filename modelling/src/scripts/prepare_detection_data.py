@@ -1,6 +1,6 @@
 """Clean the RoverPi photos and split them for the detector (stage `prepare_detection_data`).
 
-Settings in params.yaml. Keeps the real photo out of each Roboflow mosaic set, removes duplicates, groups near-copies (the same web photo under several names, burst shots) so a group never spans two splits, splits train/valid/test by pigeon count with a frozen test set, and writes data/processed/detection/ in YOLO format.
+Settings in params.yaml. Also adds the iNaturalist photos boxed by `pseudo_label_inat` to the train split (not the classifier's test or valid photos), so one `bird` class covers doves and `other` too. Keeps the real photo out of each Roboflow mosaic set, removes duplicates, groups near-copies (the same web photo under several names, burst shots) so a group never spans two splits, splits train/valid/test by pigeon count with a frozen test set, and writes data/processed/detection/ in YOLO format.
 
 Run once, to freeze the test set:
 uv run python src/scripts/prepare_detection_data.py --freeze-test
@@ -29,6 +29,9 @@ RAW_DIR = ROOT / "data" / "raw" / "roverpi"
 ORIGINALS_CSV = ROOT / "data" / "curation" / "roverpi_originals.csv"
 TEST_CSV = ROOT / "data" / "curation" / "detection_test_set.csv"
 OUT_DIR = ROOT / "data" / "processed" / "detection"
+INAT_DIR = ROOT / "data" / "raw" / "inat"
+PSEUDO_DIR = ROOT / "data" / "interim" / "inat_pseudo"
+SPECIES_SPLIT_CSV = ROOT / "data" / "processed" / "species" / "split.csv"
 SPLITS = ("train", "valid", "test")
 
 
@@ -238,8 +241,63 @@ def write_yolo(df, raw_dir, out_dir):
     # no `path`: Ultralytics then resolves the splits next to this file, so pass it the
     # absolute path of data.yaml
     data = {"train": "images/train", "val": "images/valid", "test": "images/test"}
-    data["names"] = {0: "pigeon"}
+    data["names"] = {0: "bird"}
     (out_dir / "data.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+
+
+def inat_candidates(species_split, pseudo_dir, valid_fold):
+    """iNaturalist photos of the classifier's train part that have a box.
+
+    Its test and valid photos stay out of the detector: seen by it, their crops would be
+    cleaner than the phone's, and the classifier's scores too good. train_detector also
+    chooses its threshold on the valid photos. Returns the `file` and its pseudo-boxes
+    (YOLO label lines).
+    """
+    s = species_split
+    rows = []
+    for file in s.loc[(s["split"] != "test") & (s["fold"] != valid_fold), "file"]:
+        lines = (pseudo_dir / file).with_suffix(".txt").read_text().split()
+        # 5 numbers per box: `class cx cy w h`
+        boxes = [" ".join(lines[i : i + 5]) for i in range(0, len(lines), 5)]
+        if boxes:
+            rows.append({"file": file, "boxes": boxes})
+    return pd.DataFrame(rows, columns=["file", "boxes"])
+
+
+def add_inat(cfg, valid_fold, roverpi_features, out_dir):
+    """Copy the pseudo-labelled iNaturalist photos into the train split.
+
+    A photo too close to a RoverPi photo is skipped: it could be a copy of a valid or test
+    photo. Returns (metadata rows, report).
+    """
+    cand = inat_candidates(pd.read_csv(SPECIES_SPLIT_CSV), PSEUDO_DIR, valid_fold)
+    features = embed([INAT_DIR / f for f in cand["file"]], cfg["embed_model"])
+    close = (features @ roverpi_features.T).max(axis=1) >= cfg["min_similarity"]
+    kept = cand[~close]
+    rows = []
+    for r in kept.itertuples():
+        source = "inat_" + r.file.replace("/", "_").removesuffix(".jpg")
+        shutil.copyfile(INAT_DIR / r.file, out_dir / "images" / "train" / f"{source}.jpg")
+        (out_dir / "labels" / "train" / f"{source}.txt").write_text("\n".join(r.boxes) + "\n")
+        n = len(r.boxes)
+        rows.append(
+            {
+                "source": source,
+                "file": r.file,
+                "split": "train",
+                "group": source,
+                "n_pigeons": n,
+                "count_bin": count_bin(n, cfg["count_bins"]),
+                "n_boxes_dropped": 0,
+            }
+        )
+    report = {
+        "candidates": len(cand),
+        "near_roverpi_dropped": int(close.sum()),
+        "photos": len(kept),
+        "boxes": sum(r["n_pigeons"] for r in rows),
+    }
+    return pd.DataFrame(rows), report
 
 
 def quality_report(df, excluded, n_images, n_sources, unsure, missing_test, cross_sim):
@@ -273,7 +331,8 @@ def main(argv=None):
         "--freeze-test", action="store_true", help="create data/curation/detection_test_set.csv"
     )
     args = parser.parse_args(argv)
-    cfg = yaml.safe_load((ROOT / "params.yaml").read_text())["prepare_detection_data"]
+    params = yaml.safe_load((ROOT / "params.yaml").read_text())
+    cfg, valid_fold = params["prepare_detection_data"], params["classifier"]["valid_fold"]
 
     images = load_coco(RAW_DIR)
     overrides = (
@@ -320,8 +379,10 @@ def main(argv=None):
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     write_yolo(df, RAW_DIR, OUT_DIR)
+    rover = np.stack([features[s] for s in df["source"]])
+    inat, report["inat"] = add_inat(cfg, valid_fold, rover, OUT_DIR)
     cols = ["source", "file", "split", "group", "n_pigeons", "count_bin", "n_boxes_dropped"]
-    df[cols].to_csv(OUT_DIR / "metadata.csv", index=False)
+    pd.concat([df[cols], inat], ignore_index=True).to_csv(OUT_DIR / "metadata.csv", index=False)
     pd.DataFrame(excluded, columns=["source", "reason"]).to_csv(
         OUT_DIR / "excluded.csv", index=False
     )

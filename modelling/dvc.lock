@@ -116,6 +116,15 @@ stages:
       hash: md5
       md5: 9ebc30f37b481a95959da61725a4ccb5
       size: 6834
+    - path: data/interim/inat_pseudo
+      hash: md5
+      md5: bb1c928741fa51d83c07c5040fc34ed3.dir
+      size: 71706
+      nfiles: 880
+    - path: data/processed/species/split.csv
+      hash: md5
+      md5: 2635f163c496d3a2685d885aa79591cf
+      size: 60901
     - path: data/raw/roverpi
       hash: md5
       md5: 94e3901026c2c79af5e95e4f6eb1d027.dir
@@ -123,14 +132,15 @@ stages:
       nfiles: 957
     - path: src/scripts/prepare_detection_data.py
       hash: md5
-      md5: a3c247b230023c69a185c5f0f6ca31e8
-      size: 14312
+      md5: d007a9ef803c597c39673aa1a674363f
+      size: 17195
     - path: src/scripts/prepare_species_data.py
       hash: md5
       md5: e9f98075a46b8bc0e673b820e78b2b3b
       size: 7837
     params:
       params.yaml:
+        classifier.valid_fold: 0
         prepare_detection_data:
           min_seam_gap: 10
           min_box_size: 2
@@ -147,55 +157,55 @@ stages:
     outs:
     - path: data/processed/detection/data.yaml
       hash: md5
-      md5: a5731360fa684dd3e2bcfae09d549243
-      size: 75
+      md5: dbe1b0498f1c6a867a346763c04ef5bb
+      size: 73
     - path: data/processed/detection/excluded.csv
       hash: md5
       md5: 7d215f0e1e9bc756305e71a360b7fe2e
       size: 957
     - path: data/processed/detection/images
       hash: md5
-      md5: 19352d9671167ad9beccb36c3d55e231.dir
-      size: 13500759
-      nfiles: 325
+      md5: 7d5d1967d4c02eca1d43cfd673738484.dir
+      size: 79668838
+      nfiles: 868
     - path: data/processed/detection/labels
       hash: md5
-      md5: b35d89dc1d3f67943c4c65fcc9ad4e01.dir
-      size: 22382
-      nfiles: 325
+      md5: 459f40a4ac1d82abc0318957db0b0047.dir
+      size: 66044
+      nfiles: 868
     - path: data/processed/detection/metadata.csv
       hash: md5
-      md5: 3ae4a6e6da371c33c77b8dcb87d5823d
-      size: 37720
+      md5: b7dda583ba21c38962dd41d331339abb
+      size: 85666
     - path: data/processed/detection/quality.json
       hash: md5
-      md5: 168e17c43740efbb54634f3b2133b0f4
-      size: 786
+      md5: ced35f8e6babab88e3f5886196ec6b18
+      size: 894
   train_detector:
     cmd: uv run python src/scripts/train_detector.py
     deps:
     - path: data/processed/detection/data.yaml
       hash: md5
-      md5: a5731360fa684dd3e2bcfae09d549243
-      size: 75
+      md5: dbe1b0498f1c6a867a346763c04ef5bb
+      size: 73
     - path: data/processed/detection/images
       hash: md5
-      md5: 19352d9671167ad9beccb36c3d55e231.dir
-      size: 13500759
-      nfiles: 325
+      md5: 7d5d1967d4c02eca1d43cfd673738484.dir
+      size: 79668838
+      nfiles: 868
     - path: data/processed/detection/labels
       hash: md5
-      md5: b35d89dc1d3f67943c4c65fcc9ad4e01.dir
-      size: 22382
-      nfiles: 325
+      md5: 459f40a4ac1d82abc0318957db0b0047.dir
+      size: 66044
+      nfiles: 868
     - path: src/metrics/counting.py
       hash: md5
       md5: 748ea46b4f9490e950277217353ae0f7
       size: 3335
     - path: src/scripts/train_detector.py
       hash: md5
-      md5: 8fa20504efe7370cd3a04d97e192d7e3
-      size: 6977
+      md5: 95f32ca4bbff5bef421d8f44fd1e9e92
+      size: 5969
     params:
       params.yaml:
         train_detector:
@@ -208,13 +218,21 @@ stages:
     outs:
     - path: metrics/train_detector.json
       hash: md5
-      md5: 907faa779c7c1c11bbbd2f834031da6b
-      size: 548
-    - path: outputs/detector
+      md5: 93c46e3adac8a2b35382937c29cfbd05
+      size: 280
+    - path: outputs/detector/best.pt
       hash: md5
-      md5: 59953118300c6804c1955f6c3ef6279a.dir
-      size: 23566685
-      nfiles: 25
+      md5: bd736fe1c8969b7248ba340847c5ea98
+      size: 5446213
+    - path: outputs/detector/run
+      hash: md5
+      md5: 95038e7f99b98311e54148c1335b6cf0.dir
+      size: 18131634
+      nfiles: 22
+    - path: outputs/detector/train.json
+      hash: md5
+      md5: 244567516d8aabdbcde3876036272eea
+      size: 104
   eval_detector:
     cmd: uv run python src/scripts/eval_detector.py
     deps:
@@ -638,3 +656,31 @@ stages:
       md5: 25da0648d6b82a7de7858469162d2b5c.dir
       size: 12070052
       nfiles: 4
+  pseudo_label_inat:
+    cmd: uv run python src/scripts/pseudo_label_inat.py
+    deps:
+    - path: data/raw/inat
+      hash: md5
+      md5: e2190ecc40b1906f650ee915fedef485.dir
+      size: 109385769
+      nfiles: 881
+    - path: src/scripts/pseudo_label_inat.py
+      hash: md5
+      md5: b78696b7a95cae1594209cd1b8343c60
+      size: 3145
+    params:
+      params.yaml:
+        pseudo_label_inat:
+          detector: PekingU/rtdetr_r18vd
+          bird_class: 14
+          min_score: 0.3
+    outs:
+    - path: data/interim/inat_pseudo
+      hash: md5
+      md5: bb1c928741fa51d83c07c5040fc34ed3.dir
+      size: 71706
+      nfiles: 880
+    - path: metrics/pseudo_label_inat.json
+      hash: md5
+      md5: c38fdc532a14150ceeb10479cad85af8
+      size: 165
