@@ -70,18 +70,30 @@ python monitoring/alerts/verify_review.py
 
 ### Cloud sans application
 
-Ouvre une session sur la VM de test PIAF.
+Ouvre une session sur la VM PIAF. Le tunnel rend le Prometheus de test accessible depuis ton navigateur.
 
 ```powershell
-gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a
+gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a --ssh-flag="-L 29090:127.0.0.1:19090"
 ```
 
-Sur la VM, depuis un checkout qui contient cette PR, exécute les commandes suivantes. Le script sur la VM joue le rôle du téléphone. Les appels restent sur la VM et utilisent la pile de test `piaf-review`. Le rejeu a été vérifié sur `piaf-platform` avec Python 3.11 et Docker Compose 5.6.1.
+**Préparer.** Sur la VM, depuis un checkout qui contient cette PR, lance la commande suivante. Elle démarre l’API de test, l’exporteur qui lit sa base SQLite et le Prometheus qui charge la règle `PiafModelFeedbackReview`.
 
 ```bash
 docker compose -p piaf-review -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml up -d --build --wait api feedback-exporter prometheus
+docker compose -p piaf-review -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml ps
+```
+
+Les trois services doivent être démarrés. Dans [Prometheus → Targets](http://127.0.0.1:29090/targets), vérifie que `piaf-feedback` est `UP`. Cela confirme que Prometheus arrive à lire le point d’accès `/metrics` de l’exporteur.
+
+**Déclencher.** Toujours sur la VM, lance le client de test. Il joue le rôle du téléphone. Dans chaque scénario, il envoie 30 prédictions puis 30 retours associés à l’API, qui les stocke dans SQLite. Le sixième désaccord du scénario dégradé atteint le seuil de 20 % pour cette version.
+
+```bash
 python3 monitoring/alerts/verify_review.py
 ```
+
+**Vérifier.** Attends `PASS`. Dans [Prometheus → Alerts](http://127.0.0.1:29090/alerts), ouvre `PiafModelFeedbackReview` et retrouve la `model_version` imprimée sur la ligne `degraded`. Elle doit être `firing`. La version de la ligne `normal` ne doit pas apparaître parmi les alertes actives. Dans le terminal, `review=created repeat=already_exists` confirme qu’une deuxième vérification ne crée pas de doublon.
+
+Le rejeu a passé ces contrôles via l’API de Prometheus sur `piaf-platform` avec Python 3.11 et Docker Compose 5.6.1. Le webhook vers GitHub Actions et le lancement de DVC correspondent à l’étape suivante du schéma.
 
 ### Sortie attendue en local et sur la VM
 
