@@ -24,11 +24,21 @@ def write(path, document):
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
 
 
-def train(version, base_url, output):
+def train(version, base_url, output, *, observed_version=None):
     def run(*args):
         subprocess.run(["uv", "run", "--no-sync", *args], cwd=MODELLING, check=True)
 
     run("dvc", "repro", "--force", "--single-item", "distill_student")
+    if observed_version is not None:
+        output.mkdir(parents=True, exist_ok=True)
+        write(
+            output / "distillation.json",
+            distillation_evidence(observed_version, version),
+        )
+        print(
+            f"distillation=completed evidence={output / 'distillation.json'}",
+            flush=True,
+        )
     run("dvc", "repro", "eval_classifier", "export_student", "export_detector")
     run(
         "python",
@@ -44,25 +54,26 @@ def train(version, base_url, output):
     print(f"candidate={output / version}", flush=True)
 
 
-def record_training(output, observed_version, candidate_version):
+def distillation_evidence(observed_version, candidate_version):
     checkpoint = MODELLING / "outputs" / "distill" / "model.pt"
     model = read(checkpoint.with_name("model.json"))
-    candidate = output / candidate_version
-    manifest = read(candidate / "manifest.json")
     with checkpoint.open("rb") as stream:
         checkpoint_hash = hashlib.file_digest(stream, "sha256").hexdigest()
-    write(
-        output / "training.json",
-        {
-            "observed_version": observed_version,
-            "candidate_version": candidate_version,
-            "mlflow_run_id": model["run_id"],
-            "checkpoint_sha256": checkpoint_hash,
-            "artifacts": manifest["files"],
-        },
-    )
+    return {
+        "observed_version": observed_version,
+        "candidate_version": candidate_version,
+        "mlflow_run_id": model["run_id"],
+        "checkpoint_sha256": checkpoint_hash,
+    }
+
+
+def record_training(output, observed_version, candidate_version):
+    receipt = distillation_evidence(observed_version, candidate_version)
+    manifest = read(output / candidate_version / "manifest.json")
+    receipt["artifacts"] = manifest["files"]
+    write(output / "training.json", receipt)
     print(
-        f"iteration=trained mlflow_run_id={model['run_id']} evidence={output / 'training.json'}",
+        f"iteration=trained mlflow_run_id={receipt['mlflow_run_id']} evidence={output / 'training.json'}",
         flush=True,
     )
 
@@ -452,7 +463,12 @@ if __name__ == "__main__":
                     f"candidate_version={args.candidate_version}",
                     flush=True,
                 )
-                train(args.candidate_version, args.api, args.output)
+                train(
+                    args.candidate_version,
+                    args.api,
+                    args.output,
+                    observed_version=args.observed_version,
+                )
                 record_training(
                     args.output, args.observed_version, args.candidate_version
                 )

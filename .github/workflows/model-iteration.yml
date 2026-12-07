@@ -76,6 +76,7 @@ jobs:
         with:
           name: model-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
+            ${{ env.PIAF_OUTPUT }}/distillation.json
             ${{ env.PIAF_OUTPUT }}/training.json
             ${{ env.PIAF_OUTPUT }}/comparison.json
             ${{ env.PIAF_OUTPUT }}/${{ env.CANDIDATE }}
