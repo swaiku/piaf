@@ -130,7 +130,7 @@ export_detector:
 build_release:
   version: 0.1.0 # SemVer of the release
   min_app_version: 0.3.0 # oldest app that can read it; to confirm with the app (the first one with a model runtime)
-  base_url: https://piaf.example.org/api # pigeon-api's public base, file URLs are <base_url>/releases/<version>/<name>; to set with P3
+  base_url: https://34.65.231.87/api # pigeon-api's public base, file URLs are <base_url>/releases/<version>/<name>; the API's IP until it has a domain
   variants: # which exported model ships (stages export_detector and export_student)
     detector: float16
     classifier: float16

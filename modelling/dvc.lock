@@ -628,13 +628,13 @@ stages:
         build_release:
           version: 0.1.0
           min_app_version: 0.3.0
-          base_url: https://piaf.example.org/api
+          base_url: https://34.65.231.87/api
           variants:
             detector: float16
             classifier: float16
     outs:
     - path: outputs/release
       hash: md5
-      md5: dd4f2ff8cdd2641fa1b5dab28397cc25.dir
-      size: 12070060
+      md5: 25da0648d6b82a7de7858469162d2b5c.dir
+      size: 12070052
       nfiles: 4
