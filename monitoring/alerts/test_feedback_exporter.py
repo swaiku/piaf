@@ -15,6 +15,7 @@ def ago(days):
 
 class FeedbackExporterTest(unittest.TestCase):
     def count(self, *events):
+        """Each event is (occurred days ago, received days ago, corrected class or None for bad JSON[, object])."""
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "events.db"
             with closing(sqlite3.connect(database)) as db, db:
@@ -23,13 +24,13 @@ class FeedbackExporterTest(unittest.TestCase):
                     " received_at, model_version, payload, reconciliation)"
                 )
                 for occurred, received, corrected, *rest in events:
-                    payload = {
+                    payload = "{" if corrected is None else json.dumps({
                         "object_id": rest[0] if rest else "o1", "predicted_class": "wood pigeon",
                         "predicted_abstained": False, "corrected_class": corrected,
-                    }
+                    })
                     db.execute(
                         "INSERT INTO events VALUES ('feedback', 'i', 'p', ?, ?, '1.2.0', ?, 'matched')",
-                        (ago(occurred), ago(received), json.dumps(payload)),
+                        (ago(occurred), ago(received), payload),
                     )
             body = metrics(database).decode()
         return {
@@ -52,6 +53,18 @@ class FeedbackExporterTest(unittest.TestCase):
         self.assertEqual(
             self.count((10, 10, "collared dove"), (1, 1, "wood pigeon", "o2")),
             {"agree": 1, "disagree": 0},
+        )
+
+    def test_future_edit_does_not_fall_back_to_an_older_answer(self):
+        self.assertEqual(
+            self.count((2, 2, "collared dove"), (-1, 1, "wood pigeon"), (1, 1, "wood pigeon", "o2")),
+            {"agree": 1, "disagree": 0},
+        )
+
+    def test_malformed_payload_is_skipped(self):
+        self.assertEqual(
+            self.count((1, 1, None, "o0"), (1, 1, "collared dove")),
+            {"agree": 0, "disagree": 1},
         )
 
 

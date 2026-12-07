@@ -23,12 +23,21 @@ def metrics(database):
                        ) AS position
                 FROM events
                 WHERE kind = 'feedback' AND reconciliation = 'matched'
-                  AND json_extract(payload, '$.predicted_abstained') = 0
-                  AND julianday(occurred_at) <= julianday('now')
+                  -- An event occurs before it is received, so predictions without a recent
+                  -- reception cannot have an edit in the window: skip their JSON.
+                  AND (install_id, prediction_id) IN (
+                      SELECT install_id, prediction_id FROM events
+                      WHERE kind = 'feedback'
+                        AND julianday(received_at) > julianday('now', '-7 days')
+                  )
+                  -- CASE guarantees one malformed payload is skipped instead of failing the scrape.
+                  AND CASE WHEN json_valid(payload)
+                      THEN json_extract(payload, '$.predicted_abstained') END = 0
             )
             SELECT model_version, count(*) - sum(disagrees), sum(disagrees)
             FROM feedback
-            WHERE position = 1 AND occurred > julianday('now', '-7 days')
+            WHERE position = 1
+              AND occurred > julianday('now', '-7 days') AND occurred <= julianday('now')
             GROUP BY model_version
         """).fetchall()
     name = "piaf_quality_feedback_objects_7d"
