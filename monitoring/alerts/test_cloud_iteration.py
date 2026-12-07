@@ -6,10 +6,25 @@ from unittest.mock import MagicMock, patch
 from urllib.error import URLError
 
 from dispatch_webhook import dispatch
-from model_iteration import claim, predict, publish, record_training
+from model_iteration import claim, export_candidate, predict, publish, record_training
 
 
 class CloudIterationTest(TestCase):
+    def test_export_keeps_upstream_dvc_stages_frozen(self):
+        with (
+            patch("model_iteration.run_modelling") as run,
+            patch("model_iteration.benchmark"),
+        ):
+            export_candidate("0.1.2", "https://piaf.example", Path("releases"))
+        self.assertEqual(
+            [call.args for call in run.call_args_list[:3]],
+            [
+                ("dvc", "repro", "--single-item", "eval_classifier"),
+                ("dvc", "repro", "--single-item", "export_student"),
+                ("dvc", "repro", "--single-item", "export_detector"),
+            ],
+        )
+
     def test_training_evidence_links_the_alert_to_saved_artifacts(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

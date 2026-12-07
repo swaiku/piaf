@@ -24,11 +24,12 @@ def write(path, document):
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
 
 
-def train(version, base_url, output, *, observed_version=None):
-    def run(*args):
-        subprocess.run(["uv", "run", "--no-sync", *args], cwd=MODELLING, check=True)
+def run_modelling(*args):
+    subprocess.run(["uv", "run", "--no-sync", *args], cwd=MODELLING, check=True)
 
-    run("dvc", "repro", "--force", "--single-item", "distill_student")
+
+def train(version, base_url, output, *, observed_version=None):
+    run_modelling("dvc", "repro", "--force", "--single-item", "distill_student")
     if observed_version is not None:
         output.mkdir(parents=True, exist_ok=True)
         write(
@@ -39,8 +40,14 @@ def train(version, base_url, output, *, observed_version=None):
             f"distillation=completed evidence={output / 'distillation.json'}",
             flush=True,
         )
-    run("dvc", "repro", "eval_classifier", "export_student", "export_detector")
-    run(
+    export_candidate(version, base_url, output)
+
+
+def export_candidate(version, base_url, output):
+    # Freeze the inputs already prepared by DVC, including the teacher and detector.
+    for stage in ("eval_classifier", "export_student", "export_detector"):
+        run_modelling("dvc", "repro", "--single-item", stage)
+    run_modelling(
         "python",
         "src/scripts/build_release.py",
         "--version",
