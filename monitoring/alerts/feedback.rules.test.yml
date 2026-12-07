@@ -1,0 +1,61 @@
+# promtool test rules monitoring/alerts/feedback.rules.test.yml
+rule_files:
+  - feedback.rules.yml
+
+evaluation_interval: 5s
+
+tests:
+  - interval: 15s
+    input_series:
+      - series: up{job="piaf-feedback", instance="exporter"}
+        values: 1x4 0x4
+      # 8/32 = 25%: review.
+      - series: piaf_quality_feedback_objects_7d{job="piaf-feedback", instance="exporter", model_version="1.0.0", outcome="agree"}
+        values: 24x8
+      - series: piaf_quality_feedback_objects_7d{job="piaf-feedback", instance="exporter", model_version="1.0.0", outcome="disagree"}
+        values: 8x8
+      # 6/30 = 20%, exactly at the threshold: review.
+      - series: piaf_quality_feedback_objects_7d{job="piaf-feedback", instance="exporter", model_version="1.1.0", outcome="agree"}
+        values: 24x8
+      - series: piaf_quality_feedback_objects_7d{job="piaf-feedback", instance="exporter", model_version="1.1.0", outcome="disagree"}
+        values: 6x8
+      # 29 objects: not enough feedback, even at 100% disagreement.
+      - series: piaf_quality_feedback_objects_7d{job="piaf-feedback", instance="exporter", model_version="1.2.0", outcome="agree"}
+        values: 0x8
+      - series: piaf_quality_feedback_objects_7d{job="piaf-feedback", instance="exporter", model_version="1.2.0", outcome="disagree"}
+        values: 29x8
+      # Simulation pushed through OTLP: no up series. 4/40 = 10%: no review.
+      - series: piaf_quality_feedback_objects_7d{job="piaf-simulator", instance="quality-a", model_version="0.0.0-sim.1", outcome="agree"}
+        values: 36x8
+      - series: piaf_quality_feedback_objects_7d{job="piaf-simulator", instance="quality-a", model_version="0.0.0-sim.1", outcome="disagree"}
+        values: 4x8
+
+    promql_expr_test:
+      - expr: piaf:feedback_review_decision
+        eval_time: 30s
+        exp_samples:
+          - labels: piaf:feedback_review_decision{job="piaf-feedback", instance="exporter", model_version="1.0.0", outcome="review"}
+            value: 1
+          - labels: piaf:feedback_review_decision{job="piaf-feedback", instance="exporter", model_version="1.1.0", outcome="review"}
+            value: 1
+          - labels: piaf:feedback_review_decision{job="piaf-feedback", instance="exporter", model_version="1.2.0", outcome="review"}
+            value: 0
+          - labels: piaf:feedback_review_decision{job="piaf-simulator", instance="quality-a", model_version="0.0.0-sim.1", outcome="review"}
+            value: 0
+      # The exporter is down: only the simulation remains.
+      - expr: count by (job) (piaf:feedback_review_decision)
+        eval_time: 105s
+        exp_samples:
+          - labels: '{job="piaf-simulator"}'
+            value: 1
+
+    alert_rule_test:
+      - alertname: PiafModelFeedbackReview
+        eval_time: 30s
+        exp_alerts:
+          - exp_labels: {alertname: PiafModelFeedbackReview, job: piaf-feedback, instance: exporter, model_version: "1.0.0", outcome: review}
+            exp_annotations:
+              summary: "Review matched feedback for PIAF model 1.0.0"
+          - exp_labels: {alertname: PiafModelFeedbackReview, job: piaf-feedback, instance: exporter, model_version: "1.1.0", outcome: review}
+            exp_annotations:
+              summary: "Review matched feedback for PIAF model 1.1.0"

@@ -3,10 +3,8 @@ groups:
     interval: 5s
     rules:
       - record: piaf:feedback_objects_7d
-        expr: |
-          (piaf_quality_feedback_objects_7d{job="piaf-feedback"}
-            and on (job, instance) (up{job="piaf-feedback"} == 1))
-          or increase(piaf_quality_feedback_total{job="piaf-simulator"}[7d] anchored)
+        # The exporter is scraped; simulations push the same gauge without an up series.
+        expr: piaf_quality_feedback_objects_7d unless on (job, instance) (up == 0)
       - record: piaf:feedback_review_volume_ready
         labels:
           outcome: volume_ready

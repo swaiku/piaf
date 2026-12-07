@@ -11,7 +11,6 @@ from random import Random
 from uuid import uuid4
 
 import requests
-from prometheus_client import CollectorRegistry, Counter
 
 from engine import Config, generate_user
 from metrics import SimulatorMetrics
@@ -153,21 +152,19 @@ def load_demo_history(settings: HistorySettings = HistorySettings()):
 
 
 def load_quality_scenario(disagreements):
-    registry = CollectorRegistry()
-    feedback = Counter(
-        "piaf_quality_feedback_total", "Matched feedback for non-abstained predictions",
-        ("model_version", "outcome"), registry=registry,
-    )
+    # Same gauge as the live exporter, so one rule reads both sources.
     version = Config().model_version
-    agree = feedback.labels(version, "agree")
-    disagree = feedback.labels(version, "disagree")
-    end = int(datetime.now(UTC).timestamp())
-    start = end - SAMPLE_INTERVAL
-    batch = {}
-    record_snapshot(batch, registry, start, start - SAMPLE_INTERVAL)
-    agree.inc(40 - disagreements)
-    disagree.inc(disagreements)
-    record_snapshot(batch, registry, end, start - SAMPLE_INTERVAL)
+    at = str(int(datetime.now(UTC).timestamp()) * 1_000_000_000)
+    points = [
+        {
+            "timeUnixNano": at,
+            "attributes": [string_attribute("model_version", version), string_attribute("outcome", outcome)],
+            "asInt": str(count),
+        }
+        for outcome, count in (("agree", 40 - disagreements), ("disagree", disagreements))
+    ]
+    name = "piaf_quality_feedback_objects_7d"
+    batch = {name: {"name": name, "description": "Matched feedback objects in 7 days", "gauge": {"dataPoints": points}}}
     instance = f"quality-{uuid4().hex[:12]}"
     with requests.Session() as session:
         session.trust_env = False
