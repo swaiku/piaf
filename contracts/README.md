@@ -39,8 +39,11 @@ A release in the bucket looks like this:
 ```
 releases/<version>/
 ├─ detector.tflite      classifier.tflite       (plus .onnx for a web build)
-└─ manifest.json
+├─ manifest.json
+└─ lineage.json         commit, DVC versions and MLflow runs of the release (not read by the app)
 ```
+
+`modelling/` builds this folder (stage `build_release`). `lineage.json` is a separate file because the manifest schema has no field for it.
 
 ## Export boundary and app side (P2)
 
@@ -54,9 +57,9 @@ What the app must compute before a model, and what the model returns. `pigeon-pr
 ### Detector
 
 - Input: one upright photo, resized to the detector's size in the manifest (`input.detector`). The fine-tuned YOLO26n is trained at `imgsz: 512` (`modelling/params.yaml`), so the example's 640 must become 512, or the detector must be trained and exported at 640. **With P1.**
-- Resize with letterboxing (keep the ratio, pad). Use grey (114) as padding and bilinear resize, the Ultralytics defaults, and use the same in the app and in `pigeon-predictor`. **To check** against the exported model.
+- Resize with letterboxing (keep the ratio, pad). Use grey (114) as padding and bilinear resize, the Ultralytics defaults, and use the same in the app and in `pigeon-predictor`. **Bilinear without antialiasing** (OpenCV `INTER_LINEAR`): PIL's `BILINEAR` smooths when it shrinks, and on a 2048 px photo that made the detector add a false box spanning two pigeons. Checked against the exported model with `modelling/src/scripts/predict_photo.py`.
 - Output boxes must be mapped back to the original photo and normalized `[left, top, right, bottom]` (telemetry contract).
-- Whether the exported YOLO26n already removes overlapping boxes (so `thresholds.nms_iou` is useless) is **not checked yet**: the detector is not exported to LiteRT. Until then, keep `nms_iou` optional.
+- Exported model (stage `export_detector`, `modelling/metrics/export_detector.json`): the release ships **float16** (`detector_float16.tflite`, 5.1 MB), with weights in float16 and input and output in `float32`. Input `1 x 3 x 512 x 512`, **channels first (NCHW)**, RGB in `[0, 1]`, `float32`, unlike the classifier (NHWC). Raw output `1 x 5 x 5376`: per anchor, the box centre x, centre y, width and height **divided by the input size** (so in `[0, 1]`, relative to the 512 x 512 letterboxed input, not to the photo), then the pigeon score. **The app runs the NMS**, so `thresholds.nms_iou` is required (Ultralytics' default, 0.7, is what eval_detector measured). **Fixed.** YOLO26's NMS-free head (`nms=False`, output `1 x 300 x 6`) was tried and left out: with this fine-tuned model it finds fewer boxes (box recall 0.83 against 0.91 on the frozen test set).
 - `thresholds.detection`: the example says 0.25. P1 chose **0.5** on the validation set (`modelling/metrics/train_detector.json`). The release takes the value measured by the pipeline, not the example.
 
 ### Crop (between the detector and the classifier)
@@ -80,7 +83,7 @@ Open points:
 - Output: 4 probabilities that sum to 1 (softmax inside the model), in the order of `classes`. The class order of the trained model must be copied into the manifest by `build_release`, not typed by hand. **Fixed**: `feral pigeon`, `wood pigeon`, `collared dove`, `other`.
 - Confidence for telemetry: the maximum probability, before abstention.
 - Abstention: if the maximum probability is below `thresholds.abstention`, the final class is `other` and the abstention flag is true. The value is chosen on the validation fold by `eval_classifier`, so that the model answers `coverage` of the photos (`params.yaml`), not taken from the example's 0.60. The frozen test set only reports the coverage and precision that this value gives. **To confirm** after the first real training.
-- Integer models: the full-integer `.tflite` takes an `int8` image, not a `float32` one. Releases ship the float-input model, unless the manifest and the app both support integer input. **To decide** after the quantization stage.
+- Integer models: the full-integer `.tflite` takes an `int8` image, not a `float32` one. Releases ship the float-input model, unless the manifest and the app both support integer input. **Fixed**: the classifier ships as **float16** (`student_float16.tflite`, stage `export_student`): weights in float16, input and output in `float32`, so the rules above do not change. int8 weights fail the parity limits below (4% of crops change class).
 
 ### Parity test (before the first real release)
 

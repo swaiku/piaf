@@ -93,7 +93,7 @@ The main topic is model distillation (the "optimization of ML models" item in th
 | Continual learning | weekly retraining on corrected photos (`infra/`, `.github/`) |
 | Human in the loop | user corrections, active selection of photos to relabel (`pigeon-api/`, `monitoring/`) |
 | Monitoring and drift | phone telemetry, embedding drift (`monitoring/`) |
-| Canary and A/B | `stable` and `canary` channels, champion/challenger gate (`pigeon-api/`, `infra/`) |
+| Champion/challenger and rollback | promotion gate, one current release pointer, rollback to the previous release (`pigeon-api/`, `infra/`) |
 
 ### Models
 
@@ -101,9 +101,9 @@ These names are starting points, not decisions. We choose the final models by co
 
 | Role | Proposal | Status |
 |---|---|---|
-| Detector (counting) | YOLO26n | to be defined |
+| Detector (counting) | YOLO26n, fine-tuned, shipped as LiteRT float16 (5.1 MB) | decided (`modelling/README.md`) |
 | Teacher (species) | DINOv2-base with a classification head | to be defined |
-| Student (species) | EfficientNet-Lite0 or MobileNetV3-Large | to be defined |
+| Student (species) | EfficientNet-Lite0, distilled, shipped as LiteRT float16 (6.9 MB) | decided (`modelling/README.md`) |
 | Experiment tracking | MLflow with a SQLite backend | decided |
 
 ### Architecture
@@ -120,7 +120,7 @@ These names are starting points, not decisions. We choose the final models by co
         │                │       │ alert / signal                                     │
         │                │       ▼                                                    │
         └────────────────│  retraining (GitHub Actions + DVC)                         │
-                         │   → challenger → promotion gate → release → canary         │
+                         │   → challenger → promotion gate → release → current pointer│
                          └────────────────────────────────────────────────────────────┘
 ```
 
@@ -209,7 +209,7 @@ Usage examples will be added here once the first iteration lands.
 
 The course uses Microsoft's five-level scale.
 
-- **Level 3, which we must reach:** reproducible training, central tracking, champion/challenger comparison, canary releases, and traceability from a prediction to its model, commit and data.
+- **Level 3, which we must reach:** reproducible training, central tracking, champion/challenger comparison, numbered releases with rollback, and traceability from a prediction to its model, commit and data.
 - **Level 4, which we demonstrate once:** a closed loop. A user correction triggers retraining, the challenger passes the promotion gate, the release reaches a phone over the air, and live metrics either confirm it or trigger a rollback.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -229,7 +229,7 @@ Every target is a proposal. The numbers are to be set once we have measurements.
 - [ ] **Iteration 3**: quantization, release, OTA
     - Models at most 20 MB in total, at most 2 s per photo on a phone, at most 2 points of accuracy lost
 - [ ] **Iteration 4**: monitoring and closed loop
-    - A user correction triggers retraining and a canary release, end to end and automatically
+    - A user correction triggers retraining, the challenger passes the promotion gate and becomes the current release, end to end
 
 ### Open decisions
 
@@ -291,7 +291,7 @@ Each person owns one block end to end, which also shows each member's contributi
 |---|---|---|---|
 | P1 | [OyoHush](https://github.com/OyoHush) | Data and detection (counting) | versioned datasets (DVC), fine-tuned detector, counting evaluation, frozen test set |
 | P2 | [Swaiku](https://github.com/Swaiku) | Classification, distillation, release | teacher, student, distillation, quantization, ONNX/LiteRT export, `pigeon-predictor`, release builds |
-| P3 | [ismaboyyy](https://github.com/ismaboyyy) | Platform: API, cloud, CI/CD, OTA | `pigeon-api`, Docker, cloud deployment, release registry and channels, automated retraining pipeline |
+| P3 | [ismaboyyy](https://github.com/ismaboyyy) | Platform: API, cloud, CI/CD, OTA | `pigeon-api`, Docker, cloud deployment, release registry and current release pointer, automated retraining pipeline |
 | P4 | [SantaHey](https://github.com/SantaHey) | Monitoring, feedback loop, app | telemetry, Grafana, drift, alerts, active selection, mobile app spec and follow-up |
 
 Interfaces to write down before anyone codes:

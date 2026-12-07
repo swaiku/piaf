@@ -96,6 +96,41 @@ stages:
     metrics:
       - metrics/eval_detector.json:
           cache: false
+  export_detector:
+    cmd: uv run python src/scripts/export_detector.py
+    deps:
+      - src/scripts/export_detector.py
+      - src/scripts/export_student.py # reuses its float16 casting
+      - src/scripts/train_detector.py # reuses its prediction code
+      - src/metrics/counting.py
+      - outputs/detector
+      - data/processed/detection/images/valid
+      - data/processed/detection/labels/valid
+      - data/processed/detection/images/test
+      - data/processed/detection/labels/test
+    params:
+      - export_detector
+    outs:
+      - outputs/export_detector
+    metrics:
+      - metrics/export_detector.json:
+          cache: false
+  build_release:
+    cmd: uv run python src/scripts/build_release.py
+    deps:
+      - src/scripts/build_release.py
+      - ../contracts/model-manifest.schema.json
+      - outputs/export
+      - outputs/export_detector
+      - outputs/detector/model.json
+      - outputs/distill/model.json
+      - metrics/export_student.json
+      - metrics/export_detector.json
+      - metrics/eval_classifier.json
+    params:
+      - build_release
+    outs:
+      - outputs/release
   train_teacher:
     cmd: uv run python src/scripts/train_teacher.py
     deps:
@@ -157,4 +192,21 @@ stages:
       - eval_classifier
     metrics:
       - metrics/eval_classifier.json:
+          cache: false
+  export_student:
+    cmd: uv run python src/scripts/export_student.py
+    deps:
+      - src/scripts/export_student.py
+      - src/utils
+      - data/processed/species/split.csv
+      - data/interim/inat_crops
+      - outputs/distill
+    params:
+      - classifier
+      - train_student.distill.student
+      - export_student
+    outs:
+      - outputs/export
+    metrics:
+      - metrics/export_student.json:
           cache: false
