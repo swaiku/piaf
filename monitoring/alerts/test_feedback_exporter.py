@@ -43,6 +43,14 @@ class FeedbackExporterTest(unittest.TestCase):
         disagree_then_agree = ((2, 2, "collared dove"), (1, 1, "wood pigeon"))
         self.assertEqual(self.count(*disagree_then_agree), {"agree": 1, "disagree": 0})
 
+    def test_delayed_old_edit_does_not_replace_the_latest_user_answer(self):
+        for events in (
+            ((1, 1, "wood pigeon"), (2, 0, "collared dove")),
+            ((2, 0, "collared dove"), (1, 1, "wood pigeon")),
+        ):
+            with self.subTest(events=events):
+                self.assertEqual(self.count(*events), {"agree": 1, "disagree": 0})
+
     def test_recent_edit_of_old_correction_is_counted(self):
         self.assertEqual(
             self.count((10, 10, "wood pigeon"), (1, 1, "collared dove")),
