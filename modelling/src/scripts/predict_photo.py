@@ -107,6 +107,25 @@ def classify(it, img, box, manifest):
     return ("other" if abstained else manifest["classes"][best]), float(probs[best]), abstained
 
 
+def predict(models, img, manifest):
+    """One (box, detector score, label) per bird, and a copy of the photo with the boxes drawn.
+
+    Every crop comes from the untouched photo: drawing on it would put the first bird's box in
+    the crop of an overlapping second one.
+    """
+    boxes, scores = detect(models["detector"], img, manifest)
+    birds = []
+    for box, score in zip(boxes, scores):
+        species, conf, abstained = classify(models["classifier"], img, box, manifest)
+        birds.append((box, score, f"{species} {conf:.2f}" + (" (abstained)" if abstained else "")))
+    annotated = img.copy()
+    draw = ImageDraw.Draw(annotated)
+    for box, _, label in birds:
+        draw.rectangle(box.tolist(), outline=(255, 0, 0), width=max(2, img.width // 300))
+        draw.text((box[0] + 4, box[1] + 4), label, fill=(255, 0, 0))
+    return birds, annotated
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("photos", nargs="+", type=Path)
@@ -126,16 +145,11 @@ def main():
         img = ImageOps.exif_transpose(Image.open(photo)).convert(
             "RGB"
         )  # upright, as the app sees it
-        boxes, scores = detect(models["detector"], img, manifest)
-        print(f"{photo.name}: {len(boxes)} pigeon(s)")
-        draw = ImageDraw.Draw(img)
-        for box, score in zip(boxes, scores):
-            species, conf, abstained = classify(models["classifier"], img, box, manifest)
-            label = f"{species} {conf:.2f}" + (" (abstained)" if abstained else "")
+        birds, annotated = predict(models, img, manifest)
+        print(f"{photo.name}: {len(birds)} pigeon(s)")
+        for box, score, label in birds:
             print(f"  box {np.round(box).astype(int).tolist()} detector {score:.2f}  {label}")
-            draw.rectangle(box.tolist(), outline=(255, 0, 0), width=max(2, img.width // 300))
-            draw.text((box[0] + 4, box[1] + 4), label, fill=(255, 0, 0))
-        img.save(args.out / f"{photo.stem}_pred.jpg")
+        annotated.save(args.out / f"{photo.stem}_pred.jpg")
     print(f"Annotated photos in {args.out}")
 
 
