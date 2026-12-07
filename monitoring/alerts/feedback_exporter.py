@@ -18,7 +18,8 @@ def metrics(database):
                        row_number() OVER (
                            PARTITION BY model_version, install_id, prediction_id,
                                         json_extract(payload, '$.object_id')
-                           ORDER BY julianday(received_at), rowid
+                           -- An edit is a new event: the latest one is the user's answer.
+                           ORDER BY julianday(received_at) DESC, rowid DESC
                        ) AS position
                 FROM events
                 WHERE kind = 'feedback' AND reconciliation = 'matched'
