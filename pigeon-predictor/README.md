@@ -29,7 +29,7 @@ for bird in result.birds:
 uv run pigeon-predictor photo.jpg --release ../modelling/outputs/release/0.1.0 [--json]
 ```
 
-The release folder (two `.tflite` and `manifest.json`) comes from the `build_release` stage, through DVC. Sizes, normalization, class order and thresholds are read from the manifest.
+The release folder (two `.tflite` and `manifest.json`) comes from the `build_release` stage, through DVC. Sizes, normalization, class order and thresholds are read from the manifest. The package runs the `.tflite` files with LiteRT only, the runtime of the phone: comparing with PyTorch is the job of `modelling/` (`eval_detector`, `eval_classifier`, `check_exports`).
 
 ## Pipeline
 
@@ -49,7 +49,6 @@ Checked on 7 December 2026 with release 0.1.0: same birds as `predict_photo.py` 
 
 ## Not done yet
 
-- PyTorch and ONNX backends (only LiteRT, what the phone runs).
 - Downloading a release from pigeon-api or the bucket (a local folder only).
 - The classifier embedding for drift monitoring.
 - Depending on it from pigeon-api and from `predict_photo.py`, which still has its own copy of the pipeline.
