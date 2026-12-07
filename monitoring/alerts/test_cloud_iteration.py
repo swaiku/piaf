@@ -6,10 +6,35 @@ from unittest.mock import MagicMock, patch
 from urllib.error import URLError
 
 from dispatch_webhook import dispatch
-from model_iteration import claim, publish
+from model_iteration import claim, predict, publish
 
 
 class CloudIterationTest(TestCase):
+    def test_inference_supports_detector_nchw_and_classifier_nhwc(self):
+        for shape in ((1, 3, 512, 512), (1, 224, 224, 3)):
+            with self.subTest(shape=shape):
+                numpy = MagicMock()
+                numpy.median.return_value = 1.0
+                runtime = MagicMock()
+                runtime.get_input_details.return_value = [
+                    {"shape": shape, "dtype": numpy.float32, "index": 0}
+                ]
+                interpreter = MagicMock()
+                interpreter.Interpreter.return_value = runtime
+                pixels = numpy.asarray.return_value.__getitem__.return_value.__truediv__.return_value
+                with patch.dict("sys.modules", {
+                    "numpy": numpy, "PIL": MagicMock(),
+                    "ai_edge_litert": MagicMock(), "ai_edge_litert.interpreter": interpreter,
+                }):
+                    predict(Path("release"), {"files": [{"name": "model.tflite"}]}, Path("photo"), 1)
+                if shape[1] == 3:
+                    pixels.transpose.assert_called_once_with(0, 3, 1, 2)
+                    expected = pixels.transpose.return_value
+                else:
+                    pixels.transpose.assert_not_called()
+                    expected = pixels
+                runtime.set_tensor.assert_called_once_with(0, expected)
+
     def test_dispatch_retries_failures_and_deduplicates_success(self):
         with (
             TemporaryDirectory() as directory,
@@ -34,12 +59,52 @@ class CloudIterationTest(TestCase):
                 },
             )
 
-    def test_runner_claims_the_model_version_once(self):
+    def test_completed_version_is_not_repeated(self):
         with TemporaryDirectory() as directory:
             database = Path(directory) / "iterations.db"
-            self.assertTrue(claim(database, "1.2.3", require_review=False))
-            self.assertFalse(claim(database, "1.2.3", require_review=False))
-            self.assertTrue(claim(database, "1.2.4", require_review=False))
+            for version, expected in (("1.2.3", True), ("1.2.3", False), ("1.2.4", True)):
+                with claim(database, version, require_review=False) as acquired:
+                    self.assertEqual(acquired, expected)
+
+    def test_failed_iteration_can_retry_and_parallel_iteration_is_refused(self):
+        with TemporaryDirectory() as directory:
+            database = Path(directory) / "iterations.db"
+            with self.assertRaisesRegex(RuntimeError, "Training failed"):
+                with claim(database, "1.2.3", require_review=False) as acquired:
+                    self.assertTrue(acquired)
+                    with self.assertRaisesRegex(ValueError, "Another model iteration"):
+                        with claim(database, "1.2.4", require_review=False):
+                            self.fail("Concurrent training must not start")
+                    raise RuntimeError("Training failed")
+            with claim(database, "1.2.3", require_review=False) as acquired:
+                self.assertTrue(acquired)
+
+    def test_killed_process_releases_claim(self):
+        import subprocess
+        import sys
+
+        with TemporaryDirectory() as directory:
+            database = Path(directory) / "iterations.db"
+            code = (
+                "from pathlib import Path; from model_iteration import claim; import time; "
+                f"context=claim(Path({str(database)!r}), '1.2.3', require_review=False); "
+                "assert context.__enter__(); print('ready', flush=True); time.sleep(30)"
+            )
+            process = subprocess.Popen(
+                [sys.executable, "-c", code], cwd=Path(__file__).parent,
+                stdout=subprocess.PIPE, text=True,
+            )
+            try:
+                self.assertEqual(process.stdout.readline().strip(), "ready")
+                process.kill()
+                process.wait(timeout=5)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+                process.stdout.close()
+            with claim(database, "1.2.3", require_review=False) as acquired:
+                self.assertTrue(acquired)
 
     def test_failed_inference_restores_the_previous_version(self):
         with TemporaryDirectory() as directory:
