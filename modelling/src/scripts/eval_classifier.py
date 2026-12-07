@@ -20,6 +20,7 @@ import mlflow
 import numpy as np
 import pandas as pd
 import yaml
+from mlflow.exceptions import MlflowException
 from scipy.special import softmax
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 
@@ -120,20 +121,29 @@ def log_to_mlflow(report, models, df, coverage):
             # one child run per model, with the same metric names in each: MLflow can compare
             # them (select the children, click Compare)
             with mlflow.start_run(run_name=f"eval_{name}", nested=True):
+                source_model_id = m["model_id"]
+                model_id = source_model_id
+                try:
+                    mlflow.get_logged_model(source_model_id)
+                except MlflowException as error:
+                    if error.error_code != "RESOURCE_DOES_NOT_EXIST":
+                        raise
+                    # DVC can restore models registered on a different tracking server.
+                    model_id = None
                 mlflow.set_tags(
-                    {"stage": "eval_classifier", "model": name, "model_id": m["model_id"]}
+                    {"stage": "eval_classifier", "model": name, "model_id": source_model_id}
                 )
                 mlflow.log_input(test, context="testing")
                 # linked to the logged model and to the test set
-                scores = log_scores("test", m["test_y"], m["test"], CLASSES, m["model_id"], test)
-                scores |= log_scores("valid", m["valid_y"], m["valid"], CLASSES, m["model_id"])
+                scores = log_scores("test", m["test_y"], m["test"], CLASSES, model_id, test)
+                scores |= log_scores("valid", m["valid_y"], m["valid"], CLASSES, model_id)
                 extra = {
                     "abstention_threshold": r["abstention_threshold"],
                     "test_coverage": r["test"]["coverage"],
                     "test_precision": r["test"]["precision"],
                     "test_top80_accuracy": r["test"]["top80_accuracy"],
                 }
-                mlflow.log_metrics(extra, model_id=m["model_id"], dataset=test)
+                mlflow.log_metrics(extra, model_id=model_id, dataset=test)
                 curves[name] = abstention_curve(m["test"], m["test_y"])
                 mlflow.log_table(curves[name], "abstention_curve_test.json")
             rows.append({"model": name, **scores, **extra})
