@@ -166,9 +166,10 @@ Pour le cloud sans app, démarre un projet de test distinct. Les ports ci-dessou
 ```bash
 export PIAF_DISPATCH_TARGET=test PIAF_REVIEW_API_PORT=28000 PIAF_REVIEW_PROMETHEUS_PORT=39090
 docker compose -p piaf-model-test -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml \
-  -f monitoring/docker-compose.alert-dispatch.yml up -d --build --wait api feedback-exporter prometheus alertmanager dispatch-webhook
-python3 monitoring/alerts/verify_review.py --api-url http://127.0.0.1:28000 --prometheus-url http://127.0.0.1:39090
+  -f monitoring/docker-compose.alert-dispatch.yml up -d --build --wait api feedback-exporter prometheus alertmanager dispatch-webhook simulator
 ```
+
+Ouvre un tunnel avec `gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a --ssh-flag="-L 28501:127.0.0.1:28501"`. Dans le [simulateur de test](http://127.0.0.1:28501/), clique sur **Rejouer les retours P4**. Le résultat affiche les versions créées et l’état de l’alerte pour les deux scénarios. Pour exécuter le même rejeu en terminal sur la VM, utilise `python3 monitoring/alerts/verify_review.py --api-url http://127.0.0.1:28000 --prometheus-url http://127.0.0.1:39090`.
 
 Pour vérifier le déclenchement côté webhook, lis sa base d’envois après la notification Alertmanager. Tu dois retrouver une ligne `test` pour la version `degraded` et aucune pour la version `normal` imprimées par le rejeu.
 

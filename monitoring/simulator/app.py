@@ -2,6 +2,9 @@
 
 from dataclasses import replace
 from os import environ
+from pathlib import Path
+import subprocess
+import sys
 from urllib.parse import urlencode
 
 import streamlit as st
@@ -91,3 +94,27 @@ if history:
     st.link_button("Voir cette simulation dans Grafana", f"{GRAFANA_DASHBOARD}?{query}")
 else:
     st.link_button("Ouvrir Grafana", GRAFANA_DASHBOARD)
+
+review_api = environ.get("PIAF_REVIEW_API_URL")
+if review_api:
+    st.header("Rejeu P4 sur l’API de test")
+    st.write("Envoie deux séries de 30 corrections. À 5 désaccords, l’alerte reste inactive. "
+             "À 6, Prometheus doit la déclencher.")
+    if st.button("Rejouer les retours P4"):
+        with st.spinner("Envoi des retours et vérification dans Prometheus…"):
+            script = Path(__file__).resolve().parents[1] / "alerts" / "verify_review.py"
+            try:
+                result = subprocess.run(
+                    [sys.executable, str(script), "--api-url", review_api,
+                     "--prometheus-url", environ["PIAF_PROMETHEUS_URL"]],
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    text=True, encoding="utf-8", timeout=175,
+                )
+            except subprocess.TimeoutExpired:
+                st.error("Le rejeu a dépassé le délai de vérification.")
+            else:
+                if result.returncode == 0:
+                    st.success("Prometheus a confirmé les deux scénarios.")
+                else:
+                    st.error("Le rejeu P4 a échoué.")
+                st.code(result.stdout, language="text")

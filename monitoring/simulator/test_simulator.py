@@ -4,6 +4,7 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from subprocess import CompletedProcess
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -91,6 +92,24 @@ class GeneratorTests(unittest.TestCase):
 
 
 class InterfaceTests(unittest.TestCase):
+    def test_review_button_replays_feedback_against_the_test_api(self):
+        with (
+            patch.dict("os.environ", {
+                "PIAF_REVIEW_API_URL": "http://api:8000",
+                "PIAF_PROMETHEUS_URL": "http://prometheus:9090",
+            }),
+            patch("subprocess.run", return_value=CompletedProcess([], 0, stdout="PASS")) as replay,
+        ):
+            app = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
+            app.button[1].click().run()
+        self.assertFalse(app.exception)
+        command = replay.call_args.args[0]
+        self.assertEqual(Path(command[1]).name, "verify_review.py")
+        self.assertEqual(command[2:], [
+            "--api-url", "http://api:8000", "--prometheus-url", "http://prometheus:9090",
+        ])
+        self.assertEqual(app.code[0].value, "PASS")
+
     def test_single_button_uses_the_settings_and_opens_the_run_in_grafana(self):
         end = datetime(2026, 11, 23, 12, tzinfo=UTC)
         start = end - timedelta(hours=6)
