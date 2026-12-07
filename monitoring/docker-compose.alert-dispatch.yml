@@ -1,0 +1,38 @@
+services:
+  prometheus:
+    volumes:
+      - ${PIAF_MONITORING_DIR:-.}/alerts/alertmanager-targets.yml:/etc/prometheus/alertmanager/targets.yml:ro
+    networks:
+      - default
+      - alert-delivery
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    volumes:
+      - ${PIAF_MONITORING_DIR:-.}/alerts/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-state:/alertmanager
+    secrets: [alert_token]
+    networks: [alert-delivery]
+  dispatch-webhook:
+    image: python:3.12-slim
+    restart: unless-stopped
+    command: [python, /app/dispatch_webhook.py]
+    volumes:
+      - ${PIAF_MONITORING_DIR:-.}/alerts/dispatch_webhook.py:/app/dispatch_webhook.py:ro
+      - dispatch-state:/data
+    environment:
+      PIAF_GITHUB_REPOSITORY: ${PIAF_GITHUB_REPOSITORY:-swaiku/piaf}
+      PIAF_DISPATCH_REF: ${PIAF_DISPATCH_REF:-develop}
+      PIAF_DISPATCH_TARGET: ${PIAF_DISPATCH_TARGET:?Set target to test or cloud}
+    secrets: [alert_token, github_token]
+    networks: [alert-delivery]
+networks:
+  alert-delivery:
+volumes:
+  alertmanager-state:
+  dispatch-state:
+secrets:
+  alert_token:
+    file: ${PIAF_ALERT_TOKEN_FILE:?Set the Alertmanager credential file}
+  github_token:
+    file: ${PIAF_GITHUB_TOKEN_FILE:?Set the GitHub workflow token file}

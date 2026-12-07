@@ -1,0 +1,429 @@
+"""Train and compare a PIAF candidate against the active release on one runner."""
+
+import argparse
+import json
+import sqlite3
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import monotonic, perf_counter, sleep
+from urllib.request import urlopen
+from uuid import uuid4
+
+ROOT = Path(__file__).resolve().parents[2]
+MODELLING = ROOT / "modelling"
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write(path, document):
+    path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+
+
+def train(version, base_url, output):
+    def run(*args):
+        subprocess.run(["uv", "run", "--no-sync", *args], cwd=MODELLING, check=True)
+
+    run("dvc", "repro", "--force", "--single-item", "distill_student")
+    run("dvc", "repro", "eval_classifier", "export_student", "export_detector")
+    run(
+        "python",
+        "src/scripts/build_release.py",
+        "--version",
+        version,
+        "--base-url",
+        base_url,
+        "--output",
+        str(output.resolve()),
+    )
+    benchmark(output / version)
+    print(f"candidate={output / version}", flush=True)
+
+
+def benchmark(folder):
+    import yaml
+
+    stages = yaml.safe_load((MODELLING / "dvc.lock").read_text(encoding="utf-8"))[
+        "stages"
+    ]
+    params = yaml.safe_load((MODELLING / "params.yaml").read_text(encoding="utf-8"))
+    variants = params["build_release"]["variants"]
+    manifest = read(folder / "manifest.json")
+    exports = {
+        "classifier": ("export", "student"),
+        "detector": ("export_detector", "detector"),
+    }
+    for artifact in manifest["files"]:
+        role = artifact["role"]
+        directory, prefix = exports[role]
+        export = MODELLING / "outputs" / directory / f"{prefix}_{variants[role]}.tflite"
+        if (folder / artifact["name"]).read_bytes() != export.read_bytes():
+            raise ValueError(f"Evaluation exports do not match the release's {role}")
+    # Compare results only when the locked evaluation inputs match.
+    datasets = {}
+    for stage, inputs in {
+        "export_student": {
+            "data/processed/species/split.csv",
+            "data/interim/inat_crops",
+        },
+        "export_detector": {
+            "data/processed/detection/images/test",
+            "data/processed/detection/labels/test",
+        },
+    }.items():
+        datasets.update(
+            {
+                dep["path"]: dep["md5"]
+                for dep in stages[stage]["deps"]
+                if dep["path"] in inputs
+            }
+        )
+    if len(datasets) != 4:
+        raise ValueError("The DVC lock must identify all four evaluation inputs")
+    metrics = MODELLING / "metrics"
+    write(
+        folder / "benchmark.json",
+        {
+            "model_version": manifest["version"],
+            "evaluation_inputs": datasets,
+            "macro_f1": read(metrics / "export_student.json")[variants["classifier"]][
+                "test"
+            ]["macro_f1"],
+            "count_mae": read(metrics / "export_detector.json")[variants["detector"]][
+                "test"
+            ]["count_mae"],
+        },
+    )
+
+
+def predict(folder, manifest, image_path, repeats):
+    import numpy as np
+    from ai_edge_litert.interpreter import Interpreter
+    from PIL import Image
+
+    image = Image.open(image_path).convert("RGB")
+    runtimes = []
+    for artifact in manifest["files"]:
+        model = Interpreter(model_path=str(folder / artifact["name"]), num_threads=1)
+        model.allocate_tensors()
+        input_tensor = model.get_input_details()[0]
+        _, height, width, channels = input_tensor["shape"]
+        if channels != 3 or input_tensor["dtype"] != np.float32:
+            raise ValueError("Expected the project's RGB float32 model input")
+        pixels = np.asarray(image.resize((width, height)), dtype=np.float32)[None] / 255
+        model.set_tensor(input_tensor["index"], pixels)
+        model.invoke()
+        runtimes.append(model)
+    elapsed = []
+    for _ in range(repeats):
+        start = perf_counter()
+        for model in runtimes:
+            model.invoke()
+        elapsed.append(1000 * (perf_counter() - start))
+    for model in runtimes:
+        for tensor in model.get_output_details():
+            if not np.isfinite(model.get_tensor(tensor["index"])).all():
+                raise ValueError("Model produced non-finite predictions")
+    return float(np.median(elapsed))
+
+
+def compare(candidate, active, image, report):
+    import math
+
+    versions = {}
+    for name, folder in (("candidate", candidate), ("active", active)):
+        manifest = read(folder / "manifest.json")
+        benchmark = read(folder / "benchmark.json")
+        if benchmark["model_version"] != manifest["version"]:
+            raise ValueError(f"{name}: benchmark version differs from the manifest")
+        metrics = {
+            **benchmark,
+            "size_bytes": sum(
+                (folder / file["name"]).stat().st_size for file in manifest["files"]
+            ),
+            "latency_ms": predict(folder, manifest, image, 10),
+        }
+        if any(
+            not math.isfinite(metrics[field])
+            for field in ("macro_f1", "count_mae", "latency_ms")
+        ):
+            raise ValueError(f"{name}: non-finite metric")
+        versions[name] = metrics
+    new, old = versions["candidate"], versions["active"]
+    checks = {
+        "same_evaluation_inputs": new["evaluation_inputs"] == old["evaluation_inputs"],
+        "macro_f1": new["macro_f1"] >= old["macro_f1"],
+        "count_mae": new["count_mae"] <= old["count_mae"],
+        "size_bytes": new["size_bytes"] <= old["size_bytes"],
+        "latency_ms": new["latency_ms"] <= old["latency_ms"],
+    }
+    write(report, {**versions, "checks": checks, "passed": all(checks.values())})
+    print(f"report={report} passed={str(all(checks.values())).lower()}", flush=True)
+    return all(checks.values())
+
+
+def latest(api):
+    with urlopen(f"{api}/models/latest?app_version=0.3.0", timeout=30) as response:
+        return json.load(response)
+
+
+def verify(api, version, image):
+    import hashlib
+
+    api = api.rstrip("/")
+    manifest = latest(api)
+    if manifest["version"] != version:
+        raise ValueError(f"Expected {version}, API returned {manifest['version']}")
+    with TemporaryDirectory() as temporary:
+        folder = Path(temporary)
+        for artifact in manifest["files"]:
+            name = artifact["name"]
+            if Path(name).name != name:
+                raise ValueError("Invalid artifact name")
+            with urlopen(f"{api}/releases/{version}/{name}", timeout=30) as response:
+                data = response.read()
+            if (
+                len(data) != artifact["size_bytes"]
+                or hashlib.sha256(data).hexdigest() != artifact["sha256"]
+            ):
+                raise ValueError(f"Download failed verification: {name}")
+            (folder / name).write_bytes(data)
+        print(
+            f"model_version={version} inference_ms={predict(folder, manifest, image, 1):.2f}"
+        )
+
+
+def claim(database, version, *, require_review):
+    from contextlib import closing
+
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if require_review:
+            row = connection.execute(
+                "SELECT status FROM reviews WHERE model_version = ?", (version,)
+            ).fetchone()
+            if row != ("pending",):
+                raise ValueError(f"{version}: expected a pending feedback review")
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS iterations (version TEXT PRIMARY KEY)"
+        )
+        return (
+            connection.execute(
+                "INSERT INTO iterations VALUES (?) ON CONFLICT DO NOTHING", (version,)
+            ).rowcount
+            == 1
+        )
+
+
+def publish(candidate, report, api, container, image, verify_api=None, bucket=None):
+    document = read(report)
+    new = read(candidate / "manifest.json")["version"]
+    old = document["active"]["model_version"]
+    if document["passed"] is not True or document["candidate"]["model_version"] != new:
+        raise ValueError("Publication requires a passing report for this candidate")
+    if bucket:
+        publish_through_bucket(bucket, candidate, old, new, verify_api or api, image)
+        return
+    if not container:
+        raise ValueError("Set the API container when publishing directly")
+    staging = f"/app/data/.p4-{uuid4().hex}"
+    root = "/app/data/releases"
+
+    def admin(*args):
+        subprocess.run(
+            [
+                "docker",
+                "exec",
+                container,
+                "/app/pigeon-api/.venv/bin/python",
+                "-m",
+                "pigeon_api.release_admin",
+                "--root",
+                root,
+                *args,
+            ],
+            check=True,
+        )
+
+    try:
+        subprocess.run(
+            ["docker", "cp", str(candidate.resolve()), f"{container}:{staging}"],
+            check=True,
+        )
+        admin(
+            "--source",
+            staging,
+            "--version",
+            new,
+            "--base-url",
+            api,
+            "--expected-active",
+            old,
+        )
+        try:
+            verify(verify_api or api, new, image)
+        except Exception:
+            admin("--restore", "--version", old, "--expected-active", new)
+            print(f"restored={old}", flush=True)
+            raise
+    finally:
+        subprocess.run(
+            ["docker", "exec", "--user", "0", container, "rm", "-rf", "--", staging],
+            check=False,
+        )
+
+
+def publish_through_bucket(bucket_url, candidate, old, new, api, image):
+    from urllib.parse import urlsplit
+
+    from google.api_core.exceptions import PreconditionFailed
+    from google.cloud import storage
+
+    location = urlsplit(bucket_url)
+    if (
+        location.scheme != "gs"
+        or not location.netloc
+        or location.query
+        or location.fragment
+    ):
+        raise ValueError("Use a gs:// bucket URL")
+    bucket = storage.Client().bucket(location.netloc)
+
+    def blob(name):
+        return bucket.blob(f"{location.path.strip('/')}/{name}".lstrip("/"))
+
+    pointer = blob("current.json")
+    pointer.reload()
+    generation = int(pointer.generation)
+    original = pointer.download_as_bytes(if_generation_match=generation)
+    if json.loads(original)["version"] != old or latest(api)["version"] != old:
+        raise ValueError("The active release changed since validation")
+    for file in candidate.iterdir():
+        artifact = blob(f"releases/{new}/{file.name}")
+        try:
+            artifact.upload_from_filename(str(file), if_generation_match=0)
+        except PreconditionFailed:
+            if artifact.download_as_bytes() != file.read_bytes():
+                raise ValueError(f"Existing artifact differs: {file.name}") from None
+    pointer.upload_from_string(
+        json.dumps({"version": new}),
+        content_type="application/json",
+        if_generation_match=generation,
+    )
+    new_generation = int(pointer.generation)
+    try:
+        wait_for_release(api, new)
+        verify(api, new, image)
+    except Exception:
+        pointer.upload_from_string(
+            original,
+            content_type="application/json",
+            if_generation_match=new_generation,
+        )
+        wait_for_release(api, old)
+        print(f"restored={old}", flush=True)
+        raise
+
+
+def wait_for_release(api, version):
+    from urllib.error import URLError
+
+    deadline = monotonic() + 180
+    while monotonic() < deadline:
+        try:
+            if latest(api)["version"] == version:
+                return
+        except (URLError, TimeoutError):
+            pass
+        sleep(5)
+    raise TimeoutError(f"The API did not serve {version} within 180 seconds")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    training = commands.add_parser("train")
+    training.add_argument("version")
+    training.add_argument("base_url")
+    training.add_argument("output", type=Path)
+    baseline = commands.add_parser("benchmark")
+    baseline.add_argument("release", type=Path)
+    validation = commands.add_parser("compare")
+    for name in ("candidate", "active", "image", "report"):
+        validation.add_argument(name, type=Path)
+    smoke = commands.add_parser("verify")
+    smoke.add_argument("api")
+    smoke.add_argument("version")
+    smoke.add_argument("image", type=Path)
+    iteration = commands.add_parser("run")
+    iteration.add_argument("observed_version")
+    iteration.add_argument("candidate_version")
+    iteration.add_argument("api")
+    for name in ("database", "output", "active", "image"):
+        iteration.add_argument(name, type=Path)
+    iteration.add_argument(
+        "--cloud", action="store_true", help="Accept a validated alert dispatch"
+    )
+    iteration.add_argument("--prometheus-url", default="http://127.0.0.1:19090")
+    publication = commands.add_parser("publish")
+    publication.add_argument("candidate", type=Path)
+    publication.add_argument("report", type=Path)
+    publication.add_argument("api")
+    publication.add_argument("container")
+    publication.add_argument("image", type=Path)
+    publication.add_argument("--verify-api")
+    publication.add_argument("--bucket")
+    args = parser.parse_args()
+    if args.command == "train":
+        train(args.version, args.base_url, args.output)
+    elif args.command == "benchmark":
+        benchmark(args.release)
+    elif args.command == "compare":
+        raise SystemExit(
+            0 if compare(args.candidate, args.active, args.image, args.report) else 1
+        )
+    elif args.command == "verify":
+        verify(args.api, args.version, args.image)
+    elif args.command == "run":
+        if not args.cloud:
+            from review_request import check_review
+
+            if (
+                check_review(args.prometheus_url, args.database, args.observed_version)
+                == "none"
+            ):
+                print(
+                    f"iteration=not_triggered observed_version={args.observed_version}"
+                )
+                parser.exit()
+        if claim(args.database, args.observed_version, require_review=not args.cloud):
+            print(
+                f"iteration=started observed_version={args.observed_version} "
+                f"candidate_version={args.candidate_version}",
+                flush=True,
+            )
+            train(args.candidate_version, args.api, args.output)
+            candidate = args.output / args.candidate_version
+            raise SystemExit(
+                0
+                if compare(
+                    candidate,
+                    args.active,
+                    args.image,
+                    args.output / "comparison.json",
+                )
+                else 1
+            )
+        print(f"iteration=already_exists observed_version={args.observed_version}")
+    else:
+        publish(
+            args.candidate,
+            args.report,
+            args.api,
+            args.container,
+            args.image,
+            verify_api=args.verify_api,
+            bucket=args.bucket,
+        )

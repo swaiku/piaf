@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 from pigeon_api.releases import Releases, version_key
 
 
-def install_and_select(root, source, version, base_url):
+def install_and_select(root, source, version, base_url, *, expected_active=None):
     schemas = Path(__file__).parent / "contracts"
     if not schemas.exists():
         schemas = Path(__file__).resolve().parents[3] / "contracts"
@@ -36,6 +36,10 @@ def install_and_select(root, source, version, base_url):
     root.mkdir(parents=True, exist_ok=True)
     with (root / ".publish.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if expected_active is not None:
+            current, _ = Releases(root, schema).load()
+            if current["version"] != expected_active:
+                raise ValueError("The active release changed since validation")
         with TemporaryDirectory(dir=root, prefix=".incoming-") as temporary:
             candidate = Path(temporary) / version
             shutil.copytree(source, candidate, symlinks=True)
@@ -71,12 +75,41 @@ def install_and_select(root, source, version, base_url):
             Releases(root, schema).select(version)
 
 
+def restore(root, version, expected_active):
+    schemas = Path(__file__).parent / "contracts"
+    if not schemas.exists():
+        schemas = Path(__file__).resolve().parents[3] / "contracts"
+    schema = json.loads((schemas / "model-manifest.schema.json").read_text())
+    with (root / ".publish.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        releases = Releases(root, schema)
+        current = json.loads((root / "current.json").read_text())["version"]
+        if current != expected_active:
+            raise ValueError("The active release changed since publication")
+        releases.select(version)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--source", type=Path)
     parser.add_argument("--version", required=True)
-    parser.add_argument("--base-url", required=True)
+    parser.add_argument("--base-url")
+    parser.add_argument("--expected-active")
+    parser.add_argument("--restore", action="store_true")
     args = parser.parse_args()
-    install_and_select(args.root, args.source, args.version, args.base_url)
+    if args.restore:
+        if not args.expected_active:
+            parser.error("--restore requires --expected-active")
+        restore(args.root, args.version, args.expected_active)
+    else:
+        if args.source is None or not args.base_url:
+            parser.error("--source and --base-url are required to publish")
+        install_and_select(
+            args.root,
+            args.source,
+            args.version,
+            args.base_url,
+            expected_active=args.expected_active,
+        )
     print(f"Release {args.version} installed, validated and selected.")

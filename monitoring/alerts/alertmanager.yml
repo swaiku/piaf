@@ -1,0 +1,12 @@
+route:
+  receiver: piaf-dispatch
+  group_by: [alertname, model_version]
+  group_wait: 1s
+receivers:
+  - name: piaf-dispatch
+    webhook_configs:
+      - url: http://dispatch-webhook:8080/alerts
+        send_resolved: false
+        http_config:
+          authorization:
+            credentials_file: /run/secrets/alert_token

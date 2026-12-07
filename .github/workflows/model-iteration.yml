@@ -1,0 +1,86 @@
+name: PIAF model iteration
+
+on:
+  workflow_dispatch:
+    inputs:
+      observed_version:
+        description: Model version named by the feedback alert
+        required: true
+        type: string
+      target:
+        description: Release environment
+        required: true
+        type: choice
+        options: [test, cloud]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: piaf-model-${{ inputs.target }}-${{ inputs.observed_version }}
+  cancel-in-progress: false
+
+jobs:
+  iterate:
+    if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, piaf-model]
+    environment: ${{ inputs.target }}
+    env:
+      OBSERVED_VERSION: ${{ inputs.observed_version }}
+      PIAF_API: ${{ vars.PIAF_API_URL }}
+      PIAF_VERIFY_API: ${{ vars.PIAF_VERIFY_API_URL }}
+      PIAF_CONTAINER: ${{ vars.PIAF_API_CONTAINER }}
+      PIAF_RELEASES: ${{ vars.PIAF_RELEASES_DIR }}
+      PIAF_STATE: ${{ vars.PIAF_ITERATION_STATE_DIR }}
+      PIAF_IMAGE: ${{ vars.PIAF_SMOKE_IMAGE }}
+      PIAF_TORCH_EXTRA: ${{ vars.PIAF_TORCH_EXTRA || 'cpu' }}
+      PIAF_RELEASE_BUCKET: ${{ vars.PIAF_RELEASE_BUCKET }}
+      PIAF_TARGET: ${{ inputs.target }}
+      CANDIDATE: 0.1.${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare DVC and find the active release
+        shell: bash
+        run: |
+          : "${PIAF_API:?}" "${PIAF_RELEASES:?}" "${PIAF_STATE:?}" "${PIAF_IMAGE:?}"
+          if [[ "$PIAF_TARGET" == cloud ]]; then : "${PIAF_RELEASE_BUCKET:?}"; else : "${PIAF_CONTAINER:?}"; fi
+          printf 'PIAF_OUTPUT=%s\n' "$RUNNER_TEMP/$CANDIDATE-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+          test -f "$PIAF_IMAGE"
+          active=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$PIAF_RELEASES/current.json")
+          test -f "$PIAF_RELEASES/$active/benchmark.json"
+          printf 'PIAF_ACTIVE=%s\n' "$PIAF_RELEASES/$active" >> "$GITHUB_ENV"
+          mkdir -p "$PIAF_STATE"
+          cd modelling
+          uv sync --frozen --extra "$PIAF_TORCH_EXTRA"
+          uv run --no-sync dvc pull
+      - name: Train and compare
+        id: validate
+        working-directory: modelling
+        shell: bash
+        run: |
+          uv run --no-sync python ../monitoring/alerts/model_iteration.py run \
+            "$OBSERVED_VERSION" "$CANDIDATE" "$PIAF_API" "$PIAF_STATE/iterations.db" \
+            "$PIAF_OUTPUT" "$PIAF_ACTIVE" "$PIAF_IMAGE" --cloud
+          if [[ -f "$PIAF_OUTPUT/comparison.json" ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: comparison-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.PIAF_OUTPUT }}/comparison.json
+          if-no-files-found: ignore
+      - name: Publish, verify inference, restore on failure
+        if: steps.validate.outputs.publish == 'true'
+        working-directory: modelling
+        shell: bash
+        run: |
+          options=()
+          if [[ "$PIAF_TARGET" == cloud ]]; then
+            options+=(--bucket "$PIAF_RELEASE_BUCKET")
+          else
+            options+=(--verify-api "${PIAF_VERIFY_API:-http://127.0.0.1:18000}")
+          fi
+          uv run --no-sync python ../monitoring/alerts/model_iteration.py publish \
+            "$PIAF_OUTPUT/$CANDIDATE" "$PIAF_OUTPUT/comparison.json" \
+            "$PIAF_API" "$PIAF_CONTAINER" "$PIAF_IMAGE" "${options[@]}"

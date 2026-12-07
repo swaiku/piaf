@@ -5,7 +5,7 @@ services:
       PIAF_ALLOW_TEST_RELEASES: "1"
       PIAF_RELEASES_DIR: /app/data/releases
     ports: !override
-      - "127.0.0.1:18000:8000"
+      - "127.0.0.1:${PIAF_REVIEW_API_PORT:-18000}:8000"
     volumes: !override
       - review-events:/app/data
   feedback-exporter:
@@ -13,7 +13,7 @@ services:
       - review-events:/data
   prometheus:
     ports: !override
-      - "127.0.0.1:19090:9090"
+      - "127.0.0.1:${PIAF_REVIEW_PROMETHEUS_PORT:-19090}:9090"
 
 volumes:
   review-events:

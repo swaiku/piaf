@@ -18,8 +18,10 @@ MLflow runs. It sits next to the manifest because the manifest schema has no fie
 Run: uv run dvc repro build_release
 """
 
+import argparse
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -147,10 +149,22 @@ def lineage(cfg, files):
 def main():
     from ultralytics.cfg import DEFAULT_CFG
 
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version")
+    parser.add_argument("--base-url")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
     cfg = yaml.safe_load((ROOT / "params.yaml").read_text())["build_release"]
-    folder = OUT_DIR / cfg["version"]
-    if OUT_DIR.exists():
-        shutil.rmtree(OUT_DIR)  # one release per run; the bucket keeps the older ones
+    if args.version:
+        cfg["version"] = args.version
+    if args.base_url:
+        cfg["base_url"] = args.base_url
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.+-]{0,127}", cfg["version"]):
+        parser.error("Unsafe release version")
+    output = args.output or OUT_DIR
+    folder = output / cfg["version"]
+    if args.output is None and output.exists():
+        shutil.rmtree(output)  # one release per DVC run; the bucket keeps older ones
     folder.mkdir(parents=True)
 
     files = {}

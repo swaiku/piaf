@@ -100,7 +100,7 @@ Le rejeu a passé ces contrôles via l’API de Prometheus sur `piaf-platform` a
 1. **Collecter.** Le téléphone analyse une photo et envoie la prédiction à `POST /telemetry`. Quand l’utilisateur corrige une espèce, l’appli envoie le retour associé à `POST /feedback`. L’API enregistre les deux événements dans SQLite.
 2. **Déclencher.** L’exporteur rapproche les prédictions et les retours par version et expose les compteurs sur `/metrics`. Prometheus active `PiafModelFeedbackReview` dès qu’une version cumule au moins 30 objets rapprochés et 20 % de désaccords sur sept jours. Dans Prometheus, la version concernée apparaît avec l’état `firing`.
 3. **Lancer le job.** Alertmanager transmet l’alerte au webhook, le point d’entrée qui reçoit la notification. Le webhook vérifie que les données sont admissibles, puis appelle `workflow_dispatch` pour démarrer un seul run GitHub Actions pour cette version. L’identifiant du run permet de vérifier le déclenchement.
-4. **Entraîner et valider manuellement.** Le run entraîne un candidat avec DVC et produit un rapport de comparaison sur la qualité, la taille et la latence. Une personne examine ce rapport puis approuve ou refuse la publication. **L’approbation manuelle déclenche la publication** du manifeste et des fichiers. Un refus garde la version active.
+4. **Entraîner et valider automatiquement.** Le runner exécute DVC puis compare le candidat à l’actif. Si le rapport valide les critères, GitHub Actions publie le manifeste et les fichiers. Si un critère échoue, la version active reste en place. La validation manuelle s’applique au parcours local.
 5. **Vérifier.** Un client appelle `GET /models/latest`, charge le modèle, lance une prédiction et vérifie la version effectivement utilisée. Si le contrôle échoue, le job restaure le pointeur précédent. Les nouvelles prédictions alimentent ensuite la surveillance de la version utilisée.
 
 Dans le scénario cible **sans app**, un client sur la VM joue le rôle du téléphone et envoie les deux séries de retours à l’API de test. À 5 désaccords sur 30, aucun run ne démarre. À 6 sur 30, l’alerte devient active et le webhook de test déclenche un seul run pour cette version lorsque les données sont admissibles. Le client final vérifie la version chargée depuis l’API de test.
@@ -114,8 +114,8 @@ Chaque case indique l’action qui démarre l’étape et le résultat qu’on v
 | Simuler ou collecter | Lancer le script de rejeu. Vérifier 30 prédictions et 30 retours acceptés par l’API par scénario. | Prendre une photo, puis corriger l’espèce dans l’app. Vérifier que l’API reçoit les deux événements liés. | Lancer le client sur la VM. Vérifier les retours de l’API de test pour les scénarios 5/30 et 6/30. |
 | Détecter l’alerte | Démarrer l’exporteur et Prometheus avec Compose. Vérifier `piaf-feedback: UP`, puis `firing` pour la version à 6/30. | Prometheus lit automatiquement `/metrics`. Vérifier `firing` pour la version qui atteint 30 objets et 20 % de désaccords sur sept jours. | Prometheus de test lit `/metrics` sur la VM. Vérifier `firing` à 6/30 et l’absence d’alerte active à 5/30. |
 | Déclencher un job | Le script lit `/api/v1/alerts`. Une alerte active déclenche une exécution locale par version. Vérifier l’identifiant de cette exécution. | Alertmanager appelle le webhook. Si les données sont admissibles, vérifier un seul run GitHub Actions par version, même si l’alerte est renvoyée. | Le webhook de test reçoit l’alerte de la VM. Vérifier zéro run à 5/30 et un seul run de test à 6/30 pour la même version. |
-| Entraîner et valider | L’exécution lance `dvc repro`. Vérifier le candidat et son rapport de qualité, taille et latence. Une personne examine le rapport et décide. | GitHub Actions lance DVC. Le relecteur vérifie le rapport sur le jeu fixe et enregistre sa décision. | Le workflow de test lance DVC. Le relecteur vérifie le rapport du candidat de test et enregistre sa décision. |
-| Publier | Une approbation manuelle publie le manifeste et les fichiers dans l’API locale. Un refus garde la version active. Vérifier la version annoncée par l’API. | Une approbation manuelle déclenche la sauvegarde du pointeur actif et la publication. Un refus garde le pointeur actif. Vérifier la version annoncée. | Une approbation manuelle publie le manifeste et les fichiers dans l’API de test. Un refus garde la version active. Vérifier la version annoncée par l’API de test. |
+| Entraîner et valider | L’exécution lance `dvc repro`. Vérifier le candidat et son rapport de qualité, taille et latence. P4 examine le rapport et décide. | GitHub Actions lance DVC et compare automatiquement les mesures du candidat et de l’actif. Vérifier le rapport. | Le workflow de test lance DVC et compare automatiquement les mesures du candidat et de l’actif de test. Vérifier le rapport. |
+| Publier | P4 lance la commande de publication après validation manuelle. Un refus garde la version active. | Un rapport valide déclenche la publication et la mise à jour du pointeur cloud. Vérifier la version annoncée. | Un rapport valide déclenche la publication et la mise à jour du pointeur de test. Vérifier la version annoncée par l’API de test. |
 | Vérifier la version | Après publication, le client télécharge le modèle, prédit et contrôle la version utilisée. Une erreur fait échouer le test. | Après publication, le client télécharge le modèle, prédit et contrôle la version utilisée. Une erreur fait restaurer le pointeur précédent. | Le client sur la VM télécharge le modèle de test, prédit et contrôle la version utilisée. Une erreur fait restaurer le pointeur de test précédent. |
 
 ### Exécuter la validation manuelle de la publication de test
@@ -130,7 +130,45 @@ curl -fsS 'http://127.0.0.1:18000/models/latest?app_version=0.3.0' | jq -r '.ver
 
 Le déclencheur de la publication est la commande `approve` saisie par la personne qui valide. La sortie contient `review=approved` et `published_and_verified=0.0.0-test.2`. La requête renvoie `0.0.0-test.2`. Pour refuser une demande en attente, utilise `review_release.py reject "$VERSION" --database reviews.db`. La sortie indique `review=rejected` et `active=unchanged`.
 
+Vérifié sur `piaf-platform` avec deux rejeux dégradés distincts. L’approbation a publié `0.0.0-test.2`. Après le refus suivant, `GET /models/latest` a encore renvoyé `0.0.0-test.2`.
+
 Ce test utilise les fichiers factices déjà prévus par PIAF. Il vérifie le téléchargement, la taille et le SHA-256 (l’empreinte du contenu) et restaure le pointeur précédent si ce contrôle échoue. La prédiction sur un modèle entraîné appartient au parcours cible du tableau.
+
+### Exécuter l’itération DVC et publier un vrai candidat
+
+Le [script d’itération](alerts/model_iteration.py) force la distillation, réévalue et exporte les modèles à partir des données DVC du checkout. Les corrections reçues déclenchent le calcul. Les données utilisées sont celles du pipeline DVC. Le rapport vérifie que les entrées d’évaluation sont identiques, que le macro-F1 ne baisse pas et que l’erreur de comptage, la taille et la latence ne montent pas. La latence mesure les deux modèles LiteRT sur le même runner et la même image.
+
+**Local.** Une fois le rejeu dégradé reçu, lance la commande suivante depuis `modelling/` avec l’environnement `uv` et le cache DVC prêts. Donne le dossier du modèle actif avec son `benchmark.json` et une photo de contrôle. Pour une version active issue du même export, la commande `benchmark "$ACTIVE"` produit ce fichier après avoir vérifié que les fichiers exportés correspondent à la version active.
+
+```bash
+uv run --no-sync python ../monitoring/alerts/model_iteration.py run \
+  "$VERSION" "$CANDIDATE" "$API_BASE_URL" "$REVIEWS_DB" "$OUTPUT" "$ACTIVE" "$PHOTO"
+```
+
+Le script interroge Prometheus et réserve une seule itération par version signalée. `iteration=started` annonce le lancement DVC. Une alerte inactive donne `iteration=not_triggered`. Vérifie `$OUTPUT/comparison.json`. **La décision de P4 est de lancer ou de ne pas lancer la commande suivante.** L’API locale sert les fichiers via son URL de vérification. Le manifeste conserve l’URL HTTPS de distribution attendue par le contrat.
+
+```bash
+uv run --no-sync python ../monitoring/alerts/model_iteration.py publish \
+  "$OUTPUT/$CANDIDATE" "$OUTPUT/comparison.json" "$API_BASE_URL" "$API_CONTAINER" "$PHOTO" \
+  --verify-api http://127.0.0.1:18000
+```
+
+La sortie `model_version=<candidat> inference_ms=<durée>` confirme que les vrais fichiers ont été téléchargés et exécutés avec LiteRT. La publication compare la version active au rapport avant de basculer. En cas d’échec du contrôle, la version précédente est restaurée.
+
+**Cloud sans app et cloud avec app.** L’overlay [de notification](docker-compose.alert-dispatch.yml) branche Prometheus sur Alertmanager puis sur le webhook. Le webhook lit son secret et son jeton GitHub depuis des fichiers. Le secret partagé doit être lisible par l’utilisateur 65534 d’Alertmanager. Le jeton GitHub doit pouvoir déclencher le workflow [PIAF model iteration](../.github/workflows/model-iteration.yml) dans le dépôt. Le workflow ignore les versions déjà prises en charge et publie après un rapport valide.
+
+Pour le cloud sans app, démarre un projet de test distinct. Les ports ci-dessous laissent la pile de démonstration existante disponible. `PIAF_ALERT_TOKEN_FILE` et `PIAF_GITHUB_TOKEN_FILE` contiennent les chemins absolus des fichiers de secrets.
+
+```bash
+export PIAF_DISPATCH_TARGET=test PIAF_REVIEW_API_PORT=28000 PIAF_REVIEW_PROMETHEUS_PORT=39090
+docker compose -p piaf-model-test -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml \
+  -f monitoring/docker-compose.alert-dispatch.yml up -d --build --wait api feedback-exporter prometheus alertmanager dispatch-webhook
+python3 monitoring/alerts/verify_review.py --api-url http://127.0.0.1:28000 --prometheus-url http://127.0.0.1:39090
+```
+
+Pour le cloud avec app, le projet monitoring utilise [l’overlay de l’exporteur cloud](../infra/docker/compose.feedback-exporter.yaml) et le même overlay de notification, avec `PIAF_DISPATCH_TARGET=cloud` et `PIAF_MONITORING_DIR=../../monitoring`. La publication écrit le pointeur GCS que le [service de synchronisation](../infra/cloud/sync-release.sh) applique à l’API. Si l’inférence de contrôle échoue, le workflow restaure l’ancien pointeur.
+
+Le runner Linux porte le label `piaf-model` et a accès à DVC, aux données de test et au stockage de l’environnement concerné. Configure séparément les environnements GitHub `test` et `cloud` avec `PIAF_API_URL` (HTTPS des manifestes), `PIAF_RELEASES_DIR` (dossier du pointeur actif), `PIAF_ITERATION_STATE_DIR` (base persistante propre à l’environnement) et `PIAF_SMOKE_IMAGE` (image de contrôle). En test, renseigne aussi `PIAF_API_CONTAINER` et `PIAF_VERIFY_API_URL=http://127.0.0.1:28000`. En cloud, renseigne `PIAF_RELEASE_BUCKET`. Le rapport est accessible dans les artefacts du run GitHub Actions. La dernière étape du run affiche la version téléchargée et le résultat de l’inférence.
 
 ### Sortie attendue en local et sur la VM
 
@@ -163,9 +201,9 @@ PIAF uses distillation to improve quality, size, and speed on phones. The course
 
 - **Before: check that monitoring works.** A simulated run sent usage, latency, and prediction metrics to Prometheus. The deployed Grafana dashboards displayed them.
 - **Now: evaluate the signal automatically.** Local Prometheus evaluates the [versioned rule](alerts/feedback.rules.yml) every five seconds so the demo responds quickly. It recommends a review at **20% disagreement** with **at least 30 matched objects in 7 days**. Only live feedback can fire `PiafModelFeedbackReview`. The cloud deployment cadence is still to be decided.
-- **Next: automate one model iteration.** Route the alert to one review per flagged version. A reviewer validates the corrections and approves the run. Approval starts the existing DVC distillation and evaluation stages on `develop`. The workflow publishes a versioned candidate and compares it with the active model using the same fixed test set and phone.
+- **Run a model iteration.** The firing alert triggers one training run per flagged version. DVC distills and exports a candidate. The comparison uses the same fixed evaluation inputs and runtime for both releases. P4 decides whether to publish locally. In the cloud, a passing comparison triggers publication.
 
-**Success criteria.** Normal feedback opens no review. Degraded feedback opens one review, even if the check runs again. Approval starts one run and produces the candidate and comparison. The workflow promotes the candidate only when it meets the release criteria defined in advance. A failed evaluation keeps the active model. If promoted, the next monitoring run identifies the new version.
+**Success criteria.** Normal feedback opens no review. Degraded feedback requests one iteration, even if the check runs again. The run produces the candidate and comparison. A failed evaluation keeps the active model. The post-publication check identifies the version actually downloaded and restores the previous version if inference fails.
 
 **Where the rule lives.** [Compose](docker-compose.local.yml) loads the Prometheus rules. The [Python command](alerts/retraining_signal.py) displays their result. Grafana displays metrics. P4 and P3 handle the review. The test above polls Prometheus and records the pending review.
 
