@@ -12,6 +12,8 @@ Run this command from the repository root:
 docker compose -f monitoring/docker-compose.local.yml up -d --build --wait
 ```
 
+**Verify** — the command exits with code `0`. [API health](http://127.0.0.1:8000/health) responds with HTTP `200`, and the simulator opens at the address below.
+
 - [Simulator](http://127.0.0.1:8501)
 - [Grafana dashboards](http://127.0.0.1:3000/dashboards)
 - [Prometheus](http://127.0.0.1:9090)
@@ -27,6 +29,8 @@ To load the same demo from PowerShell:
 docker compose -f monitoring/docker-compose.local.yml exec -T simulator python monitoring/simulator/history.py
 ```
 
+**Expected output** — one line in the form `<photos> photos | <start> / <end> | history-<id>`. The photo count is positive. Use the printed instance ID in the Prometheus query below.
+
 The model dashboards open on `piaf-simulator` while the mobile app is unavailable. The **Source** selector also offers `piaf-api` to view accepted telemetry.
 
 ## Vérifier le simulateur dans le cloud
@@ -37,6 +41,8 @@ Depuis ton ordinateur, ouvre un tunnel vers la VM en marche. Garde ce terminal o
 gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a --ssh-flag="-L 18501:127.0.0.1:8501" --ssh-flag="-L 19090:127.0.0.1:9090"
 ```
 
+**À vérifier** — la commande ouvre un terminal SSH sur la VM. Le [simulateur](http://127.0.0.1:18501/) et [Prometheus](http://127.0.0.1:19090/graph) s’ouvrent dans ton navigateur tant que le tunnel est actif.
+
 1. Ouvre [le simulateur cloud](http://127.0.0.1:18501/). Garde les réglages par défaut et clique sur **Simuler dans Prometheus**. Le message vert indique le nombre de photos simulées sur 24 heures.
 2. Clique sur **Voir cette simulation dans Grafana**. Vérifie la source `piaf-simulator`, l’instance `history-…` et des données dans les dashboards d’usage, de latence et de qualité des prédictions.
 3. Dans [Prometheus sur la VM](http://127.0.0.1:19090/graph), exécute la requête ci-dessous en remplaçant `history-…` par l’instance affichée dans Grafana. Le résultat doit être une valeur positive pour ce run. Le même contrôle fonctionne en [local](http://127.0.0.1:9090/graph).
@@ -44,6 +50,8 @@ gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-w
 ```promql
 sum(piaf_model_inference_duration_seconds_count{job="piaf-simulator",instance="history-…"})
 ```
+
+**Résultat attendu** — une seule valeur numérique strictement positive. Si Prometheus affiche un résultat vide, vérifie l’identifiant du run et utilise la vue **Table** juste après la simulation.
 
 Ce test vérifie le trajet simulateur → Prometheus → Grafana. Pour tester la décision de revue avec des corrections simulées, utilise la procédure locale ci-dessous. Le [déploiement cloud actuel](CLOUD.md) doit encore intégrer l’exporteur et la règle de revue.
 
@@ -92,16 +100,28 @@ foreach ($scenario in 'normal', 'degraded') {
 }
 ```
 
-**Expected results**
+**Expected output for both command blocks** — the `quality-…` IDs change each time.
 
-- Normal, **4/40 (10%)** → `Decision: no review needed` and Prometheus decision `0`.
-- Degraded, **12/40 (30%)** → `Decision: review recommended` and Prometheus decision `1`.
+```text
+Model 0.0.0-sim.1 | last 7 days | simulation quality-<normal-id>
+Matched objects: 40
+Disagreements: 4/40 (10.0%)
+Decision: no review needed
+Model 0.0.0-sim.1 | last 7 days | simulation quality-<degraded-id>
+Matched objects: 40
+Disagreements: 12/40 (30.0%)
+Decision: review recommended
+```
+
+Prometheus returns decision `0` for the normal run and `1` for the degraded run.
 
 Inspect the [`piaf:feedback_review_decision` series in Prometheus](http://127.0.0.1:9090/graph?g0.expr=piaf%3Afeedback_review_decision) and compare the two `quality-*` instances. In [Prometheus Alerts](http://127.0.0.1:9090/alerts), verify that neither simulation fires `PiafModelFeedbackReview`. Run `python -m unittest discover -s monitoring/alerts` to test the exporter's SQL and how the CLI reads rule results. Test the thresholds of the rules themselves with promtool:
 
 ```bash
 docker run --rm -v "$PWD/monitoring/alerts:/w:ro" -w /w --entrypoint promtool prom/prometheus:v3.13.5 test rules feedback.rules.test.yml
 ```
+
+**Expected output** — the Python test suite ends with `OK`, and `promtool` prints `SUCCESS`. Both commands exit with code `0`.
 
 ### Live feedback
 
