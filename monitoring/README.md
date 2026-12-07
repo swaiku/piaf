@@ -166,9 +166,19 @@ docker compose -p piaf-model-test -f monitoring/docker-compose.local.yml -f moni
 python3 monitoring/alerts/verify_review.py --api-url http://127.0.0.1:28000 --prometheus-url http://127.0.0.1:39090
 ```
 
+Pour vérifier le déclenchement côté webhook, lis sa base d’envois après la notification Alertmanager. Tu dois retrouver une ligne `test` pour la version `degraded` et aucune pour la version `normal` imprimées par le rejeu.
+
+```bash
+docker compose -p piaf-model-test -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml \
+  -f monitoring/docker-compose.alert-dispatch.yml exec -T dispatch-webhook python -c \
+  'import sqlite3; print(sqlite3.connect("/data/dispatches.db").execute("SELECT target, version FROM dispatches").fetchall())'
+```
+
+Ce trajet a été vérifié sur la VM jusqu’au webhook avec une réponse GitHub simulée. L’alerte à 6/30 a produit un seul envoi et le scénario à 5/30 n’en a produit aucun.
+
 Pour le cloud avec app, le projet monitoring utilise [l’overlay de l’exporteur cloud](../infra/docker/compose.feedback-exporter.yaml) et le même overlay de notification, avec `PIAF_DISPATCH_TARGET=cloud` et `PIAF_MONITORING_DIR=../../monitoring`. La publication écrit le pointeur GCS que le [service de synchronisation](../infra/cloud/sync-release.sh) applique à l’API. Si l’inférence de contrôle échoue, le workflow restaure l’ancien pointeur.
 
-Le runner Linux porte le label `piaf-model` et a accès à DVC, aux données de test et au stockage de l’environnement concerné. Configure séparément les environnements GitHub `test` et `cloud` avec `PIAF_API_URL` (HTTPS des manifestes), `PIAF_RELEASES_DIR` (dossier du pointeur actif), `PIAF_ITERATION_STATE_DIR` (base persistante propre à l’environnement) et `PIAF_SMOKE_IMAGE` (image de contrôle). En test, renseigne aussi `PIAF_API_CONTAINER` et `PIAF_VERIFY_API_URL=http://127.0.0.1:28000`. En cloud, renseigne `PIAF_RELEASE_BUCKET`. Le rapport est accessible dans les artefacts du run GitHub Actions. La dernière étape du run affiche la version téléchargée et le résultat de l’inférence.
+Le runner Linux porte le label `piaf-model` et a accès à DVC, aux données de test et au stockage de l’environnement concerné. Configure séparément les environnements GitHub `test` et `cloud` avec `PIAF_API_URL` (HTTPS des manifestes), `PIAF_RELEASES_DIR` (dossier du pointeur actif), `PIAF_ITERATION_STATE_DIR` (base persistante propre à l’environnement) et `PIAF_SMOKE_IMAGE` (image de contrôle). En test, renseigne aussi `PIAF_API_CONTAINER` et `PIAF_VERIFY_API_URL=http://127.0.0.1:28000`. En cloud, renseigne `PIAF_RELEASE_BUCKET`. Si la version active n’a pas encore de `benchmark.json`, le runner le calcule sur une copie après avoir vérifié que ses fichiers correspondent exactement aux exports évalués du checkout. Le rapport est accessible dans les artefacts du run GitHub Actions. La dernière étape du run affiche la version téléchargée et le résultat de l’inférence.
 
 ### Sortie attendue en local et sur la VM
 

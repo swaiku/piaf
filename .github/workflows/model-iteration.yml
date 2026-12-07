@@ -47,12 +47,19 @@ jobs:
           printf 'PIAF_OUTPUT=%s\n' "$RUNNER_TEMP/$CANDIDATE-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
           test -f "$PIAF_IMAGE"
           active=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$PIAF_RELEASES/current.json")
-          test -f "$PIAF_RELEASES/$active/benchmark.json"
-          printf 'PIAF_ACTIVE=%s\n' "$PIAF_RELEASES/$active" >> "$GITHUB_ENV"
+          active_dir="$PIAF_RELEASES/$active"
           mkdir -p "$PIAF_STATE"
           cd modelling
           uv sync --frozen --extra "$PIAF_TORCH_EXTRA"
           uv run --no-sync dvc pull
+          if [[ ! -f "$active_dir/benchmark.json" ]]; then
+            baseline=$(mktemp -d "$RUNNER_TEMP/piaf-baseline.XXXXXX")
+            cp -a "$active_dir/." "$baseline/"
+            chmod u+w "$baseline"
+            uv run --no-sync python ../monitoring/alerts/model_iteration.py benchmark "$baseline"
+            active_dir="$baseline"
+          fi
+          printf 'PIAF_ACTIVE=%s\n' "$active_dir" >> "$GITHUB_ENV"
       - name: Train and compare
         id: validate
         working-directory: modelling
