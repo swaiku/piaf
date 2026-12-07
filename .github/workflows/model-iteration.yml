@@ -22,7 +22,9 @@ concurrency:
 
 jobs:
   iterate:
-    if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' ||
+      (inputs.target == 'test' && github.ref == 'refs/heads/feat/p4-feedback-review-handoff')
     runs-on: [self-hosted, piaf-model]
     environment: ${{ inputs.target }}
     env:
@@ -39,12 +41,26 @@ jobs:
       CANDIDATE: 0.1.${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
+      - name: Record the run inputs
+        shell: bash
+        run: |
+          output="$RUNNER_TEMP/$CANDIDATE-$GITHUB_RUN_ATTEMPT"
+          printf 'PIAF_OUTPUT=%s\n' "$output" >> "$GITHUB_ENV"
+          mkdir -p "$output"
+          git show HEAD:modelling/dvc.lock > "$output/input.lock"
+          python3 - "$output/run.json" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+
+          keys = ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT",
+                  "OBSERVED_VERSION", "CANDIDATE", "PIAF_TARGET", "PIAF_TORCH_EXTRA")
+          Path(sys.argv[1]).write_text(json.dumps({k.lower(): os.environ[k] for k in keys}, indent=2) + "\n")
+          PY
       - name: Prepare DVC and find the active release
         shell: bash
         run: |
           : "${PIAF_API:?}" "${PIAF_RELEASES:?}" "${PIAF_STATE:?}" "${PIAF_IMAGE:?}"
           if [[ "$PIAF_TARGET" == cloud ]]; then : "${PIAF_RELEASE_BUCKET:?}"; else : "${PIAF_CONTAINER:?}"; fi
-          printf 'PIAF_OUTPUT=%s\n' "$RUNNER_TEMP/$CANDIDATE-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
           test -f "$PIAF_IMAGE"
           active=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$PIAF_RELEASES/current.json")
           active_dir="$PIAF_RELEASES/$active"
@@ -60,28 +76,41 @@ jobs:
             active_dir="$baseline"
           fi
           printf 'PIAF_ACTIVE=%s\n' "$active_dir" >> "$GITHUB_ENV"
+          api="$PIAF_API"
+          if [[ "$PIAF_TARGET" == test ]]; then api="${PIAF_VERIFY_API:-http://127.0.0.1:18000}"; fi
+          endpoint="${api%/}/models/latest?app_version=0.3.0"
+          printf 'PIAF_LATEST=%s\n' "$endpoint" >> "$GITHUB_ENV"
+          curl --fail --silent --show-error --max-time 30 "$endpoint" -o "$PIAF_OUTPUT/api-before.json"
+          python3 - "$PIAF_OUTPUT/api-before.json" "$active_dir/manifest.json" "$active" <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          served, baseline = (json.loads(Path(p).read_text()) for p in sys.argv[1:3])
+          def files(manifest):
+              return {f["name"]: (f["size_bytes"], f["sha256"]) for f in manifest["files"]}
+
+          if served["version"] != sys.argv[3] or served["version"] != baseline["version"] or files(served) != files(baseline):
+              sys.exit(f"API release {served['version']} differs from the baseline {sys.argv[3]}")
+          PY
       - name: Train and compare
         id: validate
         working-directory: modelling
         shell: bash
         run: |
+          result=0
           uv run --no-sync python ../monitoring/alerts/model_iteration.py run \
             "$OBSERVED_VERSION" "$CANDIDATE" "$PIAF_API" "$PIAF_STATE/iterations.db" \
-            "$PIAF_OUTPUT" "$PIAF_ACTIVE" "$PIAF_IMAGE" --cloud
-          if [[ -f "$PIAF_OUTPUT/comparison.json" ]]; then
+            "$PIAF_OUTPUT" "$PIAF_ACTIVE" "$PIAF_IMAGE" --cloud || result=$?
+          test -f "$PIAF_OUTPUT/comparison.json" || exit 1
+          cp dvc.lock "$PIAF_OUTPUT/comparison.lock"
+          decision=$(uv run --no-sync python ../monitoring/alerts/verify_model_evidence.py "$PIAF_OUTPUT" --comparison)
+          if [[ "$decision" == approved && "$result" == 0 ]]; then
             echo 'publish=true' >> "$GITHUB_OUTPUT"
+          elif [[ "$decision" != rejected || "$result" != 1 ]]; then
+            exit 1
           fi
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: model-evidence-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ env.PIAF_OUTPUT }}/distillation.json
-            ${{ env.PIAF_OUTPUT }}/training.json
-            ${{ env.PIAF_OUTPUT }}/comparison.json
-            ${{ env.PIAF_OUTPUT }}/${{ env.CANDIDATE }}
-          if-no-files-found: ignore
       - name: Publish, verify inference, restore on failure
+        id: publish
         if: steps.validate.outputs.publish == 'true'
         working-directory: modelling
         shell: bash
@@ -95,3 +124,19 @@ jobs:
           uv run --no-sync python ../monitoring/alerts/model_iteration.py publish \
             "$PIAF_OUTPUT/$CANDIDATE" "$PIAF_OUTPUT/comparison.json" \
             "$PIAF_API" "$PIAF_CONTAINER" "$PIAF_IMAGE" "${options[@]}"
+      - name: Record the API response after the decision
+        if: always() && steps.validate.outcome == 'success'
+        working-directory: modelling
+        shell: bash
+        env:
+          PUBLICATION_OUTCOME: ${{ steps.publish.outcome }}
+        run: |
+          printf '%s\n' "$PUBLICATION_OUTCOME" > "$PIAF_OUTPUT/publication.txt"
+          curl --fail --silent --show-error --max-time 30 "$PIAF_LATEST" -o "$PIAF_OUTPUT/api-after.json"
+          uv run --no-sync python ../monitoring/alerts/verify_model_evidence.py "$PIAF_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always() && env.PIAF_OUTPUT != ''
+        with:
+          name: model-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.PIAF_OUTPUT }}
+          if-no-files-found: error

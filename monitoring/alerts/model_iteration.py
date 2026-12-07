@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import shutil
 import sqlite3
 import subprocess
 from contextlib import closing, contextmanager
@@ -36,6 +37,9 @@ def train(version, base_url, output, *, observed_version=None):
             output / "distillation.json",
             distillation_evidence(observed_version, version),
         )
+        shutil.copyfile(MODELLING / "dvc.lock", output / "distillation.lock")
+        for name in ("model.pt", "model.json"):
+            shutil.copyfile(MODELLING / "outputs" / "distill" / name, output / name)
         print(
             f"distillation=completed evidence={output / 'distillation.json'}",
             flush=True,
@@ -181,8 +185,6 @@ def predict(folder, manifest, image_path, repeats):
 
 
 def compare(candidate, active, image, report):
-    import math
-
     versions = {}
     for name, folder in (("candidate", candidate), ("active", active)):
         manifest = read(folder / "manifest.json")
@@ -196,23 +198,28 @@ def compare(candidate, active, image, report):
             ),
             "latency_ms": predict(folder, manifest, image, 10),
         }
-        if any(
-            not math.isfinite(metrics[field])
-            for field in ("macro_f1", "count_mae", "latency_ms")
-        ):
-            raise ValueError(f"{name}: non-finite metric")
         versions[name] = metrics
-    new, old = versions["candidate"], versions["active"]
-    checks = {
+    checks = comparison_checks(versions["candidate"], versions["active"])
+    passed = all(checks.values())
+    write(report, {**versions, "checks": checks, "passed": passed})
+    print(f"report={report} passed={str(passed).lower()}", flush=True)
+    return passed
+
+
+def comparison_checks(new, old):
+    import math
+
+    for metrics in (new, old):
+        for field in ("macro_f1", "count_mae", "latency_ms", "size_bytes"):
+            if not math.isfinite(metrics[field]):
+                raise ValueError(f"Non-finite metric: {field}")
+    return {
         "same_evaluation_inputs": new["evaluation_inputs"] == old["evaluation_inputs"],
         "macro_f1": new["macro_f1"] >= old["macro_f1"],
         "count_mae": new["count_mae"] <= old["count_mae"],
         "size_bytes": new["size_bytes"] <= old["size_bytes"],
         "latency_ms": new["latency_ms"] <= old["latency_ms"],
     }
-    write(report, {**versions, "checks": checks, "passed": all(checks.values())})
-    print(f"report={report} passed={str(all(checks.values())).lower()}", flush=True)
-    return all(checks.values())
 
 
 def latest(api):
