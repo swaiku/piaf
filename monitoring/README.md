@@ -93,7 +93,17 @@ python3 monitoring/alerts/verify_review.py
 
 **Vérifier.** Attends `PASS`. Dans [Prometheus → Alerts](http://127.0.0.1:29090/alerts), ouvre `PiafModelFeedbackReview` et retrouve la `model_version` imprimée sur la ligne `degraded`. Elle doit être `firing`. La version de la ligne `normal` ne doit pas apparaître parmi les alertes actives. Dans le terminal, `review=created repeat=already_exists` confirme qu’une deuxième vérification ne crée pas de doublon.
 
-Le rejeu a passé ces contrôles via l’API de Prometheus sur `piaf-platform` avec Python 3.11 et Docker Compose 5.6.1. Le webhook vers GitHub Actions et le lancement de DVC correspondent à l’étape suivante du schéma.
+Le rejeu a passé ces contrôles via l’API de Prometheus sur `piaf-platform` avec Python 3.11 et Docker Compose 5.6.1.
+
+### Fonctionnement cible dans le cloud avec l’application
+
+1. **Collecter.** Le téléphone analyse une photo et envoie la prédiction à `POST /telemetry`. Quand l’utilisateur corrige une espèce, l’appli envoie le retour associé à `POST /feedback`. L’API enregistre les deux événements dans SQLite.
+2. **Déclencher.** L’exporteur rapproche les prédictions et les retours par version et expose les compteurs sur `/metrics`. Prometheus active `PiafModelFeedbackReview` dès qu’une version cumule au moins 30 objets rapprochés et 20 % de désaccords sur sept jours. Dans Prometheus, la version concernée apparaît avec l’état `firing`.
+3. **Lancer le job.** Alertmanager transmet l’alerte au webhook, le point d’entrée qui reçoit la notification. Le webhook vérifie que les données sont admissibles, puis appelle `workflow_dispatch` pour démarrer un seul run GitHub Actions pour cette version.
+4. **Valider et publier.** Le run entraîne un candidat avec DVC. Il compare sa qualité sur un jeu de test fixe, sa taille et sa latence à celles du modèle actif. Si le candidat satisfait les critères, le job sauvegarde le pointeur de version actif puis publie le candidat. Sinon, la version active reste en place.
+5. **Vérifier.** Un client appelle `GET /models/latest`, charge le modèle, lance une prédiction et vérifie la version effectivement utilisée. Si le contrôle échoue, le job restaure le pointeur précédent. Les nouvelles prédictions alimentent ensuite la surveillance de la version utilisée.
+
+Dans le scénario cible **sans app**, un client sur la VM joue le rôle du téléphone et envoie les deux séries de retours à l’API de test. À 5 désaccords sur 30, aucun run ne démarre. À 6 sur 30, l’alerte devient active et le webhook de test déclenche un seul run pour cette version lorsque les données sont admissibles. Le client final vérifie la version chargée depuis l’API de test.
 
 ### Sortie attendue en local et sur la VM
 
