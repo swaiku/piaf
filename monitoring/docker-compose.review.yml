@@ -1,0 +1,17 @@
+services:
+  api:
+    environment:
+      PIAF_API_KEY: piaf-review-test
+    ports: !override
+      - "127.0.0.1:18000:8000"
+    volumes: !override
+      - review-events:/app/data
+  feedback-exporter:
+    volumes:
+      - review-events:/data
+  prometheus:
+    ports: !override
+      - "127.0.0.1:19090:9090"
+
+volumes:
+  review-events:

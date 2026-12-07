@@ -6,6 +6,7 @@ on:
     paths:
       - 'monitoring/alerts/**'
       - 'monitoring/simulator/**'
+      - 'monitoring/docker-compose*.yml'
       # The feedback exporter reads the events table created by the API store.
       - 'pigeon-api/src/pigeon_api/store.py'
       - '.github/workflows/monitoring.yml'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'monitoring/alerts/**'
       - 'monitoring/simulator/**'
+      - 'monitoring/docker-compose*.yml'
       - 'pigeon-api/src/pigeon_api/store.py'
       - '.github/workflows/monitoring.yml'
 
@@ -39,3 +41,7 @@ jobs:
       - name: Test the simulator
         working-directory: monitoring/simulator
         run: uv run --frozen --python 3.12 python -m unittest discover -v
+      - name: Replay feedback through the API and check the review handoff
+        run: |
+          docker compose -p piaf-review -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml up -d --build --wait api feedback-exporter prometheus
+          uv run --no-project --python 3.12 python monitoring/alerts/verify_review.py

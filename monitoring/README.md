@@ -53,7 +53,53 @@ sum(piaf_model_inference_duration_seconds_count{job="piaf-simulator",instance="h
 
 **Résultat attendu** — une seule valeur numérique strictement positive. Si Prometheus affiche un résultat vide, vérifie l’identifiant du run et utilise la vue **Table** juste après la simulation.
 
-Ce test vérifie le trajet simulateur → Prometheus → Grafana. Pour tester la décision de revue avec des corrections simulées, utilise la procédure locale ci-dessous. Le [déploiement cloud actuel](CLOUD.md) doit encore intégrer l’exporteur et la règle de revue.
+Ce test vérifie le trajet simulateur → Prometheus → Grafana. Pour rejouer des corrections via l’API et créer une demande de revue, suis la procédure suivante.
+
+## Vérifier le trajet de l’API à la demande de revue
+
+Le client de test envoie 30 prédictions à `POST /telemetry` puis 30 corrections liées à `POST /feedback`. L’exporteur lit les événements dans SQLite. Prometheus collecte les compteurs toutes les 15 secondes et évalue la règle toutes les 5 secondes. Le client vérifie l’état de `PiafModelFeedbackReview` via `/api/v1/alerts`. Quand la règle recommande une revue et que l’alerte est active, il enregistre une demande avec la version, la fenêtre de sept jours, le volume et le taux de désaccord. Une clé unique dans SQLite empêche une deuxième demande pour la même version.
+
+### Local
+
+Depuis la racine du dépôt, avec Python 3.12 et Docker Compose 2.24.4 ou plus récent, démarre le projet de test `piaf-review`. L’API et Prometheus écoutent sur les ports locaux 18000 et 19090. Le projet utilise son propre volume d’événements.
+
+```powershell
+docker compose -p piaf-review -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml up -d --build --wait api feedback-exporter prometheus
+python monitoring/alerts/verify_review.py
+```
+
+### Cloud sans application
+
+Ouvre une session sur la VM de test PIAF.
+
+```powershell
+gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a
+```
+
+Sur la VM, depuis un checkout qui contient cette PR, exécute les commandes suivantes. Le script sur la VM joue le rôle du téléphone. Les appels restent sur la VM et utilisent la pile de test `piaf-review`.
+
+```bash
+docker compose -p piaf-review -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml up -d --build --wait api feedback-exporter prometheus
+python3 monitoring/alerts/verify_review.py
+```
+
+### Sortie attendue en local et sur la VM
+
+Les identifiants de version changent à chaque rejeu. La commande sort avec le code `0` et affiche `PASS` après avoir vérifié les deux scénarios.
+
+```text
+normal | model_version=0.0.0-review-normal-<id>
+telemetry: 30 accepted
+feedback: 30 accepted
+disagreements=5/30 alert=inactive review=none repeat=none
+degraded | model_version=0.0.0-review-degraded-<id>
+telemetry: 30 accepted
+feedback: 30 accepted
+disagreements=6/30 alert=firing review=created repeat=already_exists
+PASS
+```
+
+Pour examiner une demande en dehors du rejeu, passe une version et un chemin de base persistant à [review_request.py](alerts/review_request.py). Le rejeu utilise une base de revue temporaire. La suite de la boucle du schéma passe par la validation humaine, le lancement du job DVC, la publication et la vérification de la version chargée.
 
 ## Matched user corrections indicate when a deployed pigeon classifier needs review
 
@@ -65,11 +111,11 @@ PIAF uses distillation to improve quality, size, and speed on phones. The course
 
 **Success criteria.** Normal feedback opens no review. Degraded feedback opens one review, even if the check runs again. Approval starts one run and produces the candidate and comparison. The workflow promotes the candidate only when it meets the release criteria defined in advance. A failed evaluation keeps the active model. If promoted, the next monitoring run identifies the new version.
 
-**Where the rule lives.** [Compose](docker-compose.local.yml) loads the Prometheus rules. The [Python command](alerts/retraining_signal.py) displays their result. Grafana displays metrics. P4 and P3 handle the review. Alert delivery and review creation are pending.
+**Where the rule lives.** [Compose](docker-compose.local.yml) loads the Prometheus rules. The [Python command](alerts/retraining_signal.py) displays their result. Grafana displays metrics. P4 and P3 handle the review. The test above polls Prometheus and records the pending review.
 
 ### Minimum local demonstration: verify the review signal
 
-With Docker running, paste one of these blocks from the repository root. They recreate the local Prometheus container so it loads the rule from this checkout, including when an older P4 demo is already running. Review creation and the release workflow are pending.
+With Docker running, paste one of these blocks from the repository root. They recreate the local Prometheus container so it loads the rule from this checkout, including when an older P4 demo is already running. This simulation exercises the decision rule with metrics sent directly to Prometheus.
 
 ```bash
 compose=monitoring/docker-compose.local.yml
