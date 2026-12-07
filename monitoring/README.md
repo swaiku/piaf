@@ -4,7 +4,7 @@
 
 ## Start Grafana, Prometheus and the simulator
 
-The local stack builds the API from the sibling `_piaf-api-local` checkout. Set `PIAF_API_WORKTREE` to the API checkout path if it lives elsewhere.
+The local stack builds the API from this checkout. Set `PIAF_API_WORKTREE` to use another compatible API checkout.
 
 Run this command from the repository root:
 
@@ -27,7 +27,7 @@ To load the same demo from PowerShell:
 docker compose -f monitoring/docker-compose.local.yml exec -T simulator python monitoring/simulator/history.py
 ```
 
-The model dashboards show all historical runs in the selected period when opened directly from Grafana.
+The model dashboards open on `piaf-simulator` while the mobile app is unavailable. The **Source** selector also offers `piaf-api` to view accepted telemetry.
 
 ## Matched user corrections indicate when a deployed pigeon classifier needs review
 

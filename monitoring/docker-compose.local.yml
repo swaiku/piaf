@@ -1,21 +1,21 @@
 services:
   api:
     build:
-      context: ${PIAF_API_WORKTREE:-../../_piaf-api-local}
+      context: ${PIAF_API_WORKTREE:-..}
       dockerfile: pigeon-api/Dockerfile
     environment:
       PIAF_API_KEY: ${PIAF_API_KEY:-piaf-local-test}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      - ${PIAF_API_WORKTREE:-../../_piaf-api-local}/data:/app/data
+      - ${PIAF_API_WORKTREE:-..}/data:/app/data
   feedback-exporter:
     image: python:3.12-slim
     command: ["python", "/app/feedback_exporter.py", "/data/events.db", "9100"]
     volumes:
       - ./alerts/feedback_exporter.py:/app/feedback_exporter.py:ro
       # SQLite WAL readers may need to create shared-memory sidecars.
-      - ${PIAF_API_WORKTREE:-../../_piaf-api-local}/data:/data
+      - ${PIAF_API_WORKTREE:-..}/data:/data
   grafana:
     extends:
       file: docker-compose.yml

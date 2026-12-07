@@ -2,13 +2,12 @@
 # Pour rejouer les cas « accepted », remplacer les event_id et prediction_id liés
 # par de nouveaux UUID dans la télémétrie et la correction.
 
-# Test en ligne : lire monitoring/CLOUD.md pour vérifier l’hôte courant.
+# Renseigner GRAFANA_DOMAIN dans l’environnement de VS Code d’après monitoring/CLOUD.md.
 # Récupérer la clé depuis PowerShell (la sortie est secrète, ne pas la partager) :
 # gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a --command "sudo grep '^PIAF_API_KEY=' /srv/piaf/config/api.env"
-# Copier la valeur après = dans @apiKey sans la commiter. Utiliser le nom de domaine
-# de Caddy si le certificat HTTPS n’est pas reconnu sur l’adresse IP.
-# Grafana cloud : https://34.65.231.87/d/piaf-api-health-ingestion
-@baseUrl = https://34.65.231.87/api
+# Copier la valeur après = dans @apiKey sans la commiter.
+# Le dashboard Grafana est /d/piaf-api-health-ingestion.
+@baseUrl = https://{{$processEnv GRAFANA_DOMAIN}}/api
 @apiKey = REMPLACER_PAR_LA_CLE_PIAF_API_KEY_CLOUD
 
 ### 1. Santé de l'API — HTTP 200
