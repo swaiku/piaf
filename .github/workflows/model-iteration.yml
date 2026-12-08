@@ -1,4 +1,5 @@
 name: PIAF model iteration
+run-name: P4 · ${{ inputs.target }} · ${{ inputs.observed_version }}
 
 on:
   workflow_dispatch:
@@ -25,7 +26,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' ||
       (inputs.target == 'test' && github.ref == 'refs/heads/feat/p4-feedback-review-handoff')
-    runs-on: [self-hosted, piaf-model]
+    runs-on: [self-hosted, linux, piaf-model]
     environment: ${{ inputs.target }}
     env:
       OBSERVED_VERSION: ${{ inputs.observed_version }}
@@ -60,10 +61,20 @@ jobs:
         shell: bash
         run: |
           : "${PIAF_API:?}" "${PIAF_RELEASES:?}" "${PIAF_STATE:?}" "${PIAF_IMAGE:?}"
-          if [[ "$PIAF_TARGET" == cloud ]]; then : "${PIAF_RELEASE_BUCKET:?}"; else : "${PIAF_CONTAINER:?}"; fi
+          if [[ "$PIAF_TARGET" == cloud ]]; then
+            : "${PIAF_RELEASE_BUCKET:?}"
+            pointer=$(cat "$PIAF_RELEASES/current.json")
+          else
+            : "${PIAF_CONTAINER:?}" "${PIAF_VERIFY_API:?}"
+            pointer=$(docker exec "$PIAF_CONTAINER" cat /app/data/releases/current.json)
+          fi
           test -f "$PIAF_IMAGE"
-          active=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$PIAF_RELEASES/current.json")
+          active=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' <<< "$pointer")
           active_dir="$PIAF_RELEASES/$active"
+          if [[ -f "$active_dir/TEST_ONLY" ]]; then
+            echo "::error::The active release $active is a distribution fixture. Install a real baseline in the test API before replaying feedback."
+            exit 1
+          fi
           mkdir -p "$PIAF_STATE"
           cd modelling
           uv sync --frozen --extra "$PIAF_TORCH_EXTRA"
@@ -77,7 +88,7 @@ jobs:
           fi
           printf 'PIAF_ACTIVE=%s\n' "$active_dir" >> "$GITHUB_ENV"
           api="$PIAF_API"
-          if [[ "$PIAF_TARGET" == test ]]; then api="${PIAF_VERIFY_API:-http://127.0.0.1:18000}"; fi
+          if [[ "$PIAF_TARGET" == test ]]; then api="$PIAF_VERIFY_API"; fi
           endpoint="${api%/}/models/latest?app_version=0.3.0"
           printf 'PIAF_LATEST=%s\n' "$endpoint" >> "$GITHUB_ENV"
           curl --fail --silent --show-error --max-time 30 "$endpoint" -o "$PIAF_OUTPUT/api-before.json"
@@ -101,6 +112,11 @@ jobs:
           uv run --no-sync python ../monitoring/alerts/model_iteration.py run \
             "$OBSERVED_VERSION" "$CANDIDATE" "$PIAF_API" "$PIAF_STATE/iterations.db" \
             "$PIAF_OUTPUT" "$PIAF_ACTIVE" "$PIAF_IMAGE" --cloud || result=$?
+          if [[ "$result" == 3 && ! -f "$PIAF_OUTPUT/comparison.json" ]]; then
+            echo 'already_compared=true' >> "$GITHUB_OUTPUT"
+            echo "Comparison already completed for $OBSERVED_VERSION." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           test -f "$PIAF_OUTPUT/comparison.json" || exit 1
           cp dvc.lock "$PIAF_OUTPUT/comparison.lock"
           decision=$(uv run --no-sync python ../monitoring/alerts/verify_model_evidence.py "$PIAF_OUTPUT" --comparison)
@@ -119,13 +135,13 @@ jobs:
           if [[ "$PIAF_TARGET" == cloud ]]; then
             options+=(--bucket "$PIAF_RELEASE_BUCKET")
           else
-            options+=(--verify-api "${PIAF_VERIFY_API:-http://127.0.0.1:18000}")
+            options+=(--verify-api "$PIAF_VERIFY_API")
           fi
           uv run --no-sync python ../monitoring/alerts/model_iteration.py publish \
             "$PIAF_OUTPUT/$CANDIDATE" "$PIAF_OUTPUT/comparison.json" \
             "$PIAF_API" "$PIAF_CONTAINER" "$PIAF_IMAGE" "${options[@]}"
       - name: Record the API response after the decision
-        if: always() && steps.validate.outcome == 'success'
+        if: always() && steps.validate.outcome == 'success' && steps.validate.outputs.already_compared != 'true'
         working-directory: modelling
         shell: bash
         env:

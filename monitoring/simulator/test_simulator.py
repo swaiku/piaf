@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from subprocess import CompletedProcess
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -92,23 +93,72 @@ class GeneratorTests(unittest.TestCase):
 
 
 class InterfaceTests(unittest.TestCase):
-    def test_review_button_replays_feedback_against_the_test_api(self):
+    def test_review_links_only_the_actions_run_for_the_degraded_version(self):
+        run = {"id": 16, "run_attempt": 1, "status": "completed", "conclusion": "success",
+               "html_url": "https://github.com/swaiku/piaf/actions/runs/16"}
+        artifact = f"{run['html_url']}/artifacts/42"
+        output = "normal | model_version=0.0.0-normal\ndegraded | model_version=0.0.0-degraded\nPASS"
         with (
+            TemporaryDirectory() as directory,
             patch.dict("os.environ", {
                 "PIAF_REVIEW_API_URL": "http://api:8000",
                 "PIAF_PROMETHEUS_URL": "http://prometheus:9090",
+                "PIAF_REVIEW_HISTORY_DB": str(Path(directory) / "history.db"),
+                "PIAF_REVIEW_GITHUB_REPOSITORY": "swaiku/piaf",
+                "PIAF_REVIEW_GITHUB_TOKEN": "test-read-token",
             }),
-            patch("subprocess.run", return_value=CompletedProcess([], 0, stdout="PASS")) as replay,
+            patch("subprocess.run", return_value=CompletedProcess([], 0, stdout=output)),
+            patch("review_runs.alertmanager_connected", return_value=True),
+            patch("review_runs.test_runs", return_value={
+                "P4 · cloud · 0.0.0-degraded": [{**run, "html_url": "https://example.org/wrong"}],
+                "P4 · test · 0.0.0-degraded": [run],
+            }),
+            patch("review_runs.evidence_url", return_value=artifact),
+        ):
+            path = str(Path(__file__).with_name("app.py"))
+            app = AppTest.from_file(path).run()
+            app.button[1].click().run()
+            reopened = AppTest.from_file(path).run()
+        self.assertFalse(reopened.exception)
+        self.assertTrue(any("5/30 : 0" in block.value and "6/30 : 1" in block.value for block in reopened.markdown))
+        self.assertIn("verify_model_evidence.py", reopened.code[0].value)
+        self.assertEqual(
+            [button.proto.url for button in reopened.get("link_button")][-2:],
+            [run["html_url"], artifact],
+        )
+
+    def test_review_button_replays_feedback_against_the_test_api(self):
+        with (
+            TemporaryDirectory() as directory,
+            patch.dict("os.environ", {
+                "PIAF_REVIEW_API_URL": "http://api:8000",
+                "PIAF_PROMETHEUS_URL": "http://prometheus:9090",
+                "PIAF_REVIEW_HISTORY_DB": str(Path(directory) / "history.db"),
+            }),
+            patch("subprocess.run", side_effect=[
+                CompletedProcess([], 0, stdout="premier"),
+                CompletedProcess([], 1, stdout="deuxième"),
+                CompletedProcess([], 0, stdout="troisième"),
+            ]) as replay,
         ):
             app = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
-            app.button[1].click().run()
-        self.assertFalse(app.exception)
+            for _ in range(3):
+                app.button[1].click().run()
+            reopened = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
+            self.assertFalse(reopened.exception)
+            self.assertIn("Rejeu réussi", reopened.success[0].value)
+            self.assertIn("Rejeu échoué", reopened.error[0].value)
+            self.assertFalse(reopened.code)
+            for checkbox in reopened.checkbox:
+                checkbox.check()
+            reopened.run()
+            self.assertEqual([code.value for code in reopened.code], ["troisième", "deuxième"])
+            self.assertEqual(replay.call_count, 3)
         command = replay.call_args.args[0]
         self.assertEqual(Path(command[1]).name, "verify_review.py")
         self.assertEqual(command[2:], [
             "--api-url", "http://api:8000", "--prometheus-url", "http://prometheus:9090",
         ])
-        self.assertEqual(app.code[0].value, "PASS")
 
     def test_single_button_uses_the_settings_and_opens_the_run_in_grafana(self):
         end = datetime(2026, 11, 23, 12, tzinfo=UTC)

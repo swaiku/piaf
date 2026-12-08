@@ -496,6 +496,8 @@ if __name__ == "__main__":
         if acquired:
             raise SystemExit(0 if passed else 1)
         print(f"iteration=already_exists observed_version={args.observed_version}")
+        if args.cloud:
+            raise SystemExit(3)
     else:
         publish(
             args.candidate,

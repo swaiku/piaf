@@ -161,21 +161,51 @@ La sortie `model_version=<candidat> inference_ms=<durée>` confirme que les vrai
 
 **Cloud sans app et cloud avec app.** L’overlay [de notification](docker-compose.alert-dispatch.yml) branche Prometheus sur Alertmanager puis sur le webhook. Le webhook lit son secret et son jeton GitHub depuis des fichiers. Le secret partagé doit être lisible par l’utilisateur 65534 d’Alertmanager. Le jeton GitHub doit pouvoir déclencher le workflow [PIAF model iteration](../.github/workflows/model-iteration.yml) dans le dépôt. Le workflow ignore les versions déjà prises en charge et publie après un rapport valide.
 
-Pour le cloud sans app, démarre un projet de test distinct. Les ports ci-dessous laissent la pile de démonstration existante disponible. `PIAF_ALERT_TOKEN_FILE` et `PIAF_GITHUB_TOKEN_FILE` contiennent les chemins absolus des fichiers de secrets.
+Pour le cloud sans app, GitHub doit trouver `.github/workflows/model-iteration.yml` sur la branche par défaut `main`. Une PR dédiée vers `main` peut enregistrer ce workflow avant la fusion de la PR P4 dans `develop`. La ref de dispatch détermine le code exécuté. Pour la PR 16, elle reste `feat/p4-feedback-review-handoff` avec `target=test`.
+
+Démarre le projet de test sur l’hôte du runner. L’overlay `model-test` partage le dossier des releases entre le runner et l’API et désactive les paquets factices. `PIAF_ALERT_TOKEN_FILE` et `PIAF_GITHUB_TOKEN_FILE` contiennent les chemins absolus des fichiers de secrets. Le jeton du webhook a besoin de `Actions: write`.
 
 ```bash
-export PIAF_DISPATCH_TARGET=test PIAF_REVIEW_API_PORT=28000 PIAF_REVIEW_PROMETHEUS_PORT=39090
-docker compose -p piaf-model-test -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml \
-  -f monitoring/docker-compose.alert-dispatch.yml up -d --build --wait api feedback-exporter prometheus alertmanager dispatch-webhook simulator
+export PIAF_DISPATCH_TARGET=test PIAF_DISPATCH_REF=feat/p4-feedback-review-handoff
+export PIAF_REVIEW_API_PORT=28000 PIAF_REVIEW_PROMETHEUS_PORT=39090 PIAF_REVIEW_SIMULATOR_PORT=38501
+export PIAF_RELEASES_DIR=/srv/piaf-model-test/releases
+sudo install -d -o 10001 -g 10001 -m 0755 "$PIAF_RELEASES_DIR"
+compose=(docker compose -p piaf-model-test
+  -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml
+  -f monitoring/docker-compose.model-test.yml -f monitoring/docker-compose.alert-dispatch.yml)
+"${compose[@]}" up -d --build --wait api feedback-exporter prometheus alertmanager dispatch-webhook simulator
 ```
 
-Ouvre un tunnel avec `gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a --ssh-flag="-L 28501:127.0.0.1:28501"`. Dans le [simulateur de test](http://127.0.0.1:28501/), clique sur **Rejouer les retours P4**. Le résultat affiche les versions créées et l’état de l’alerte pour les deux scénarios. Pour exécuter le même rejeu en terminal sur la VM, utilise `python3 monitoring/alerts/verify_review.py --api-url http://127.0.0.1:28000 --prometheus-url http://127.0.0.1:39090`.
+Avant le premier rejeu, installe une vraie release de référence. Depuis un checkout propre de la branche, avec `PIAF_API_URL` réglée sur l’URL HTTPS de l’API de test et `PIAF_SMOKE_IMAGE` sur une photo de contrôle, les exports verrouillés par DVC permettent de créer cette référence sans nouvel entraînement.
+
+```bash
+baseline=$(mktemp -d)
+version=0.0.0-p4-baseline.1
+(
+  cd modelling
+  uv sync --frozen --extra "${PIAF_TORCH_EXTRA:-cpu}"
+  uv run --no-sync dvc pull
+  uv run --no-sync python src/scripts/build_release.py --version "$version" --base-url "$PIAF_API_URL" --output "$baseline"
+  uv run --no-sync python ../monitoring/alerts/model_iteration.py benchmark "$baseline/$version"
+)
+container=$("${compose[@]}" ps -q api)
+stage=$(docker exec "$container" mktemp -d /app/data/.p4-baseline.XXXXXX)
+docker cp "$baseline/$version/." "$container:$stage"
+docker exec "$container" /app/pigeon-api/.venv/bin/python -m pigeon_api.release_admin \
+  --root /app/data/releases --source "$stage" --version "$version" --base-url "$PIAF_API_URL"
+docker exec "$container" rm -r -- "$stage"
+(cd modelling && uv run --no-sync python ../monitoring/alerts/model_iteration.py \
+  verify http://127.0.0.1:28000 "$version" "$PIAF_SMOKE_IMAGE")
+```
+
+Ouvre un tunnel avec `gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a --ssh-flag="-L 38501:127.0.0.1:38501"`. Dans le [simulateur de test](http://127.0.0.1:38501/), clique sur **Rejouer les retours P4**. Le résultat affiche les versions créées et l’état de l’alerte pour les deux scénarios. Pour exécuter le même rejeu en terminal sur la VM, utilise `python3 monitoring/alerts/verify_review.py --api-url http://127.0.0.1:28000 --prometheus-url http://127.0.0.1:39090`.
+
+Pour suivre Actions depuis le simulateur sur un dépôt privé, fournis au serveur Streamlit `PIAF_REVIEW_GITHUB_TOKEN` avec un jeton ayant uniquement le droit de lire Actions sur ce dépôt. Le serveur peut aussi lire ce jeton depuis un fichier monté avec `PIAF_REVIEW_GITHUB_TOKEN_FILE`. La carte du scénario à 6/30 actualise l’état du run et affiche l’artefact de la tentative lorsqu’il est disponible.
 
 Pour vérifier le déclenchement côté webhook, lis sa base d’envois après la notification Alertmanager. Tu dois retrouver une ligne `test` pour la version `degraded` et aucune pour la version `normal` imprimées par le rejeu.
 
 ```bash
-docker compose -p piaf-model-test -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml \
-  -f monitoring/docker-compose.alert-dispatch.yml exec -T dispatch-webhook python -c \
+"${compose[@]}" exec -T dispatch-webhook python -c \
   'import sqlite3; print(sqlite3.connect("/data/dispatches.db").execute("SELECT target, version FROM dispatches").fetchall())'
 ```
 
@@ -183,7 +213,7 @@ Ce trajet a été vérifié sur la VM jusqu’au webhook avec une réponse GitHu
 
 Pour le cloud avec app, le projet monitoring utilise [l’overlay de l’exporteur cloud](../infra/docker/compose.feedback-exporter.yaml) et le même overlay de notification, avec `PIAF_DISPATCH_TARGET=cloud` et `PIAF_MONITORING_DIR=../../monitoring`. La publication écrit le pointeur GCS que le [service de synchronisation](../infra/cloud/sync-release.sh) applique à l’API. Si l’inférence de contrôle échoue, le workflow restaure l’ancien pointeur.
 
-Le runner Linux porte le label `piaf-model` et a accès à DVC, aux données de test et au stockage de l’environnement concerné. Configure séparément les environnements GitHub `test` et `cloud` avec `PIAF_API_URL` (HTTPS des manifestes), `PIAF_RELEASES_DIR` (dossier du pointeur actif), `PIAF_ITERATION_STATE_DIR` (base persistante propre à l’environnement) et `PIAF_SMOKE_IMAGE` (image de contrôle). En test, renseigne aussi `PIAF_API_CONTAINER` et `PIAF_VERIFY_API_URL=http://127.0.0.1:28000`. En cloud, renseigne `PIAF_RELEASE_BUCKET`. Si la version active n’a pas encore de `benchmark.json`, le runner le calcule sur une copie après avoir vérifié que ses fichiers correspondent exactement aux exports évalués du checkout. Le rapport est accessible dans les artefacts du run GitHub Actions. La dernière étape du run affiche la version téléchargée et le résultat de l’inférence.
+Le runner Linux porte le label `piaf-model` et a accès à DVC, à MLflow et au stockage de l’environnement concerné. Configure séparément les environnements GitHub `test` et `cloud` avec `PIAF_API_URL` (HTTPS des manifestes), `PIAF_RELEASES_DIR` (dossier du pointeur actif), `PIAF_ITERATION_STATE_DIR` (base persistante propre à l’environnement) et `PIAF_SMOKE_IMAGE` (chemin absolu de l’image de contrôle). En test, renseigne aussi `PIAF_API_CONTAINER=piaf-model-test-api-1` et `PIAF_VERIFY_API_URL=http://127.0.0.1:28000`. En cloud, renseigne `PIAF_RELEASE_BUCKET`. Si la version active n’a pas encore de `benchmark.json`, le runner le calcule sur une copie après avoir vérifié que ses fichiers correspondent exactement aux exports évalués du checkout. Le rapport est accessible dans les artefacts du run GitHub Actions. Une relance pour une version déjà comparée se termine sans nouvelle comparaison ni publication. Pour rejouer la boucle complète, le simulateur génère de nouvelles versions.
 
 ### Sortie attendue en local et sur la VM
 

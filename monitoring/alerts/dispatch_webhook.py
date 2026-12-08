@@ -70,6 +70,10 @@ class Handler(BaseHTTPRequestHandler):
         except (KeyError, TypeError, ValueError):
             self.send_error(400)
             return
+        if versions and not self.server.github["token"]:
+            self.log_error("GitHub dispatch credential missing for %s", ", ".join(sorted(versions)))
+            self.send_error(503, "GitHub dispatch credential missing")
+            return
         try:
             for version in sorted(versions):
                 dispatch(self.server.database, version, **self.server.github)
@@ -91,7 +95,7 @@ if __name__ == "__main__":
     }
     if (
         not server.alert_token
-        or not server.github["token"]
+        or (not server.github["token"] and server.github["target"] != "test")
         or not re.fullmatch(
             r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", server.github["repository"]
         )
