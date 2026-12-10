@@ -25,30 +25,30 @@ infra/
 
 ### Local environment
 - [ ] A `docker-compose` that starts everything with one command: API with SQLite, MLflow, Prometheus, Grafana and a local storage emulator (MinIO or the GCS emulator).
-- [ ] A `.env.example` with every variable and no secrets.
+- [x] A `.env.example` with every variable and no secrets (`infra/docker/`, `pigeon-api/`, `modelling/`, `infra/cloud/release-sync.env.example`).
 
 ### Cloud
-- [ ] Host on Google Cloud. SQLite is a file, and the container filesystem on Cloud Run is ephemeral, so either run the API on a Compute Engine VM with a persistent disk, or keep Cloud Run and replicate the database to Cloud Storage (Litestream). Decide which.
+- [x] Host on Google Cloud: decided, a Compute Engine VM with a persistent disk (`cloud/README.md`). SQLite is a file, and the container filesystem on Cloud Run is ephemeral, so either run the API on a Compute Engine VM with a persistent disk, or keep Cloud Run and replicate the database to Cloud Storage (Litestream). Decide which.
 - [x] Create the MLflow artifact bucket and Docker image repository.
 - [ ] Create storage for versioned data, releases and consented uploads.
-- [ ] Deploy the API and its SQLite file, with a domain and HTTPS.
+- [x] Deploy the API and its SQLite file, with HTTPS. No domain name, by decision: the API answers on the VM's IP.
 - [x] Deploy MLflow with persistent SQLite and GCS artifacts; access through SSH tunnels.
-- [ ] Implement and verify SQLite backups and restoration.
-- [ ] Training runs on a Google Cloud GPU (Vertex AI custom jobs, or a Compute Engine GPU VM). New projects often have no GPU quota, so request it early, and check the credits.
-- [ ] Manage secrets (Cloud Storage credentials, MLflow credentials, API keys) through the repository's secrets, not in code.
+- ~~Implement and verify SQLite backups and restoration.~~ Dropped: not needed for this project.
+- [x] Training runs on a Google Cloud GPU: a temporary L4 Spot VM per run (`cloud/train-on-gpu.sh`). (Vertex AI custom jobs, or a Compute Engine GPU VM). New projects often have no GPU quota, so request it early, and check the credits.
+- [x] Manage secrets (Cloud Storage credentials, MLflow credentials, API keys) through the repository's secrets, not in code.
 
 ### GitHub Actions workflows (`.github/workflows/`)
-- [ ] `ci.yml`: the pre-commit hooks (ruff and file checks), pytest, validation of the `contracts/` schemas, Docker image build.
-- [ ] `data-checks.yml`: data quality checks (corrupt images, class imbalance).
-- [ ] `retrain.yml`: runs every week (cron) and on a signal (`workflow_dispatch`, called by an alert from `monitoring/`). It runs `dvc repro`.
-- [ ] `promote.yml`: the promotion gate, described below.
-- [ ] `release.yml`: publishes models and manifest and updates the current release pointer.
+- [x] `ci.yml`: the pre-commit hooks on the files a PR changes. pytest runs per component (`api.yml`, `predictor.yml`, `modelling.yml`, `monitoring.yml`); `api.yml` also validates the `contracts/` schemas and builds the Docker image.
+- [x] `data-checks.yml`: data quality checks on the species data (corrupt images, duplicates, leaks between splits, class imbalance), on the self-hosted runner that has the DVC data. The detection checks stay local: their DINOv2 near-copy search is too slow on that CPU runner.
+- [x] Retraining, in `model-iteration.yml`: every Monday (cron) and on a signal (`workflow_dispatch`, called by an alert from `monitoring/`). It distills on the GPU VM and exports with `dvc repro`, only when the classifier's training data (`split.csv`, crops) differs from the active release's `lineage.json`; otherwise it stops before `dvc pull` (`force` overrides).
+- [x] The promotion gate, described below, in the same workflow (`monitoring/alerts/model_iteration.py`).
+- [x] Publication, in the same workflow: models and manifest to the bucket, then the current release pointer, with a check that the API serves it.
 - [ ] `rollback.yml`: restores the current release pointer to a previous version.
 
 ### Promotion gate (champion/challenger)
 A new model ships only if it beats the current model on the frozen test set.
-- [ ] Define the rules: the challenger must not be worse on counting, species accuracy or precision when it answers, and coverage must not drop.
-- [ ] Output: publish or reject, with a readable report (a champion and challenger table).
+- [x] Define the rules (`comparison_checks` in `monitoring/alerts/model_iteration.py`): the same evaluation inputs, macro-F1 not lower, counting error not higher, size not larger, and under 2 s per photo (worst of three runs). Precision when it answers and coverage are not checked.
+- [x] Output: publish or reject, with `comparison.json` (both models' metrics and each check) in the run's evidence artifact.
 
 ### Release lifecycle
 1. Evaluate the candidate against the current model on the frozen test set.
@@ -58,5 +58,5 @@ A new model ships only if it beats the current model on the frozen test set.
    does not automatically become the current release.
 
 ### Traceability
-- [ ] Each release references the commit, the DVC data revision and the MLflow run (the manifest's `lineage` field).
-- [ ] Check that we can go from a prediction on a phone (which reports its `model_version`) back to the data that trained that model.
+- [x] Each release references the commit, the DVC data revision and the MLflow run (`lineage.json` next to the manifest, written by `build_release`).
+- [x] Check that we can go from a prediction on a phone (which reports its `model_version`) back to the data that trained that model.

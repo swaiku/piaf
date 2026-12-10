@@ -61,6 +61,15 @@ stages:
       - download_roverpi
     outs:
       - data/raw/roverpi
+  download_app_photos:
+    # the users' photos change all the time: refresh with `dvc repro --force download_app_photos`
+    cmd: uv run python src/scripts/download_app_photos.py
+    deps:
+      - src/scripts/download_app_photos.py
+    outs:
+      # persist: photos already here are not downloaded again
+      - data/raw/app:
+          persist: true
   prepare_detection_data:
     cmd: uv run python src/scripts/prepare_detection_data.py
     deps:

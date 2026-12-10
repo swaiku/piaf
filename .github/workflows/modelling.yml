@@ -1,0 +1,27 @@
+name: Modelling checks
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths: ['modelling/**', 'contracts/**', '.github/workflows/modelling.yml']
+  push:
+    branches: [develop, main]
+    paths: ['modelling/**', 'contracts/**', '.github/workflows/modelling.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  modelling:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: modelling
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.21'
+      - run: uv sync --frozen --extra cpu --python 3.12
+      # The tests use small fixtures, not the DVC data.
+      - run: uv run --frozen --no-sync pytest -q

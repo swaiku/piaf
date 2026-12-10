@@ -219,23 +219,25 @@ The course uses Microsoft's five-level scale.
 
 Every target is a proposal. The numbers are to be set once we have measurements.
 
-- [ ] **Iteration 1**: fine-tuned detector and a standalone classifier
-    - Counting: mean error at most 1 pigeon per image on the RoverPi test set
-    - Species: to be measured
+- [x] **Iteration 1**: fine-tuned detector and a standalone classifier
+    - Counting: mean error at most 1 pigeon per image on the RoverPi test set. Measured: **0.10** on the 48 test photos (`modelling/metrics/eval_detector.json`)
+    - Species: the student alone reaches 81.2% macro-F1 on the frozen test set (`modelling/metrics/eval_classifier.json`)
 - [x] **Iteration 2**: distillation (validated by P2, release 0.3.0)
     - Metric: accuracy on the 80% of photos where the model is most confident (top probability), computed for the teacher and the student on the same frozen test set
     - The distilled student reaches at least 85% of the teacher's value on this metric (90% as a stretch goal), and beats the same student trained alone by at least 2 points of macro-F1
     - Frozen test set (one run): **93.5% of the teacher** (stretch goal reached). Macro-F1 equal to the student alone (−0.1 point): this criterion is not met on the single test run
     - Cross-validation (5 folds × 2 seeds, paired): logits and feature distillation beat the student alone by **+4.9 points of macro-F1** (10/10 runs) and +5.8 of top-80% accuracy. One test run on 160 crops is about 3 points of noise (see `modelling/README.md`)
-- [ ] **Iteration 3**: quantization, release, OTA
+- [x] **Iteration 3**: quantization, release, OTA
     - Models at most 20 MB in total, at most 2 s per photo on a phone, at most 2 points of accuracy lost
+    - float16 release of **12.0 MB**, median **121 ms** per photo on an Android phone (app 0.6.0), the same class as PyTorch on every crop (see `modelling/README.md`). The app downloads it over the air from pigeon-api
 - [ ] **Iteration 4**: monitoring and closed loop
     - A user correction triggers retraining, the challenger passes the promotion gate and becomes the current release, end to end
+    - The loop runs (alert, GPU retraining, gate, publication, also every week), but no real candidate has passed the gate yet: it needs more data, starting with annotated phone photos
 
 ### Open decisions
 
-- [ ] GPU for training: on Google Cloud (Vertex AI or a Compute Engine GPU VM). Check GPU quota and credits first.
-- [ ] Google Cloud service for the API: a Compute Engine VM with a persistent disk, or Cloud Run (see the SQLite note in `infra/README.md`).
+- [x] GPU for training: a temporary Compute Engine L4 Spot VM per run (`infra/cloud/train-on-gpu.sh`).
+- [x] Google Cloud service for the API: the Compute Engine VM `piaf-platform` with a persistent disk, behind Caddy in HTTPS on its IP (no domain name).
 - [x] Who writes the distillation loop: P2, in PyTorch, for the species classifier only (`modelling/src/scripts/train_student.py`). The detector is not distilled, so Ultralytics having no soft-label distillation does not matter. The phone and the training crops use the same fine-tuned YOLO26n (see `contracts/README.md`); the generic COCO detector only makes pseudo-labels for its training.
 - [ ] Where corrections come from during development, since we will have few or no real users (see the traffic simulator in `monitoring/`).
 
