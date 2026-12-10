@@ -23,6 +23,7 @@ curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin U
 mkdir -p /opt/piaf
 gcloud storage cat "$prefix/code.tar" | tar -x -C /opt/piaf
 cd /opt/piaf/modelling
+gcloud storage cp "$prefix/input.lock" dvc.lock
 uv sync --frozen --extra cu128
 uv pip install pip # mlflow.pytorch.log_model calls pip to check the requirements
 uv run python -c 'import torch; assert torch.cuda.is_available(), "No CUDA device"'

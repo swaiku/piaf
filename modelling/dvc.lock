@@ -777,3 +777,50 @@ stages:
       md5: 3bcd37eff8f1acbcada5a0b0602bf6fb.dir
       size: 9924156
       nfiles: 16
+  label_app_photos:
+    cmd: uv run python src/scripts/label_app_photos.py
+    deps:
+    - path: data/raw/app
+      hash: md5
+      md5: 3bcd37eff8f1acbcada5a0b0602bf6fb.dir
+      size: 9924156
+      nfiles: 16
+    - path: outputs/detector/best.pt
+      hash: md5
+      md5: bd736fe1c8969b7248ba340847c5ea98
+      size: 5446213
+    - path: outputs/detector/model.json
+      hash: md5
+      md5: c0528eaa5f2a3fd03453785bf81b3b54
+      size: 130
+    - path: outputs/teacher/probes.npz
+      hash: md5
+      md5: cae35436a186e7974f9aefe126bfedff
+      size: 53302
+    - path: src/scripts/crop_species.py
+      hash: md5
+      md5: 9b79c33e45968ed642573752240038f6
+      size: 3964
+    - path: src/scripts/label_app_photos.py
+      hash: md5
+      md5: 5b3e343047c286f45dc3adfd3264ef8b
+      size: 4764
+    params:
+      params.yaml:
+        crop_species:
+          detector: outputs/detector/best.pt
+          margin: 0.15
+          crop_size: 224
+        label_app_photos:
+          min_teacher_prob: 0.7
+        train_teacher.model: facebook/dinov2-base
+    outs:
+    - path: data/interim/app_crops
+      hash: md5
+      md5: 646b42dc1aa5afcb0831b16f28b2550a.dir
+      size: 148743
+      nfiles: 10
+    - path: metrics/label_app_photos.json
+      hash: md5
+      md5: 36b1ce9288720556437b3c9d82400d54
+      size: 192

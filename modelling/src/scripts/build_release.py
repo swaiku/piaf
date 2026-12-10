@@ -50,23 +50,33 @@ TRACED = (
     "prepare_species_data",
     "crop_species",
     "train_teacher",
+    "label_app_photos",
     "distill_student",
     "export_student",
 )
 UNIT_RANGE = {"scale": 1 / 255, "mean": [0, 0, 0], "std": [1, 1, 1]}  # pixels / 255, nothing else
 
 
-def check_exports(role, variant, metrics):
+def check_exports(role, variant, metrics, limits):
     """A variant ships if it passes the parity limits of its export stage.
 
     The detector may also ship if it counts no worse than PyTorch on valid and test: one box at the
-    threshold can tip a photo either way (float16, contracts/README.md).
+    threshold can tip a photo either way (float16, contracts/README.md). Likewise the classifier
+    may ship below `same_class_min` when no probability moved by `max_prob_diff` or more and it
+    loses at most `max_accuracy_drop` of accuracy: the crops that changed class were near-ties.
     """
     m = metrics[variant]
     if m["parity_ok"]:
         return
+    parts = ("valid", "test")
     if role == "detector" and all(
-        m[s]["count_mae"] <= metrics["pytorch"][s]["count_mae"] for s in ("valid", "test")
+        m[s]["count_mae"] <= metrics["pytorch"][s]["count_mae"] for s in parts
+    ):
+        return
+    if role == "classifier" and all(
+        m[s]["max_prob_diff"] < limits["max_prob_diff"]
+        and metrics["pytorch"][s]["accuracy"] - m[s]["accuracy"] <= limits["max_accuracy_drop"]
+        for s in parts
     ):
         return
     raise ValueError(f"{role} {variant} drifts from PyTorch: {m}")
@@ -155,7 +165,8 @@ def main():
     parser.add_argument("--base-url")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    cfg = yaml.safe_load((ROOT / "params.yaml").read_text())["build_release"]
+    params = yaml.safe_load((ROOT / "params.yaml").read_text())
+    cfg = params["build_release"]
     if args.version:
         cfg["version"] = args.version
     if args.base_url:
@@ -171,7 +182,8 @@ def main():
     files = {}
     for role, (export_dir, prefix, metrics_file) in EXPORTS.items():
         variant = cfg["variants"][role]
-        check_exports(role, variant, json.loads((ROOT / "metrics" / metrics_file).read_text()))
+        metrics = json.loads((ROOT / "metrics" / metrics_file).read_text())
+        check_exports(role, variant, metrics, params["export_student"])
         files[role] = folder / f"{role}.tflite"
         shutil.copy(ROOT / "outputs" / export_dir / f"{prefix}_{variant}.tflite", files[role])
 

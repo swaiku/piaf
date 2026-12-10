@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 import torch.nn.functional as F
@@ -41,3 +42,30 @@ def test_distillation_loss_is_cross_entropy_without_alpha_and_zero_soft_term_whe
     assert distillation_loss(logits, y, logits, mixed) == pytest.approx(
         0.5 * F.cross_entropy(logits, y, label_smoothing=0.1).item(), rel=1e-4
     )
+
+
+def test_app_crops_join_the_train_part_only(tmp_path, monkeypatch):
+    import train_student
+
+    pd.DataFrame({"file": ["p.jpg"], "crop": ["p_0.jpg"], "label": ["wood_pigeon"]}).to_csv(
+        tmp_path / "metadata.csv", index=False
+    )
+    np.savez(tmp_path / "logits.npz", crop=np.array(["p_0.jpg"]), logits=np.ones((1, 4)))
+    monkeypatch.setattr(train_student, "APP_CROP_DIR", tmp_path)
+    df = pd.DataFrame(
+        {
+            "file": ["a.jpg"],
+            "label": ["other"],
+            "taxon": ["x"],
+            "observer": ["o"],
+            "split": ["test"],
+            "fold": [0],
+            "crop": ["a.jpg"],
+            "part": ["test"],
+            "y": [3],
+        }
+    )
+    out, soft = train_student.with_app_crops(df, np.zeros((1, 4)))
+    assert out["part"].tolist() == ["test", "train"]
+    assert out.loc[1, "y"] == 1 and out.loc[1, "crop"] == str(tmp_path / "p_0.jpg")
+    assert soft.tolist() == [[0] * 4, [1] * 4]
