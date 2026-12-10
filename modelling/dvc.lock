@@ -764,3 +764,16 @@ stages:
       hash: md5
       md5: 020fb34148f40929a23537c7bff66229
       size: 3665
+  download_app_photos:
+    cmd: uv run python src/scripts/download_app_photos.py
+    deps:
+    - path: src/scripts/download_app_photos.py
+      hash: md5
+      md5: 8011b9394f43ade71e539d3bf9a6e995
+      size: 3402
+    outs:
+    - path: data/raw/app
+      hash: md5
+      md5: 3bcd37eff8f1acbcada5a0b0602bf6fb.dir
+      size: 9924156
+      nfiles: 16
