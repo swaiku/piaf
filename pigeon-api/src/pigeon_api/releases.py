@@ -41,6 +41,8 @@ class Releases:
                 file.write("\n")
                 file.flush()
                 os.fsync(file.fileno())
+            # NamedTemporaryFile makes 0600; the model runner reads the pointer through the group.
+            os.chmod(temporary, 0o640)
             os.replace(temporary, self.root / "current.json")
         finally:
             if temporary is not None:
