@@ -161,12 +161,12 @@ La sortie `model_version=<candidat> inference_ms=<durée>` confirme que les vrai
 
 **Cloud sans app et cloud avec app.** L’overlay [de notification](docker-compose.alert-dispatch.yml) branche Prometheus sur Alertmanager puis sur le webhook. Le webhook lit son secret et son jeton GitHub depuis des fichiers. Le secret partagé doit être lisible par l’utilisateur 65534 d’Alertmanager. Le jeton GitHub doit pouvoir déclencher le workflow [PIAF model iteration](../.github/workflows/model-iteration.yml) dans le dépôt. Le workflow ignore les versions déjà prises en charge et publie après un rapport valide.
 
-GitHub enregistre `.github/workflows/model-iteration.yml` quand le fichier arrive sur la branche par défaut. Le flux de livraison passe par `develop`, puis par une release vers `main`. Une fois le workflow enregistré, la ref de dispatch détermine le code exécuté. L’exemple utilise la branche de la PR 16 avec `target=test`. Utilise `develop` si cette branche a été supprimée après fusion.
+GitHub enregistre `.github/workflows/model-iteration.yml` quand le fichier arrive sur la branche par défaut. Le flux de livraison passe par `develop`, puis par une release vers `main`. Une fois le workflow enregistré, la ref de dispatch détermine le code exécuté. Le workflow n’accepte que `develop` et `main` ; l’exemple déclenche `main` avec `target=test`.
 
 Démarre le projet de test sur l’hôte du runner. L’overlay `model-test` partage le dossier des releases entre le runner et l’API et désactive les paquets factices. `PIAF_ALERT_TOKEN_FILE` et `PIAF_GITHUB_TOKEN_FILE` contiennent les chemins absolus des fichiers de secrets. Le jeton du webhook a besoin de `Actions: write`.
 
 ```bash
-export PIAF_DISPATCH_TARGET=test PIAF_DISPATCH_REF=feat/p4-feedback-review-handoff
+export PIAF_DISPATCH_TARGET=test PIAF_DISPATCH_REF=main
 export PIAF_REVIEW_API_PORT=28000 PIAF_REVIEW_PROMETHEUS_PORT=39090 PIAF_REVIEW_SIMULATOR_PORT=38501
 export PIAF_RELEASES_DIR=/srv/piaf-model-test/releases
 sudo install -d -o 10001 -g 10001 -m 0755 "$PIAF_RELEASES_DIR"
