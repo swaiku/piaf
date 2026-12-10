@@ -117,6 +117,12 @@ jobs:
           endpoint="${api%/}/models/latest?app_version=0.3.0"
           printf 'PIAF_LATEST=%s\n' "$endpoint" >> "$GITHUB_ENV"
           curl --fail --silent --show-error --max-time 30 "$endpoint" -o "$PIAF_OUTPUT/api-before.json"
+          # every version already in the release store, so the candidate takes the next free one
+          if [[ "$PIAF_TARGET" == cloud ]]; then
+            gcloud storage ls "$PIAF_RELEASE_BUCKET/releases/" | awk -F/ '{print $(NF-1)}' > "$PIAF_OUTPUT/taken.txt"
+          else
+            docker exec "$PIAF_CONTAINER" ls /app/data/releases > "$PIAF_OUTPUT/taken.txt"
+          fi
           PYTHONPATH="$GITHUB_WORKSPACE/monitoring/alerts" python3 - "$active_dir/manifest.json" "$active" <<'PY'
           import os, sys
           from pathlib import Path
@@ -135,7 +141,8 @@ jobs:
           keys = ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT",
                   "OBSERVED_VERSION", "PIAF_TARGET", "PIAF_TORCH_EXTRA")
           run = {key.lower(): os.environ[key] for key in keys}
-          run["candidate"] = candidate_version(active, run["github_run_id"], run["github_run_attempt"])
+          run["taken_versions"] = (output / "taken.txt").read_text().split()
+          run["candidate"] = candidate_version(active, run["taken_versions"])
           write(output / "run.json", run)
           with open(os.environ["GITHUB_ENV"], "a") as env:
               print(f"CANDIDATE={run['candidate']}", file=env)

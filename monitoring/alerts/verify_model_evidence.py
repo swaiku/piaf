@@ -40,11 +40,8 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
     require(re.fullmatch(r"[0-9a-f]{40}", sha), "Invalid Git SHA")
     before = read(folder / "api-before.json")
     require(
-        version
-        == candidate_version(
-            before["version"], run["github_run_id"], run["github_run_attempt"]
-        ),
-        "Candidate differs from the active version and run attempt",
+        version == candidate_version(before["version"], run["taken_versions"]),
+        "Candidate is not the next free version after the active one",
     )
     require(
         (proof["observed_version"], proof["candidate_version"])

@@ -62,6 +62,7 @@ class CloudIterationTest(TestCase):
         locked = {
             "prepare_species_data": {"data/processed/species/split.csv": "a"},
             "crop_species": {"data/interim/inat_crops": "b.dir"},
+            "label_app_photos": {"data/interim/app_crops": "d.dir"},
         }
         with (
             TemporaryDirectory() as directory,
@@ -72,6 +73,13 @@ class CloudIterationTest(TestCase):
             (release / "lineage.json").write_text(json.dumps({"dvc": locked}))
             self.assertFalse(has_new_training_data(release))
             changed = {**locked, "crop_species": {"data/interim/inat_crops": "c.dir"}}
+            (release / "lineage.json").write_text(json.dumps({"dvc": changed}))
+            self.assertTrue(has_new_training_data(release))
+            # a new app photo the teacher labelled
+            changed = {
+                **locked,
+                "label_app_photos": {"data/interim/app_crops": "e.dir"},
+            }
             (release / "lineage.json").write_text(json.dumps({"dvc": changed}))
             self.assertTrue(has_new_training_data(release))
 
@@ -98,13 +106,12 @@ class CloudIterationTest(TestCase):
             (crops / "a/test.jpg").write_bytes(b"other crop")
             self.assertNotEqual(species_test_digest(), before)
 
-    def test_candidate_version_advances_the_active_patch_and_identifies_the_attempt(
-        self,
-    ):
-        self.assertEqual(candidate_version("0.2.0", "42", "1"), "0.2.1-p4.42.1")
-        self.assertEqual(candidate_version("0.2.0", "42", "2"), "0.2.1-p4.42.2")
+    def test_candidate_version_is_the_next_free_patch(self):
+        self.assertEqual(candidate_version("0.2.0"), "0.2.1")
+        self.assertEqual(candidate_version("0.2.1-p4.42.1+build"), "0.2.2")
+        # 0.2.1 was uploaded, then rolled back: its files stay in the bucket
         self.assertEqual(
-            candidate_version("0.2.1-p4.42.1+build", "43", "1"), "0.2.2-p4.43.1"
+            candidate_version("0.2.0", ["0.1.0", "0.2.0", "0.2.1"]), "0.2.2"
         )
 
     def test_distillation_runs_on_the_gpu_vm_only_with_launcher_credentials(self):

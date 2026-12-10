@@ -1,0 +1,12 @@
+{
+  "photos": 15,
+  "photos_count_agrees": 8,
+  "crops": 9,
+  "crops_kept": 8,
+  "crops_per_class": {
+    "feral_pigeon": 7,
+    "wood_pigeon": 0,
+    "collared_dove": 0,
+    "other": 1
+  }
+}

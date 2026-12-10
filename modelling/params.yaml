@@ -46,6 +46,10 @@ crop_species:
   margin: 0.15 # extra context around the box, as a fraction of the box side
   crop_size: 224 # saved square crops, in pixels
 
+label_app_photos:
+  # an app crop teaches the distilled student only when the teacher is at least this sure of it
+  min_teacher_prob: 0.7
+
 download_roverpi:
   # Roboflow Universe, RoverPi pigeon detection, Public Domain. Version 18 is the latest
   # and the one described in the README (952 images = 344 photos, see data/README.md).
