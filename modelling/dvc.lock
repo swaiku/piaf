@@ -330,8 +330,8 @@ stages:
       size: 60901
     - path: src/scripts/train_teacher.py
       hash: md5
-      md5: cba43248cc965f80cf8bf742c8da4aeb
-      size: 5468
+      md5: 4295e8514fc544936bef398654fb2ff6
+      size: 8331
     - path: src/utils
       hash: md5
       md5: 8966b186d36c6fccd618f97880a1806a.dir
@@ -353,9 +353,9 @@ stages:
       size: 59
     - path: outputs/teacher
       hash: md5
-      md5: b2774808bd28bbf4306413681dba897a.dir
-      size: 103777
-      nfiles: 2
+      md5: 5d881fe65cf5a8061a2684eaf0682b5e.dir
+      size: 157079
+      nfiles: 3
   train_student_baseline:
     cmd: uv run python src/scripts/train_student.py baseline
     deps:
@@ -370,8 +370,8 @@ stages:
       size: 60901
     - path: src/scripts/train_student.py
       hash: md5
-      md5: 0fc73f56408c358e7fed3c6548ea6521
-      size: 10548
+      md5: 78f07c2becc5773fd7dd675a86be90d5
+      size: 12991
     - path: src/utils
       hash: md5
       md5: 8966b186d36c6fccd618f97880a1806a.dir
@@ -399,7 +399,7 @@ stages:
       size: 56
     - path: outputs/baseline
       hash: md5
-      md5: 31aa26129a17074016c613990a80cc84.dir
+      md5: a04ae2b14b9914d6f2a60d375305c304.dir
       size: 13768460
       nfiles: 3
   distill_student:
@@ -416,13 +416,17 @@ stages:
       size: 60901
     - path: outputs/teacher
       hash: md5
-      md5: b2774808bd28bbf4306413681dba897a.dir
-      size: 103777
-      nfiles: 2
+      md5: 5d881fe65cf5a8061a2684eaf0682b5e.dir
+      size: 157079
+      nfiles: 3
     - path: src/scripts/train_student.py
       hash: md5
-      md5: 0fc73f56408c358e7fed3c6548ea6521
-      size: 10548
+      md5: 78f07c2becc5773fd7dd675a86be90d5
+      size: 12991
+    - path: src/scripts/train_teacher.py
+      hash: md5
+      md5: 4295e8514fc544936bef398654fb2ff6
+      size: 8331
     - path: src/utils
       hash: md5
       md5: 8966b186d36c6fccd618f97880a1806a.dir
@@ -445,14 +449,16 @@ stages:
           drop_rate: 0.2
           alpha: 0.5
           temperature: 3.0
+          feat_weight: 4.0
+        train_teacher.model: facebook/dinov2-base
     outs:
     - path: metrics/train_student_distill.json
       hash: md5
-      md5: 4f057a116f8c7245f573a30c46918931
+      md5: 4cc37d92f50723122186d3cf2a760958
       size: 59
     - path: outputs/distill
       hash: md5
-      md5: 86f21dc78f83698dfb9a178cd7e00eab.dir
+      md5: ee118b0fc75bfa35348eb5fa28474ac3.dir
       size: 13768460
       nfiles: 3
   eval_classifier:
@@ -469,23 +475,23 @@ stages:
       size: 60901
     - path: outputs/baseline
       hash: md5
-      md5: 31aa26129a17074016c613990a80cc84.dir
+      md5: a04ae2b14b9914d6f2a60d375305c304.dir
       size: 13768460
       nfiles: 3
     - path: outputs/distill
       hash: md5
-      md5: 86f21dc78f83698dfb9a178cd7e00eab.dir
+      md5: ee118b0fc75bfa35348eb5fa28474ac3.dir
       size: 13768460
       nfiles: 3
     - path: outputs/teacher
       hash: md5
-      md5: b2774808bd28bbf4306413681dba897a.dir
-      size: 103777
-      nfiles: 2
+      md5: 5d881fe65cf5a8061a2684eaf0682b5e.dir
+      size: 157079
+      nfiles: 3
     - path: src/scripts/eval_classifier.py
       hash: md5
-      md5: 61a797453116519247b2586d4d0c0688
-      size: 8611
+      md5: d418ceb3a63f85b8d470ba63a8fc895b
+      size: 9090
     - path: src/utils
       hash: md5
       md5: 8966b186d36c6fccd618f97880a1806a.dir
@@ -501,7 +507,7 @@ stages:
     outs:
     - path: metrics/eval_classifier.json
       hash: md5
-      md5: ac7bd74960583a92ec03157478b92b53
+      md5: dfc09199efa5952f3044027098d37505
       size: 2669
   export_student:
     cmd: uv run python src/scripts/export_student.py
@@ -517,7 +523,7 @@ stages:
       size: 60901
     - path: outputs/distill
       hash: md5
-      md5: 86f21dc78f83698dfb9a178cd7e00eab.dir
+      md5: ee118b0fc75bfa35348eb5fa28474ac3.dir
       size: 13768460
       nfiles: 3
     - path: src/scripts/export_student.py
@@ -542,11 +548,11 @@ stages:
     outs:
     - path: metrics/export_student.json
       hash: md5
-      md5: 682016ed30f01b5ec6537e7971190e3e
-      size: 1138
+      md5: 0c466515564003a225eea156249a31c2
+      size: 1141
     - path: outputs/export
       hash: md5
-      md5: 88a3620b50dfc244039f8270d46f7279.dir
+      md5: f1e093153b91a3ee428ea3c597aa2bbd.dir
       size: 24334072
       nfiles: 3
   export_detector:
@@ -621,7 +627,7 @@ stages:
       size: 6002
     - path: metrics/eval_classifier.json
       hash: md5
-      md5: ac7bd74960583a92ec03157478b92b53
+      md5: dfc09199efa5952f3044027098d37505
       size: 2669
     - path: metrics/export_detector.json
       hash: md5
@@ -629,19 +635,19 @@ stages:
       size: 1867
     - path: metrics/export_student.json
       hash: md5
-      md5: 682016ed30f01b5ec6537e7971190e3e
-      size: 1138
+      md5: 0c466515564003a225eea156249a31c2
+      size: 1141
     - path: outputs/detector/model.json
       hash: md5
       md5: c0528eaa5f2a3fd03453785bf81b3b54
       size: 130
     - path: outputs/distill/model.json
       hash: md5
-      md5: 175b517c13aabe220c4b5f1b55d5857f
+      md5: 314fd49d519aa5ce67cd10b9ab804b9e
       size: 103
     - path: outputs/export
       hash: md5
-      md5: 88a3620b50dfc244039f8270d46f7279.dir
+      md5: f1e093153b91a3ee428ea3c597aa2bbd.dir
       size: 24334072
       nfiles: 3
     - path: outputs/export_detector
@@ -651,12 +657,12 @@ stages:
       nfiles: 2
     - path: src/scripts/build_release.py
       hash: md5
-      md5: bb0d54086ed05d2050baca1889240ee4
-      size: 6904
+      md5: 9143a579d86ea2d119c925696058cf05
+      size: 7444
     params:
       params.yaml:
         build_release:
-          version: 0.2.0
+          version: 0.3.0
           min_app_version: 0.3.0
           base_url: https://34.65.231.87/api
           variants:
@@ -665,7 +671,7 @@ stages:
     outs:
     - path: outputs/release
       hash: md5
-      md5: 42c3d221ba60fc716d7b11c8a6d9ffd2.dir
+      md5: dec1b944ef0da78be111ee275ce9f550.dir
       size: 12070466
       nfiles: 4
   pseudo_label_inat:

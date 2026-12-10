@@ -78,6 +78,21 @@ def teacher_logits(df):
     return teacher["logits"]
 
 
+def view_teacher(tcfg, df, cfg, device):
+    """The stage's teacher (DINOv2 and its out-of-fold probes) on the augmented views, with features.
+
+    Returns it and cfg with `feat_dim`, the size of the teacher's features."""
+    from train_teacher import ViewTeacher
+    from transformers import AutoModel
+
+    p = np.load(ROOT / "outputs" / "teacher" / "probes.npz", allow_pickle=False)
+    dino = AutoModel.from_pretrained(tcfg["model"]).eval().to(device)
+    row_folds = df.loc[df["part"] == "train", "fold"].to_numpy()
+    probes = (p["folds"], p["w"], p["b"], p["feat_mean"])
+    teacher = ViewTeacher(dino, probes, row_folds, cfg["student"], device, with_features=True)
+    return teacher, cfg | {"feat_dim": p["w"].shape[2]}
+
+
 def build_student(cfg, device):
     """The pretrained student with a new, small-initialised head, and its two transforms."""
     model = timm.create_model(
@@ -99,10 +114,14 @@ def build_student(cfg, device):
     return model.to(device), augment, T.Compose([T.ToTensor(), norm])
 
 
-def fit(cfg, seed, df, soft, device, on_epoch=None):
+def fit(cfg, seed, df, soft, device, on_epoch=None, teacher=None):
     """Train one student on `train` and score `valid` after every epoch.
 
     `soft`: the teacher's logits for every row of df (used when cfg has an `alpha`).
+    `teacher(x, rows)`: optional, the teacher's logits on the augmented batch `x` the student sees,
+    for the train rows `rows` (positions in the train part); it then replaces `soft`. With
+    `feat_weight` in cfg it returns (logits, features), and a linear projection of the student's
+    pooled features is pulled toward the teacher's (cosine); the projection is not part of the model.
     Returns the model, its evaluation transform and its softmax on valid after the last epoch.
     `on_epoch(epoch, metrics)` is called after each epoch.
     """
@@ -110,7 +129,10 @@ def fit(cfg, seed, df, soft, device, on_epoch=None):
     np.random.seed(seed)
     model, train_tf, eval_tf = build_student(cfg, device)
     train, valid = df[df["part"] == "train"], df[df["part"] == "valid"]
-    train_soft = soft[(df["part"] == "train").to_numpy()] if cfg.get("alpha") else None
+    if teacher is not None:  # the loader carries each crop's train position in place of its logits
+        train_soft = np.arange(len(train), dtype=np.float32)[:, None]
+    else:
+        train_soft = soft[(df["part"] == "train").to_numpy()] if cfg.get("alpha") else None
     train_dl = torch.utils.data.DataLoader(
         Crops(train, train_tf, train_soft), batch_size=cfg["batch"], shuffle=True, drop_last=True
     )
@@ -119,7 +141,12 @@ def fit(cfg, seed, df, soft, device, on_epoch=None):
     head_ids = {id(p) for p in model.get_classifier().parameters()}
     backbone = [p for p in model.parameters() if id(p) not in head_ids]
     # the head phase runs at the full rate; the one-cycle schedule starts with the backbone
-    opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
+    params = list(model.parameters())
+    proj = None
+    if cfg.get("feat_weight"):  # feature distillation: training only, never exported
+        proj = nn.Linear(model.num_features, cfg["feat_dim"]).to(device)
+        params += list(proj.parameters())
+    opt = torch.optim.AdamW(params, lr=cfg["lr"], weight_decay=cfg["weight_decay"])
     sched = None
     true = valid["y"].to_numpy()
     for epoch in range(1, cfg["epochs"] + 1):
@@ -138,8 +165,21 @@ def fit(cfg, seed, df, soft, device, on_epoch=None):
             )
         running = 0.0
         for x, y, s in train_dl:
+            x = x.to(device)
+            if teacher is not None:
+                s = teacher(x, s[:, 0].long())
+            if proj is not None:
+                s, t_feat = s
             opt.zero_grad()
-            loss = distillation_loss(model(x.to(device)), y.to(device), s.to(device), cfg)
+            if proj is None:
+                logits = model(x)
+            else:
+                f = model.forward_head(model.forward_features(x), pre_logits=True)
+                logits = model.get_classifier()(f)
+            loss = distillation_loss(logits, y.to(device), s.to(device), cfg)
+            if proj is not None:
+                cos = F.cosine_similarity(proj(f), t_feat, dim=1).mean()
+                loss = loss + cfg["feat_weight"] * (1 - cos)
             loss.backward()
             opt.step()
             if sched:
@@ -207,8 +247,17 @@ def main(mode):
 
         start = time.time()
         soft = teacher_logits(df) if cfg.get("alpha") else None
+        teacher = None
+        if cfg.get("feat_weight"):  # the teacher runs on the augmented views, features included
+            teacher, cfg = view_teacher(params["train_teacher"], df, cfg, device)
         model, eval_tf, valid_probs = fit(
-            cfg, seed, df, soft, device, on_epoch=lambda e, m: mlflow.log_metrics(m, step=e)
+            cfg,
+            seed,
+            df,
+            soft,
+            device,
+            on_epoch=lambda e, m: mlflow.log_metrics(m, step=e),
+            teacher=teacher,
         )
         mlflow.log_metric("train_minutes", (time.time() - start) / 60)
         mlflow.log_param("n_params", sum(p.numel() for p in model.parameters()))
@@ -241,7 +290,7 @@ def main(mode):
                 "valid_fold": valid_fold,
                 **cfg,
             },
-            f"Student {cfg['student']}, {'distilled from the teacher' if soft is not None else 'trained alone'}, "
+            f"Student {cfg['student']}, {'trained alone' if soft is None else 'distilled from the teacher' + (' (logits and features)' if teacher else '')}, "
             f"{cfg['epochs']} epochs. Input 1x3x224x224, ImageNet normalization outside the model.",
         )
         (out_dir / "model.json").write_text(json.dumps(ids, indent=2) + "\n")

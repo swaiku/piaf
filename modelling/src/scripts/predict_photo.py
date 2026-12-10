@@ -6,7 +6,7 @@ detection threshold -> NMS -> square crop (crop_species) -> classifier -> absten
 No Ultralytics or PyTorch, so a gap with eval_detector or eval_classifier is a gap the app will have.
 
 Run: uv run python src/scripts/predict_photo.py photo.jpg [photo2.jpg ...]
-     [--release outputs/release/0.2.0] [--out outputs/predictions]
+     [--release outputs/release/0.3.0] [--out outputs/predictions]
 Prints one line per bird and saves each photo with its boxes in --out.
 """
 
@@ -129,7 +129,7 @@ def predict(models, img, manifest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("photos", nargs="+", type=Path)
-    parser.add_argument("--release", type=Path, default=ROOT / "outputs" / "release" / "0.2.0")
+    parser.add_argument("--release", type=Path, default=ROOT / "outputs" / "release" / "0.3.0")
     parser.add_argument("--out", type=Path, default=ROOT / "outputs" / "predictions")
     args = parser.parse_args()
 
