@@ -7,9 +7,8 @@ on:
       - 'modelling/data/curation/**'
       - 'modelling/dvc.lock'
       - 'modelling/params.yaml'
-      - 'modelling/src/scripts/download_*.py'
-      - 'modelling/src/scripts/pseudo_label_inat.py'
-      - 'modelling/src/scripts/prepare_*_data.py'
+      - 'modelling/src/scripts/download_inat.py'
+      - 'modelling/src/scripts/prepare_species_data.py'
       - '.github/workflows/data-checks.yml'
   workflow_dispatch:
 
@@ -21,6 +20,8 @@ jobs:
     # The self-hosted runner holds the DVC credentials: never run code from a fork on it.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, piaf-model]
+    # the runner also trains the models: never hold it for long
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: modelling
@@ -29,14 +30,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: uv sync --frozen --extra cpu
-      - run: uv run dvc pull --with-deps prepare_detection_data
-      # Both stages stop on corrupt images, leaks between splits or a missing test class,
-      # and write the counts and class imbalance to quality.json.
-      - run: uv run dvc repro --force --single-item prepare_species_data prepare_detection_data
+      - run: uv run dvc pull --with-deps prepare_species_data
+      # Stops on corrupt images, a photographer in two splits or a missing test class, and
+      # writes the counts and class imbalance to quality.json. prepare_detection_data is left
+      # out: its DINOv2 near-copy search took over 90 minutes on this CPU-only runner.
+      - run: uv run dvc repro --force --single-item prepare_species_data
       - name: Show the quality reports
         if: always()
         run: |
-          for report in data/processed/species/quality.json data/processed/detection/quality.json; do
+          for report in data/processed/species/quality.json; do
             if [[ -f "$report" ]]; then
               { echo "### $report"; echo '```json'; cat "$report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             fi

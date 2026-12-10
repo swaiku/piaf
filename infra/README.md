@@ -39,7 +39,7 @@ infra/
 
 ### GitHub Actions workflows (`.github/workflows/`)
 - [x] `ci.yml`: the pre-commit hooks on the files a PR changes. pytest runs per component (`api.yml`, `predictor.yml`, `modelling.yml`, `monitoring.yml`); `api.yml` also validates the `contracts/` schemas and builds the Docker image.
-- [x] `data-checks.yml`: data quality checks (corrupt images, leaks between splits, class imbalance), on the self-hosted runner that has the DVC data.
+- [x] `data-checks.yml`: data quality checks on the species data (corrupt images, duplicates, leaks between splits, class imbalance), on the self-hosted runner that has the DVC data. The detection checks stay local: their DINOv2 near-copy search is too slow on that CPU runner.
 - [x] Retraining, in `model-iteration.yml`: every Monday (cron) and on a signal (`workflow_dispatch`, called by an alert from `monitoring/`). It distills on the GPU VM and exports with `dvc repro`, only when the classifier's training data (`split.csv`, crops) differs from the active release's `lineage.json`; otherwise it stops before `dvc pull` (`force` overrides).
 - [x] The promotion gate, described below, in the same workflow (`monitoring/alerts/model_iteration.py`).
 - [x] Publication, in the same workflow: models and manifest to the bucket, then the current release pointer, with a check that the API serves it.
