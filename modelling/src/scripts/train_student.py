@@ -13,6 +13,7 @@ from pathlib import Path
 
 import mlflow
 import numpy as np
+import pandas as pd
 import timm
 import torch
 import torch.nn.functional as F
@@ -36,6 +37,11 @@ from utils.tracking import (
 )
 
 STAGES = {"baseline": "train_student_baseline", "distill": "distill_student"}  # in dvc.yaml
+LINEAGE = {  # the stages whose data each mode trains on
+    "baseline": ("prepare_species_data", "crop_species"),
+    "distill": ("prepare_species_data", "crop_species", "label_app_photos"),
+}
+APP_CROP_DIR = ROOT / "data" / "interim" / "app_crops"  # stage label_app_photos
 
 
 def distillation_loss(logits, y, soft_logits, cfg):
@@ -76,6 +82,26 @@ def teacher_logits(df):
     teacher = np.load(ROOT / "outputs" / "teacher" / "logits.npz", allow_pickle=False)
     assert (teacher["crop"] == df["crop"].to_numpy()).all(), "teacher and crops out of sync"
     return teacher["logits"]
+
+
+def with_app_crops(df, soft):
+    """Add the teacher-labelled app crops (stage label_app_photos) to the train part of df.
+
+    Returns the extended df and soft. Only for logit distillation: valid and test stay iNaturalist.
+    """
+    app = pd.read_csv(APP_CROP_DIR / "metadata.csv")
+    logits = np.load(APP_CROP_DIR / "logits.npz", allow_pickle=False)
+    assert (logits["crop"] == app["crop"].to_numpy()).all(), "app crops and logits out of sync"
+    app = app.assign(
+        crop=[str(APP_CROP_DIR / c) for c in app["crop"]],  # absolute: Crops joins it to CROP_DIR
+        y=app["label"].map({c: i for i, c in enumerate(CLASSES)}),
+        split="train",
+        part="train",
+        fold=-1,
+        observer="app",
+    )
+    df = pd.concat([df, app.reindex(columns=df.columns)], ignore_index=True)
+    return df, np.concatenate([soft, logits["logits"]])
 
 
 def view_teacher(tcfg, df, cfg, device):
@@ -231,7 +257,7 @@ def main(mode):
         mlflow.set_tags(
             {
                 "stage": STAGES[mode],
-                **lineage("prepare_species_data", "crop_species"),
+                **lineage(*LINEAGE[mode]),
                 "device": device,
             }
         )
@@ -250,6 +276,10 @@ def main(mode):
         teacher = None
         if cfg.get("feat_weight"):  # the teacher runs on the augmented views, features included
             teacher, cfg = view_teacher(params["train_teacher"], df, cfg, device)
+        elif soft is not None:  # shortcut: feature distillation has no probe fold for app crops
+            df, soft = with_app_crops(df, soft)
+            parts["train"] = df[df["part"] == "train"]
+            mlflow.log_param("n_train_app", int((df["observer"] == "app").sum()))
         model, eval_tf, valid_probs = fit(
             cfg,
             seed,
@@ -283,7 +313,7 @@ def main(mode):
         ids = tag_model(
             info,
             {
-                **lineage("prepare_species_data", "crop_species"),
+                **lineage(*LINEAGE[mode]),
                 **out,
                 "stage": STAGES[mode],
                 "seed": seed,

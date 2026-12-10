@@ -30,10 +30,19 @@ def write(path, document):
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
 
 
-def candidate_version(active, run_id, attempt):
-    core = active.split("+", 1)[0].split("-", 1)[0]
-    major, minor, patch = map(int, core.split("."))
-    return f"{major}.{minor}.{patch + 1}-p4.{int(run_id)}.{int(attempt)}"
+def candidate_version(active, taken=()):
+    """The next free patch after the active release: 0.3.1 -> 0.3.2.
+
+    `taken`: the versions already in the release store. A publication that was rolled back leaves
+    its files there, so its version is skipped rather than overwritten.
+    """
+    core = lambda version: version.split("+", 1)[0].split("-", 1)[0]
+    major, minor, patch = map(int, core(active).split("."))
+    used = {core(version) for version in taken}
+    patch += 1
+    while f"{major}.{minor}.{patch}" in used:
+        patch += 1
+    return f"{major}.{minor}.{patch}"
 
 
 def run_modelling(*args):
@@ -186,6 +195,7 @@ def evaluation_inputs(stages=None):
 TRAINING_DATA = {
     "prepare_species_data": "data/processed/species/split.csv",
     "crop_species": "data/interim/inat_crops",
+    "label_app_photos": "data/interim/app_crops",  # consented app photos, teacher-labelled
 }
 
 

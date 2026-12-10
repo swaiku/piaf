@@ -112,6 +112,7 @@ modelling/
 | 3 | `train_detector` | P1 | detection set → fine-tuned detector (YOLO26n) |
 | 3b | `choose_threshold` | P1 | detector, RoverPi valid and the hand counts of the classifier's valid fold → confidence threshold |
 | 4 | `eval_detector` | P1 | detector and test set → counting error, recall, precision |
+| 4c | `label_app_photos` | P2 | consented app photos (`download_app_photos`) → a crop per bird when our detector finds the user's count, labelled by the teacher (kept at 0.7 or more); they only join the distilled student's training |
 | 5 | `train_teacher` | P2 | crops → the teacher: logistic regression on frozen DINOv2-base features, with out-of-fold logits for distillation |
 | 6 | `train_student_baseline` | P2 | crops → student trained alone (the reference without distillation) |
 | 7 | `distill_student` | P2 | teacher and crops → distilled student |

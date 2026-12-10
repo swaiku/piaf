@@ -93,7 +93,7 @@ Run the same fixed photos (one pigeon, a group, no pigeon, a rotated photo) thro
 - the probabilities differ by less than 0.02 (float models) on the same crop, and
 - the app and `pigeon-predictor` find the same boxes and classes on the photos above.
 
-These limits are a proposal and are not measured yet.
+These limits are a proposal and are not measured yet. A float16 classifier below 99 % still ships when every probability moved by less than 0.02 and it loses at most 2 points of accuracy: the crops that changed class were near-ties (`check_exports` in `modelling/src/scripts/build_release.py`).
 
 ### App side (`pigeon_finder`)
 

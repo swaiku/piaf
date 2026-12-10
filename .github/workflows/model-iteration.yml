@@ -48,6 +48,9 @@ jobs:
       PIAF_RELEASE_BUCKET: ${{ vars.PIAF_RELEASE_BUCKET }}
       PIAF_TARGET: ${{ inputs.target || 'cloud' }}
       PIAF_FORCE: ${{ inputs.force && 'true' || 'false' }}
+      # cloud only: the consented app photos are fetched at every run (stage download_app_photos)
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       # Every stage command is `uv run`; without this it would drop the torch extra synced below.
       UV_NO_SYNC: "1"
     steps:
@@ -95,6 +98,15 @@ jobs:
           mkdir -p "$PIAF_STATE"
           cd modelling
           uv sync --frozen --extra "$PIAF_TORCH_EXTRA"
+          if [[ -n "$SUPABASE_URL" ]]; then
+            # New consented app photos, labelled by the committed detector and teacher. Only these
+            # two stages may differ from the commit's lock; the run records the lock it used.
+            uv run --no-sync dvc pull data/raw/app outputs/detector/best.pt outputs/detector/model.json outputs/teacher
+            uv run --no-sync dvc repro --force --single-item download_app_photos
+            uv run --no-sync dvc repro --single-item label_app_photos
+            uv run --no-sync dvc push download_app_photos label_app_photos
+            cp dvc.lock "$PIAF_OUTPUT/input.lock"
+          fi
           # Same training data as the active release: retraining, comparing and publishing gain nothing.
           if [[ "$PIAF_FORCE" != true ]] &&
             [[ $(uv run --no-sync python ../monitoring/alerts/model_iteration.py has-new-data "$active_dir") == new_data=false ]]; then
@@ -117,6 +129,12 @@ jobs:
           endpoint="${api%/}/models/latest?app_version=0.3.0"
           printf 'PIAF_LATEST=%s\n' "$endpoint" >> "$GITHUB_ENV"
           curl --fail --silent --show-error --max-time 30 "$endpoint" -o "$PIAF_OUTPUT/api-before.json"
+          # every version already in the release store, so the candidate takes the next free one
+          if [[ "$PIAF_TARGET" == cloud ]]; then
+            gcloud storage ls "$PIAF_RELEASE_BUCKET/releases/" | awk -F/ '{print $(NF-1)}' > "$PIAF_OUTPUT/taken.txt"
+          else
+            docker exec "$PIAF_CONTAINER" ls /app/data/releases > "$PIAF_OUTPUT/taken.txt"
+          fi
           PYTHONPATH="$GITHUB_WORKSPACE/monitoring/alerts" python3 - "$active_dir/manifest.json" "$active" <<'PY'
           import os, sys
           from pathlib import Path
@@ -135,7 +153,8 @@ jobs:
           keys = ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT",
                   "OBSERVED_VERSION", "PIAF_TARGET", "PIAF_TORCH_EXTRA")
           run = {key.lower(): os.environ[key] for key in keys}
-          run["candidate"] = candidate_version(active, run["github_run_id"], run["github_run_attempt"])
+          run["taken_versions"] = (output / "taken.txt").read_text().split()
+          run["candidate"] = candidate_version(active, run["taken_versions"])
           write(output / "run.json", run)
           with open(os.environ["GITHUB_ENV"], "a") as env:
               print(f"CANDIDATE={run['candidate']}", file=env)

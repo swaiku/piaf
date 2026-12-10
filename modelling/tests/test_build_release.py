@@ -34,18 +34,25 @@ def test_manifest_with_an_http_url_is_refused(tmp_path):
         validate(doc)
 
 
-def exports(parity_ok, mae):
-    split = {"valid": {"count_mae": mae}, "test": {"count_mae": mae}}
+LIMITS = {"max_prob_diff": 0.02, "max_accuracy_drop": 0.02}
+
+
+def exports(parity_ok, mae, prob_diff=0.01, accuracy=0.8):
+    split = {"count_mae": mae, "max_prob_diff": prob_diff, "accuracy": accuracy}
     return {
-        "pytorch": {"valid": {"count_mae": 0.2}, "test": {"count_mae": 0.2}},
-        "float16": {"parity_ok": parity_ok, **split},
+        "pytorch": {s: {"count_mae": 0.2, "accuracy": 0.8} for s in ("valid", "test")},
+        "float16": {"parity_ok": parity_ok, "valid": split, "test": split},
     }
 
 
-def test_a_drifting_variant_is_refused_unless_the_detector_counts_no_worse():
-    check_exports("classifier", "float16", exports(True, 0.0))
-    check_exports("detector", "float16", exports(False, 0.19))  # the known threshold tie
+def test_a_drifting_variant_is_refused_unless_it_scores_as_well():
+    check_exports("classifier", "float16", exports(True, 0.0), LIMITS)
+    check_exports("detector", "float16", exports(False, 0.19), LIMITS)  # the known threshold tie
     with pytest.raises(ValueError):
-        check_exports("detector", "float16", exports(False, 0.25))
+        check_exports("detector", "float16", exports(False, 0.25), LIMITS)
+    # near-ties changed class: small probability gaps, accuracy kept
+    check_exports("classifier", "float16", exports(False, 0.0, 0.009, 0.79), LIMITS)
     with pytest.raises(ValueError):
-        check_exports("classifier", "float16", exports(False, 0.0))
+        check_exports("classifier", "float16", exports(False, 0.0, prob_diff=0.03), LIMITS)
+    with pytest.raises(ValueError):
+        check_exports("classifier", "float16", exports(False, 0.0, accuracy=0.77), LIMITS)

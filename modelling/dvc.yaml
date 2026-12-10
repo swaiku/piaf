@@ -70,6 +70,24 @@ stages:
       # persist: photos already here are not downloaded again
       - data/raw/app:
           persist: true
+  label_app_photos:
+    cmd: uv run python src/scripts/label_app_photos.py
+    deps:
+      - src/scripts/label_app_photos.py
+      - src/scripts/crop_species.py
+      - data/raw/app
+      - outputs/detector/best.pt
+      - outputs/detector/model.json
+      - outputs/teacher/probes.npz
+    params:
+      - crop_species
+      - label_app_photos
+      - train_teacher.model
+    outs:
+      - data/interim/app_crops
+    metrics:
+      - metrics/label_app_photos.json:
+          cache: false
   prepare_detection_data:
     cmd: uv run python src/scripts/prepare_detection_data.py
     deps:
@@ -184,6 +202,7 @@ stages:
       - metrics/eval_classifier.json
     params:
       - build_release
+      - export_student # the parity limits
     outs:
       - outputs/release
   train_teacher:
@@ -225,6 +244,7 @@ stages:
       - data/interim/inat_crops
       - data/processed/species/split.csv
       - outputs/teacher
+      - data/interim/app_crops
     params:
       - classifier
       - train_student.distill

@@ -176,7 +176,7 @@ compose=(docker compose -p piaf-model-test
 "${compose[@]}" up -d --build --wait api feedback-exporter prometheus alertmanager dispatch-webhook simulator
 ```
 
-Fusionne d’abord la PR 14 après un `dvc repro` complet et la publication des artefacts DVC de la release `0.2.0`. Mets la branche P4 à jour avec ce verrou DVC. Pour le premier rejeu, installe la référence `0.2.0` dans l’API de test depuis ces exports, avec `PIAF_API_URL` réglée sur l’URL HTTPS de test et `PIAF_SMOKE_IMAGE` sur une photo de contrôle. Actions numérote ensuite chaque candidat en incrémentant le patch de la référence et en ajoutant `-p4.<run_id>.<run_attempt>`.
+Fusionne d’abord la PR 14 après un `dvc repro` complet et la publication des artefacts DVC de la release `0.2.0`. Mets la branche P4 à jour avec ce verrou DVC. Pour le premier rejeu, installe la référence `0.2.0` dans l’API de test depuis ces exports, avec `PIAF_API_URL` réglée sur l’URL HTTPS de test et `PIAF_SMOKE_IMAGE` sur une photo de contrôle. Actions numérote ensuite chaque candidat avec le patch libre suivant la référence (`0.3.1` → `0.3.2`). Une version déjà présente dans le bucket, par exemple une publication annulée, est sautée.
 
 ```bash
 baseline=$(mktemp -d)
