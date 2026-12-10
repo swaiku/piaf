@@ -14,6 +14,8 @@ exec >"$log" 2>&1
 set -ex
 
 export HOME=/root UV_NO_SYNC=1 MLFLOW_TRACKING_URI=http://10.172.0.2:5001
+# uv.lock pins the PyPI torch; let MLflow record the CUDA torch actually installed here instead.
+export MLFLOW_UV_AUTO_DETECT=false
 nvidia-smi
 curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
 mkdir -p /opt/piaf
