@@ -1,0 +1,30 @@
+name: Predictor checks
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths: ['pigeon-predictor/**', '.github/workflows/predictor.yml']
+  push:
+    branches: [develop, main]
+    paths: ['pigeon-predictor/**', '.github/workflows/predictor.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  predictor:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pigeon-predictor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.21'
+      - run: uv sync --frozen --python 3.12
+      # The models live in DVC: CI runs the pipeline pieces, PIGEON_RELEASE runs the rest locally.
+      - run: |
+          uv run --frozen ruff check src tests
+          uv run --frozen ruff format --check src tests
+          uv run --frozen pytest -q
