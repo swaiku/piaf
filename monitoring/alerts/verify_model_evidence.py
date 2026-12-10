@@ -50,10 +50,8 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
         == (run["observed_version"], version),
         "Iteration versions differ from the run inputs",
     )
-    require(
-        proof["mlflow_run_id"] == read(folder / "model.json")["run_id"],
-        "MLflow run IDs differ",
-    )
+    student = read(folder / "model.json")
+    require(proof["mlflow_run_id"] == student["run_id"], "MLflow run IDs differ")
     require(digest(folder / "model.pt") == proof["checkpoint_sha256"], "Wrong weights")
     initial = (folder / "input.lock").read_bytes()
     committed = yaml.safe_load(
@@ -81,10 +79,12 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
     ):
         require(actual_inputs[path] == locked_inputs[path], f"Unlocked input: {path}")
     training_counts = folder / "student-training.json"
+    n_train_app = None
     if training_counts.exists():
         app = read(folder / "app-data.json")
+        n_train_app = read(training_counts)["n_train_app"]
         require(
-            read(training_counts)["n_train_app"] == app["crops_kept"],
+            n_train_app == app["crops_kept"] == student["n_train_app"],
             "The student's training crop count differs from the app dataset report",
         )
     settings = trained["params"]["params.yaml"]
@@ -107,6 +107,11 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
     candidate = folder / version
     manifest = read(candidate / "manifest.json")
     lineage = read(candidate / "lineage.json")
+    if n_train_app is not None:
+        require(
+            lineage.get("n_train_app") == n_train_app,
+            "Wrong app crop count in release lineage",
+        )
     require(
         {k: training[k] for k in proof} == proof, "Training and distillation differ"
     )

@@ -69,19 +69,26 @@ class CloudIterationTest(TestCase):
             patch("model_iteration.locked_outputs", return_value=locked),
         ):
             release = Path(directory)
-            self.assertTrue(has_new_training_data(release))  # no lineage: train
-            (release / "lineage.json").write_text(json.dumps({"dvc": locked}))
-            self.assertFalse(has_new_training_data(release))
-            changed = {**locked, "crop_species": {"data/interim/inat_crops": "c.dir"}}
-            (release / "lineage.json").write_text(json.dumps({"dvc": changed}))
-            self.assertTrue(has_new_training_data(release))
-            # a new app photo the teacher labelled
-            changed = {
-                **locked,
-                "label_app_photos": {"data/interim/app_crops": "e.dir"},
-            }
-            (release / "lineage.json").write_text(json.dumps({"dvc": changed}))
-            self.assertTrue(has_new_training_data(release))
+            lineage = release / "lineage.json"
+            metrics = release / "metrics"
+            metrics.mkdir()
+            report = metrics / "label_app_photos.json"
+            with patch("model_iteration.MODELLING", release):
+                self.assertTrue(has_new_training_data(release))
+                lineage.write_text(json.dumps({"dvc": locked}))
+                report.write_text(json.dumps({"crops_kept": 0}))
+                self.assertFalse(has_new_training_data(release))
+                report.write_text(json.dumps({"crops_kept": 8}))
+                self.assertTrue(has_new_training_data(release))
+                lineage.write_text(json.dumps({"dvc": locked, "n_train_app": 8}))
+                self.assertFalse(has_new_training_data(release))
+                for stage, path in (
+                    ("crop_species", "data/interim/inat_crops"),
+                    ("label_app_photos", "data/interim/app_crops"),
+                ):
+                    changed = {**locked, stage: {path: "e.dir"}}
+                    lineage.write_text(json.dumps({"dvc": changed, "n_train_app": 8}))
+                    self.assertTrue(has_new_training_data(release))
 
     def test_species_evaluation_ignores_new_training_photos(self):
         with (

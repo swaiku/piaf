@@ -53,7 +53,8 @@ def reviewed_boxes(path):
     )
     if not valid.all() or reviews.duplicated(["file", *BOX_COLUMNS]).any():
         raise ValueError("Invalid or duplicate box in app species review")
-    return {file: group for file, group in reviews.groupby("file", sort=False)}
+    ordered = reviews.sort_values(BOX_COLUMNS)
+    return {file: group for file, group in ordered.groupby("file", sort=False)}
 
 
 def agreeing_boxes(boxes, scores, min_score, user_count):

@@ -246,11 +246,12 @@ def main(mode):
     cfg, seed = params["train_student"][mode], params["classifier"]["seed"]
     valid_fold = params["classifier"]["valid_fold"]
     df = load_crops(valid_fold)
+    n_inat = len(df)
     soft = teacher_logits(df) if cfg.get("alpha") and not cfg.get("feat_weight") else None
     if mode == "distill":
         df, soft = with_app_crops(df, soft)
     parts = {p: df[df["part"] == p] for p in ("train", "valid", "test")}
-    n_train_app = int((parts["train"]["observer"] == "app").sum())
+    n_train_app = len(df) - n_inat
     out_dir = ROOT / "outputs" / mode
     out_dir.mkdir(parents=True, exist_ok=True)
     device = pick_device()
@@ -323,7 +324,9 @@ def main(mode):
             f"Student {cfg['student']}, {'distilled (logits and features)' if teacher else 'distilled (logits)' if soft is not None else 'trained alone'}, "
             f"{cfg['epochs']} epochs. Input 1x3x224x224, ImageNet normalization outside the model.",
         )
-        (out_dir / "model.json").write_text(json.dumps(ids, indent=2) + "\n")
+        (out_dir / "model.json").write_text(
+            json.dumps({**ids, "n_train_app": n_train_app}, indent=2) + "\n"
+        )
         print(mode, out, ids)
 
 

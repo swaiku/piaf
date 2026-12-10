@@ -20,11 +20,13 @@ def test_review_keeps_distinct_objects_and_rejects_duplicate_boxes(tmp_path):
     review = tmp_path / "app_species_review.csv"
     header = "file,xmin,ymin,xmax,ymax,label\n"
     row = "sample.jpg,0.1,0.2,0.4,0.6,wood_pigeon\n"
-    review.write_text(header + row + "sample.jpg,0.5,0.1,0.8,0.9,collared_dove\n")
-    assert reviewed_boxes(review)["sample.jpg"]["label"].tolist() == [
-        "wood_pigeon",
-        "collared_dove",
-    ]
+    other_bird = "sample.jpg,0.5,0.1,0.8,0.9,collared_dove\n"
+    for rows in (row + other_bird, other_bird + row):
+        review.write_text(header + rows)
+        assert reviewed_boxes(review)["sample.jpg"]["label"].tolist() == [
+            "wood_pigeon",
+            "collared_dove",
+        ]
     review.write_text(header + row + row)
     with pytest.raises(ValueError, match="duplicate box"):
         reviewed_boxes(review)

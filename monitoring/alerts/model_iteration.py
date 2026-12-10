@@ -215,12 +215,16 @@ def has_new_training_data(release):
     lineage = release / "lineage.json"
     if not lineage.exists():
         return True  # unknown origin: train rather than skip
-    trained_on = read(lineage)["dvc"]
+    previous = read(lineage)
+    trained_on = previous["dvc"]
     locked = locked_outputs()
-    return any(
+    if any(
         trained_on.get(stage, {}).get(path) != locked[stage][path]
         for stage, path in TRAINING_DATA.items()
-    )
+    ):
+        return True
+    app_crops = read(MODELLING / "metrics" / "label_app_photos.json")["crops_kept"]
+    return (previous.get("n_train_app") or 0) != app_crops
 
 
 def require_compatible_baseline(folder):
