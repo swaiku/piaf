@@ -70,7 +70,11 @@ jobs:
           printf 'PIAF_OUTPUT=%s\n' "$output" >> "$GITHUB_ENV"
           mkdir -p "$output"
           git show HEAD:modelling/dvc.lock > "$output/input.lock"
+      # A refused or failed candidate is an outcome, not a broken pipeline: every step below may
+      # fail, the run stays green, and the last step reports what happened.
       - name: Prepare DVC and find the active release
+        id: prepare
+        continue-on-error: true
         shell: bash
         run: |
           : "${PIAF_API:?}" "${PIAF_RELEASES:?}" "${PIAF_STATE:?}" "${PIAF_IMAGE:?}"
@@ -138,7 +142,8 @@ jobs:
           PY
       - name: Train and compare
         id: validate
-        if: env.PIAF_SKIP != 'true'
+        if: steps.prepare.outcome == 'success' && env.PIAF_SKIP != 'true'
+        continue-on-error: true
         working-directory: modelling
         shell: bash
         run: |
@@ -162,6 +167,7 @@ jobs:
       - name: Publish, verify inference, restore on failure
         id: publish
         if: steps.validate.outputs.publish == 'true'
+        continue-on-error: true
         working-directory: modelling
         shell: bash
         run: |
@@ -175,7 +181,9 @@ jobs:
             "$PIAF_OUTPUT/$CANDIDATE" "$PIAF_OUTPUT/comparison.json" \
             "$PIAF_API" "$PIAF_CONTAINER" "$PIAF_IMAGE" "${options[@]}"
       - name: Record the API response after the decision
+        id: record
         if: always() && steps.validate.outcome == 'success' && steps.validate.outputs.already_compared != 'true'
+        continue-on-error: true
         working-directory: modelling
         shell: bash
         env:
@@ -184,6 +192,39 @@ jobs:
           printf '%s\n' "$PUBLICATION_OUTCOME" > "$PIAF_OUTPUT/publication.txt"
           curl --fail --silent --show-error --max-time 30 "$PIAF_LATEST" -o "$PIAF_OUTPUT/api-after.json"
           uv run --no-sync python ../monitoring/alerts/verify_model_evidence.py "$PIAF_OUTPUT"
+      - name: Report the outcome
+        if: always()
+        shell: bash
+        env:
+          PREPARE: ${{ steps.prepare.outcome }}
+          VALIDATE: ${{ steps.validate.outcome }}
+          ALREADY: ${{ steps.validate.outputs.already_compared }}
+          PUBLISH: ${{ steps.publish.outcome }}
+          RECORD: ${{ steps.record.outcome }}
+        run: |
+          if [[ "$PREPARE" != success ]]; then
+            outcome="error: could not prepare DVC or read the active release"
+          elif [[ "${PIAF_SKIP:-}" == true ]]; then
+            outcome="skipped: no new training data since the active release"
+          elif [[ "$VALIDATE" != success ]]; then
+            outcome="rejected: the candidate could not be trained, exported or compared"
+          elif [[ "$ALREADY" == true ]]; then
+            outcome="skipped: already compared for $OBSERVED_VERSION"
+          elif [[ "$PUBLISH" == skipped ]]; then
+            outcome="rejected: $CANDIDATE did not pass the promotion gate"
+          elif [[ "$PUBLISH" == success ]]; then
+            outcome="published: $CANDIDATE"
+          else
+            outcome="error: publishing $CANDIDATE failed, the previous release was restored"
+          fi
+          if [[ "$RECORD" == failure ]]; then outcome="$outcome (evidence check failed)"; fi
+          echo "outcome=$outcome"
+          echo "**Outcome:** $outcome" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "${PIAF_OUTPUT:-}" ]]; then printf '%s\n' "$outcome" > "$PIAF_OUTPUT/outcome.txt"; fi
+          # anything other than published, skipped or a gate decision deserves a look at the logs
+          if [[ "$outcome" == error:* || "$outcome" == *"could not"* || "$outcome" == *"check failed)" ]]; then
+            echo "::warning title=Model iteration::$outcome. See the failed step's log."
+          fi
       - uses: actions/upload-artifact@v4
         if: always() && env.PIAF_OUTPUT != ''
         with:
