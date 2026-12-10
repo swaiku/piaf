@@ -1,6 +1,6 @@
 # Install once after cloning:   pre-commit install
 # Run on every file:            pre-commit run --all-files
-# CI runs the same hooks (see .github/workflows/ci.yml, to write).
+# CI runs the same hooks on the files each PR changes (.github/workflows/ci.yml).
 
 # `pre-commit install` also installs the commit-msg hook below.
 default_install_hook_types: [pre-commit, commit-msg]
