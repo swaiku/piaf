@@ -92,11 +92,12 @@ train_teacher:
   batch: 32
 
 train_student:
-  # One complete recipe per mode, so a stage reads exactly what it trains with. They start identical:
-  # the distilled student only adds the teacher's soft labels (`alpha`, `temperature`, common defaults,
-  # not tuned). Tuning edits one block without touching the other.
+  # One complete recipe per mode, so a stage reads exactly what it trains with. The same recipe for
+  # both, so the distilled student differs only by what it learns from the teacher. The Optuna values
+  # (tune_student) are not used: they won on one valid fold and lost on the frozen test set; the
+  # cross-validation of src/scripts/compare_students.py chose these (README, P2).
   baseline:
-    student: tf_efficientnet_lite0.in1k # timm name; compare candidates in the notebooks
+    student: tf_efficientnet_lite0.in1k # timm name; chosen student (size and phone latency in README)
     epochs: 15
     batch: 32
     lr: 3.0e-4
@@ -106,7 +107,7 @@ train_student:
     label_smoothing: 0.1
     drop_rate: 0.2
   distill:
-    student: tf_efficientnet_lite0.in1k # timm name; compare candidates in the notebooks
+    student: tf_efficientnet_lite0.in1k # timm name; chosen student (size and phone latency in README)
     epochs: 15
     batch: 32
     lr: 3.0e-4
@@ -115,8 +116,11 @@ train_student:
     weight_decay: 1.0e-2
     label_smoothing: 0.1
     drop_rate: 0.2
-    alpha: 0.5 # weight of the teacher's soft labels
+    alpha: 0.5 # weight of the teacher's soft labels (0.9 and temperature 6 did no better)
     temperature: 3.0
+    # feature distillation: the student's pooled features, through a linear projection used only in
+    # training, are pulled toward DINOv2's on the same augmented view (cosine). 4 beat 1 by 1 point.
+    feat_weight: 4.0
 
 eval_classifier:
   # The abstention threshold is chosen on valid so the model answers this share of the photos.
@@ -135,7 +139,7 @@ export_detector:
   box_agreement_min: 0.99 # share of boxes found by both models
 
 build_release:
-  version: 0.2.0 # SemVer of the release
+  version: 0.3.0 # SemVer of the release
   min_app_version: 0.3.0 # oldest app that can read it; to confirm with the app (the first one with a model runtime)
   base_url: https://34.65.231.87/api # pigeon-api's public base, file URLs are <base_url>/releases/<version>/<name>; the API's IP until it has a domain
   variants: # which exported model ships (stages export_detector and export_student)
