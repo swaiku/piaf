@@ -9,7 +9,13 @@ from operator import getitem
 from pathlib import Path
 
 import yaml
-from model_iteration import ROOT, candidate_version, comparison_checks, read
+from model_iteration import (
+    ROOT,
+    candidate_version,
+    comparison_checks,
+    evaluation_inputs,
+    read,
+)
 
 
 def require(condition, message):
@@ -34,7 +40,8 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
     require(re.fullmatch(r"[0-9a-f]{40}", sha), "Invalid Git SHA")
     before = read(folder / "api-before.json")
     require(
-        version == candidate_version(
+        version
+        == candidate_version(
             before["version"], run["github_run_id"], run["github_run_attempt"]
         ),
         "Candidate differs from the active version and run attempt",
@@ -51,21 +58,30 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
     require(digest(folder / "model.pt") == proof["checkpoint_sha256"], "Wrong weights")
     initial = (folder / "input.lock").read_bytes()
     require(
-        initial == subprocess.check_output(
+        initial
+        == subprocess.check_output(
             ["git", "show", f"{sha}:modelling/dvc.lock"], cwd=ROOT
         ),
         "Input lock differs from the Git commit",
     )
     original = yaml.safe_load(initial)["stages"]["distill_student"]
-    trained = yaml.safe_load((folder / "distillation.lock").read_bytes())["stages"]["distill_student"]
+    trained = yaml.safe_load((folder / "distillation.lock").read_bytes())["stages"][
+        "distill_student"
+    ]
     locked_inputs = hashes(original, "deps")
     actual_inputs = hashes(trained, "deps")
-    for path in ("data/interim/inat_crops", "data/processed/species/split.csv", "outputs/teacher"):
+    for path in (
+        "data/interim/inat_crops",
+        "data/processed/species/split.csv",
+        "outputs/teacher",
+    ):
         require(actual_inputs[path] == locked_inputs[path], f"Unlocked input: {path}")
     settings = trained["params"]["params.yaml"]
 
     def at_commit(path):
-        return yaml.safe_load(subprocess.check_output(["git", "show", f"{sha}:{path}"], cwd=ROOT))
+        return yaml.safe_load(
+            subprocess.check_output(["git", "show", f"{sha}:{path}"], cwd=ROOT)
+        )
 
     params = at_commit("modelling/params.yaml")
     # the stage's own parameter list, so a parameter added in dvc.yaml is checked too
@@ -80,12 +96,27 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
     candidate = folder / version
     manifest = read(candidate / "manifest.json")
     lineage = read(candidate / "lineage.json")
-    require({k: training[k] for k in proof} == proof, "Training and distillation differ")
-    require(manifest["version"] == lineage["version"] == version, "Wrong release version")
-    require(lineage["git_commit"] == sha and lineage["git_dirty"] is False, "Wrong export code")
-    require(lineage["mlflow"]["classifier_run_id"] == proof["mlflow_run_id"], "Wrong export run")
-    require(training["artifacts"] == manifest["files"], "Training and manifest files differ")
-    require({f["role"] for f in manifest["files"]} == {"classifier", "detector"}, "Missing model")
+    require(
+        {k: training[k] for k in proof} == proof, "Training and distillation differ"
+    )
+    require(
+        manifest["version"] == lineage["version"] == version, "Wrong release version"
+    )
+    require(
+        lineage["git_commit"] == sha and lineage["git_dirty"] is False,
+        "Wrong export code",
+    )
+    require(
+        lineage["mlflow"]["classifier_run_id"] == proof["mlflow_run_id"],
+        "Wrong export run",
+    )
+    require(
+        training["artifacts"] == manifest["files"], "Training and manifest files differ"
+    )
+    require(
+        {f["role"] for f in manifest["files"]} == {"classifier", "detector"},
+        "Missing model",
+    )
     for artifact in manifest["files"]:
         name = artifact["name"]
         require(Path(name).name == name, "Invalid artifact filename")
@@ -94,36 +125,48 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
         require(digest(path) == artifact["sha256"], f"Wrong SHA-256: {name}")
 
     stages = yaml.safe_load((folder / "comparison.lock").read_bytes())["stages"]
-    require(stages["distill_student"] == trained, "Distillation lock changed during export")
+    require(
+        stages["distill_student"] == trained, "Distillation lock changed during export"
+    )
     classifier_deps = hashes(stages["export_student"], "deps")
     require(
-        classifier_deps["outputs/distill"] == hashes(trained, "outs")["outputs/distill"],
+        classifier_deps["outputs/distill"]
+        == hashes(trained, "outs")["outputs/distill"],
         "Classifier export did not use the distilled model",
     )
     require(
-        all(hashes(stages[stage], "outs") == outputs for stage, outputs in lineage["dvc"].items()),
+        all(
+            hashes(stages[stage], "outs") == outputs
+            for stage, outputs in lineage["dvc"].items()
+        ),
         "Export lineage differs from the DVC lock",
     )
     report = read(folder / "comparison.json")
     new, old = report["candidate"], report["active"]
     require(new["model_version"] == version, "Wrong candidate in comparison")
-    require(old["model_version"] == before["version"], "Wrong active version in comparison")
+    require(
+        old["model_version"] == before["version"], "Wrong active version in comparison"
+    )
     for metrics, files in ((new, manifest["files"]), (old, before["files"])):
-        require(metrics["size_bytes"] == sum(f["size_bytes"] for f in files), "Wrong compared size")
+        require(
+            metrics["size_bytes"] == sum(f["size_bytes"] for f in files),
+            "Wrong compared size",
+        )
     benchmark = read(candidate / "benchmark.json")
-    require(all(new[k] == value for k, value in benchmark.items()), "Candidate benchmark differs")
-    detector_deps = hashes(stages["export_detector"], "deps")
-    expected_inputs = {
-        path: classifier_deps[path]
-        for path in ("data/interim/inat_crops", "data/processed/species/split.csv")
-    } | {
-        path: detector_deps[path]
-        for path in ("data/processed/detection/images/test", "data/processed/detection/labels/test")
-    }
-    require(new["evaluation_inputs"] == expected_inputs, "Wrong locked evaluation inputs")
+    require(
+        all(new[k] == value for k, value in benchmark.items()),
+        "Candidate benchmark differs",
+    )
+    expected_inputs = evaluation_inputs(stages)
+    require(
+        new["evaluation_inputs"] == expected_inputs, "Wrong locked evaluation inputs"
+    )
     checks = comparison_checks(new, old)
     passed = all(checks.values())
-    require(report["checks"] == checks and report["passed"] is passed, "Wrong comparison decision")
+    require(
+        report["checks"] == checks and report["passed"] is passed,
+        "Wrong comparison decision",
+    )
     decision = "approved" if passed else "rejected"
     if comparison_only:
         return decision
@@ -147,4 +190,10 @@ if __name__ == "__main__":
     mode.add_argument("--comparison", action="store_true")
     mode.add_argument("--distillation", action="store_true")
     args = parser.parse_args()
-    print(verify(args.folder, comparison_only=args.comparison, distillation_only=args.distillation))
+    print(
+        verify(
+            args.folder,
+            comparison_only=args.comparison,
+            distillation_only=args.distillation,
+        )
+    )

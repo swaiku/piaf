@@ -1,6 +1,7 @@
 """Train and compare a PIAF candidate against the active release on one runner."""
 
 import argparse
+import csv
 import hashlib
 import json
 import os
@@ -16,7 +17,9 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELLING = ROOT / "modelling"
-LATENCY_BUDGET_MS = 2000  # a photo must be answered within 2 s; size and F1 guard the model itself
+LATENCY_BUDGET_MS = (
+    2000  # a photo must be answered within 2 s; size and F1 guard the model itself
+)
 
 
 def read(path):
@@ -137,33 +140,77 @@ def benchmark(folder):
     )
 
 
-def evaluation_inputs():
+def species_test_digest():
+    # Only the frozen test rows and their crops: new training photos keep the evaluation comparable.
+    crops_dir = MODELLING / "data" / "interim" / "inat_crops"
+    with (MODELLING / "data" / "processed" / "species" / "split.csv").open() as stream:
+        tests = sorted(
+            (row["file"], row["label"])
+            for row in csv.DictReader(stream)
+            if row["split"] == "test"
+        )
+    with (crops_dir / "metadata.csv").open() as stream:
+        crops = {row["file"]: row["crop"] for row in csv.DictReader(stream)}
+    digest = hashlib.sha256()
+    for file, label in tests:
+        crop = crops.get(file) or ""
+        digest.update(f"{file},{label},{crop}\n".encode())
+        if crop:
+            digest.update((crops_dir / crop).read_bytes())
+    return digest.hexdigest()
+
+
+def evaluation_inputs(stages=None):
+    if stages is None:
+        import yaml
+
+        lock = (MODELLING / "dvc.lock").read_text(encoding="utf-8")
+        stages = yaml.safe_load(lock)["stages"]
+    tests = {
+        "data/processed/detection/images/test",
+        "data/processed/detection/labels/test",
+    }
+    datasets = {
+        dep["path"]: dep["md5"]
+        for dep in stages["export_detector"]["deps"]
+        if dep["path"] in tests
+    }
+    if len(datasets) != 2:
+        raise ValueError(
+            "The DVC lock must identify the detection test images and labels"
+        )
+    return {**datasets, "species_test": species_test_digest()}
+
+
+# What distill_student learns from: retraining on the same files cannot bring anything new.
+TRAINING_DATA = {
+    "prepare_species_data": "data/processed/species/split.csv",
+    "crop_species": "data/interim/inat_crops",
+}
+
+
+def locked_outputs():
     import yaml
 
     stages = yaml.safe_load((MODELLING / "dvc.lock").read_text(encoding="utf-8"))[
         "stages"
     ]
-    datasets = {}
-    for stage, inputs in {
-        "export_student": {
-            "data/processed/species/split.csv",
-            "data/interim/inat_crops",
-        },
-        "export_detector": {
-            "data/processed/detection/images/test",
-            "data/processed/detection/labels/test",
-        },
-    }.items():
-        datasets.update(
-            {
-                dep["path"]: dep["md5"]
-                for dep in stages[stage]["deps"]
-                if dep["path"] in inputs
-            }
-        )
-    if len(datasets) != 4:
-        raise ValueError("The DVC lock must identify all four evaluation inputs")
-    return datasets
+    return {
+        stage: {o["path"]: o["md5"] for o in stages[stage]["outs"]}
+        for stage in TRAINING_DATA
+    }
+
+
+def has_new_training_data(release):
+    lineage = release / "lineage.json"
+    if not lineage.exists():
+        return True  # unknown origin: train rather than skip
+    trained_on = read(lineage)["dvc"]
+    locked = locked_outputs()
+    return any(
+        trained_on.get(stage, {}).get(path) != locked[stage][path]
+        for stage, path in TRAINING_DATA.items()
+    )
 
 
 def require_compatible_baseline(folder):
@@ -430,7 +477,9 @@ def publish_through_bucket(bucket_url, candidate, old, new, api, image):
             wait_for_release(api, old)
             print(f"restored={old}", flush=True)
         except (OSError, ValueError, KeyError, GoogleAPIError) as rollback_error:
-            error.add_note(f"Could not confirm restoration of {old}: {rollback_error!r}")
+            error.add_note(
+                f"Could not confirm restoration of {old}: {rollback_error!r}"
+            )
         raise
 
 
@@ -460,6 +509,8 @@ if __name__ == "__main__":
     validation = commands.add_parser("compare")
     for name in ("candidate", "active", "image", "report"):
         validation.add_argument(name, type=Path)
+    fresh = commands.add_parser("has-new-data")
+    fresh.add_argument("release", type=Path)
     smoke = commands.add_parser("verify")
     smoke.add_argument("api")
     smoke.add_argument("version")
@@ -491,6 +542,8 @@ if __name__ == "__main__":
         raise SystemExit(
             0 if compare(args.candidate, args.active, args.image, args.report) else 1
         )
+    elif args.command == "has-new-data":
+        print(f"new_data={str(has_new_training_data(args.release)).lower()}")
     elif args.command == "verify":
         verify(args.api, args.version, args.image)
     elif args.command == "run":
