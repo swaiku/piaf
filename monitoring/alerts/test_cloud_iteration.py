@@ -10,6 +10,7 @@ from model_iteration import (
     candidate_version,
     claim,
     comparison_checks,
+    distill,
     export_candidate,
     predict,
     publish,
@@ -52,6 +53,16 @@ class CloudIterationTest(TestCase):
         self.assertEqual(candidate_version("0.2.0", "42", "1"), "0.2.1-p4.42.1")
         self.assertEqual(candidate_version("0.2.0", "42", "2"), "0.2.1-p4.42.2")
         self.assertEqual(candidate_version("0.2.1-p4.42.1+build", "43", "1"), "0.2.2-p4.43.1")
+
+    def test_distillation_runs_on_the_gpu_vm_only_with_launcher_credentials(self):
+        with patch("model_iteration.subprocess.run") as command, patch("model_iteration.run_modelling") as local:
+            with patch.dict("os.environ", {"PIAF_LAUNCHER_CREDENTIALS": "/tmp/creds.json"}):
+                distill()
+            self.assertTrue(str(command.call_args.args[0][0]).endswith("infra/cloud/train-on-gpu.sh"))
+            local.assert_not_called()
+            with patch.dict("os.environ", {}, clear=True):
+                distill()
+            local.assert_called_once_with("dvc", "repro", "--force", "--single-item", "distill_student")
 
     def test_export_keeps_upstream_dvc_stages_frozen(self):
         with (

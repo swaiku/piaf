@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write # Workload Identity Federation for the GPU VM launcher
 
 concurrency:
   group: piaf-model-${{ inputs.target }}-${{ inputs.observed_version }}
@@ -23,9 +24,7 @@ concurrency:
 
 jobs:
   iterate:
-    if: >-
-      github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' ||
-      (inputs.target == 'test' && github.ref == 'refs/heads/feat/p4-feedback-review-handoff')
+    if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, piaf-model]
     environment: ${{ inputs.target }}
     env:
@@ -39,8 +38,21 @@ jobs:
       PIAF_TORCH_EXTRA: ${{ vars.PIAF_TORCH_EXTRA || 'cpu' }}
       PIAF_RELEASE_BUCKET: ${{ vars.PIAF_RELEASE_BUCKET }}
       PIAF_TARGET: ${{ inputs.target }}
+      # Every stage command is `uv run`; without this it would drop the torch extra synced below.
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v4
+      - id: gcp
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/701243117355/locations/global/workloadIdentityPools/github/providers/github
+          service_account: piaf-launcher@piaf-hesso-machledata.iam.gserviceaccount.com
+          # Only train-on-gpu.sh uses these; DVC and storage keep the runner's own account.
+          export_environment_variables: false
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Hand the launcher credentials to the GPU training step
+        shell: bash
+        run: echo "PIAF_LAUNCHER_CREDENTIALS=${{ steps.gcp.outputs.credentials_file_path }}" >> "$GITHUB_ENV"
       - name: Record the locked inputs
         shell: bash
         run: |

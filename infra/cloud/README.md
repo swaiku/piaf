@@ -186,3 +186,20 @@ sudo python3 infra/cloud/quarantine-simulated-events.py /srv/piaf/api/events.db 
 ```
 
 The current simulator writes only to Prometheus.
+
+## P4 GPU training
+
+The `PIAF model iteration` workflow runs on the self-hosted runner `piaf-platform`
+(label `piaf-model`, user `piaf-runner`, home `/srv/piaf/runner`). Only the
+`distill_student` stage leaves it: [train-on-gpu.sh](train-on-gpu.sh) signs in as
+`piaf-launcher` through the GitHub workload identity pool (refs `develop` and `main`),
+creates a `g2-standard-4` Spot VM with one L4 in `europe-west6-b` (or `-c`) running as
+`piaf-trainer`, and waits for it. The VM runs [trainer-startup.sh](trainer-startup.sh):
+it trains, logs to MLflow, runs `dvc push`, writes its lock file, metrics, log and a
+`done` marker under `gs://piaf-hesso-machledata-releases/runs/p4/<vm>/`, then shuts down.
+The runner pulls the outputs and continues with evaluation, export and comparison.
+
+The VM never outlives the job: the workflow deletes it, and Compute Engine deletes it
+after `--max-run-duration=3h` or on Spot preemption. A preempted run fails; rerun it.
+`piaf-platform` reads the DVC bucket and may create objects only under `runs/p4/`.
+A 15-epoch distillation takes about 3 minutes on the L4 (macro-F1 0.835 on 2026-12-10).
