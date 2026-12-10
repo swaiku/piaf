@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:piaf:contracts:model-manifest:1.0.0",
+  "title": "PIAF model manifest",
+  "description": "Downloadable detector/classifier release and the inference configuration applied by the app.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "version",
+    "created_at",
+    "min_app_version",
+    "files",
+    "classes",
+    "input",
+    "thresholds"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "version": {
+      "$ref": "#/$defs/semver"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Model release creation time, RFC 3339 including timezone."
+    },
+    "min_app_version": {
+      "$ref": "#/$defs/semver"
+    },
+    "files": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/file"
+      },
+      "allOf": [
+        {
+          "contains": {
+            "properties": {
+              "role": {
+                "const": "detector"
+              }
+            },
+            "required": [
+              "role"
+            ]
+          }
+        },
+        {
+          "contains": {
+            "properties": {
+              "role": {
+                "const": "classifier"
+              }
+            },
+            "required": [
+              "role"
+            ]
+          }
+        }
+      ],
+      "description": "One detector/classifier pair per offered format; uniqueness and pairing by format are release checks."
+    },
+    "classes": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "feral pigeon",
+          "wood pigeon",
+          "collared dove",
+          "other"
+        ]
+      },
+      "description": "All four classes, in the order of classifier outputs."
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "detector",
+        "classifier"
+      ],
+      "properties": {
+        "detector": {
+          "$ref": "#/$defs/input"
+        },
+        "classifier": {
+          "$ref": "#/$defs/input"
+        }
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "detection",
+        "abstention"
+      ],
+      "properties": {
+        "detection": {
+          "$ref": "#/$defs/probability"
+        },
+        "abstention": {
+          "$ref": "#/$defs/probability"
+        },
+        "nms_iou": {
+          "$ref": "#/$defs/probability",
+          "description": "Enables app-side suppression of overlapping boxes at this IoU threshold."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$(?![\\s\\S])"
+    },
+    "probability": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "role",
+        "format",
+        "url",
+        "sha256"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.(tflite|onnx)$(?![\\s\\S])"
+        },
+        "role": {
+          "enum": [
+            "detector",
+            "classifier"
+          ]
+        },
+        "format": {
+          "enum": [
+            "litert",
+            "onnx"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[0-9a-fA-F]{64}$(?![\\s\\S])"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "const": "litert"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "name": {
+                "pattern": "\\.tflite$(?![\\s\\S])"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "name": {
+                "pattern": "\\.onnx$(?![\\s\\S])"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "width_px",
+        "height_px",
+        "color_space",
+        "normalization"
+      ],
+      "properties": {
+        "width_px": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height_px": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "color_space": {
+          "const": "RGB"
+        },
+        "normalization": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scale",
+            "mean",
+            "std"
+          ],
+          "properties": {
+            "scale": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "mean": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "number"
+              }
+            },
+            "std": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            }
+          },
+          "description": "Per RGB channel: (pixel * scale - mean[channel]) / std[channel], with pixel initially in [0,255]."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+services:
+  api:
+    environment:
+      PIAF_ALLOW_TEST_RELEASES: "0"
+    volumes:
+      - ${PIAF_RELEASES_DIR:?Set an absolute path for the test model releases}:/app/data/releases

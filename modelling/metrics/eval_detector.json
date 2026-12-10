@@ -1,0 +1,49 @@
+{
+  "conf_threshold": 0.55,
+  "test": {
+    "all": {
+      "count_mae": 0.1042,
+      "count_bias": 0.0208,
+      "count_exact": 0.9167,
+      "count_within_1": 0.9792,
+      "box_precision": 0.9101,
+      "box_recall": 0.9205,
+      "n_images": 48,
+      "n_true_boxes": 88
+    },
+    "count_1": {
+      "count_mae": 0.0488,
+      "count_bias": 0.0488,
+      "count_exact": 0.9512,
+      "count_within_1": 1.0,
+      "box_precision": 0.9535,
+      "box_recall": 1.0,
+      "n_images": 41,
+      "n_true_boxes": 41
+    },
+    "count_2-4": {
+      "count_mae": 0.2,
+      "count_bias": 0.2,
+      "count_exact": 0.8,
+      "count_within_1": 1.0,
+      "box_precision": 0.9231,
+      "box_recall": 1.0,
+      "n_images": 5,
+      "n_true_boxes": 12
+    },
+    "count_5+": {
+      "count_mae": 1.0,
+      "count_bias": -1.0,
+      "count_exact": 0.5,
+      "count_within_1": 0.5,
+      "box_precision": 0.8485,
+      "box_recall": 0.8,
+      "n_images": 2,
+      "n_true_boxes": 35
+    },
+    "baseline_always_1": {
+      "count_mae": 0.8333,
+      "count_exact": 0.8542
+    }
+  }
+}

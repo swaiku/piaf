@@ -1,0 +1,161 @@
+# Pipeline parameters, read by the scripts in src/scripts/ and tracked by DVC (dvc.yaml).
+
+download_inat:
+  # Only observations created up to this date: the same parameters give the same images,
+  # whenever the script runs. Move it forward on purpose to get a newer dataset.
+  snapshot_date: "2026-10-27"
+  per_taxon: 200 # images per taxon (target classes)
+  per_other_taxon: 40 # images per taxon in the `other` class
+  # No share-alike (cc-by-sa) and no non-commercial: CC0 needs no credit, CC-BY needs
+  # the credit listed in data/ATTRIBUTIONS.md.
+  licenses: [cc0, cc-by]
+  # Rough Europe box, to match where the phone photos will be taken.
+  bbox: {swlat: 36, swlng: -10, nelat: 60, nelng: 30}
+  # class -> {taxon_id: name}
+  taxa:
+    feral_pigeon: {3017: Columba livia}
+    wood_pigeon: {3048: Columba palumbus}
+    collared_dove: {2969: Streptopelia decaocto}
+    other:
+      3033: Columba oenas # stock dove: the hard look-alike
+      13858: Passer domesticus
+      144757: Corvus cornix
+      336399: Coloeus monedula
+      6930: Anas platyrhynchos
+      12716: Turdus merula
+      14850: Sturnus vulgaris
+
+prepare_species_data:
+  min_side: 200 # pixels, shortest side; iNaturalist "medium" photos are 500 px
+  dup_distance: 4 # max differing bits (out of 64) between two perceptual hashes
+  n_folds: 5 # 1 fold (20%) for the test set, and cross-validation folds on train
+  seed: 42
+
+pseudo_label_inat:
+  # RT-DETR is only the annotator: it boxes the iNaturalist photos so our detector can learn
+  # the birds RoverPi never showed. It is not shipped in the app.
+  detector: PekingU/rtdetr_r18vd # COCO-pretrained
+  bird_class: 14 # COCO class `bird`
+  min_score: 0.3 # keep a box only above this confidence
+
+crop_species:
+  # the crop format agreed with P2 (from their notebook 2_crop_birds.py)
+  # our detector, so training and the app make the same crops, at the confidence threshold
+  # choose_threshold chose for it (outputs/detector/model.json)
+  detector: outputs/detector/best.pt
+  margin: 0.15 # extra context around the box, as a fraction of the box side
+  crop_size: 224 # saved square crops, in pixels
+
+download_roverpi:
+  # Roboflow Universe, RoverPi pigeon detection, Public Domain. Version 18 is the latest
+  # and the one described in the README (952 images = 344 photos, see data/README.md).
+  workspace: reece
+  project: roverpi-v3
+  version: 18
+
+prepare_detection_data:
+  # a pick is "unsure" (reported, to check by hand) when the second-best copy's seam
+  # score is closer than this to the best one
+  min_seam_gap: 10
+  min_box_size: 2 # pixels: smaller boxes (after clipping to the image) are dropped
+  dup_distance: 4 # max differing bits (out of 64) between two perceptual hashes
+  # near-copies the hash misses (crops, letterboxing, burst shots): photos whose features
+  # are at least this similar stay in one split. Checked by eye: above 0.92, the same
+  # photo or a burst shot; below about 0.90, different photos
+  embed_model: vit_small_patch14_dinov2.lvd142m
+  min_similarity: 0.92
+  count_bins: [1, 2, 5] # stratify on 1, 2-4 and 5+ pigeons, so flocks are in every split
+  test_fraction: 0.15
+  valid_fraction: 0.15
+  seed: 42
+
+train_detector:
+  model: yolo26n.pt # pretrained on COCO, downloaded once into outputs/pretrained/
+  imgsz: 512 # the size of the RoverPi images
+  epochs: 100
+  # = epochs: no early stopping. The COCO model already scores well on valid at epoch 1,
+  # then drops for about 20 epochs before fine-tuning pays off, so a short patience can
+  # stop at epoch 21 and keep the epoch-1 model
+  patience: 100
+  batch: 16
+  seed: 42
+
+classifier:
+  # Shared by the teacher, the students and the evaluation.
+  # valid = this cross-validation fold of the training photos; train = the other folds; test = the frozen test set.
+  valid_fold: 0
+  seed: 42
+
+train_teacher:
+  model: facebook/dinov2-base # frozen features, with a logistic regression on top
+  C: 0.1
+  batch: 32
+
+train_student:
+  # One complete recipe per mode, so a stage reads exactly what it trains with. They start identical:
+  # the distilled student only adds the teacher's soft labels (`alpha`, `temperature`, common defaults,
+  # not tuned). Tuning edits one block without touching the other.
+  baseline:
+    student: tf_efficientnet_lite0.in1k # timm name; compare candidates in the notebooks
+    epochs: 15
+    batch: 32
+    lr: 3.0e-4
+    head_epochs: 1 # the first epochs train the new head only
+    head_init_std: 0.01
+    weight_decay: 1.0e-2
+    label_smoothing: 0.1
+    drop_rate: 0.2
+  distill:
+    student: tf_efficientnet_lite0.in1k # timm name; compare candidates in the notebooks
+    epochs: 15
+    batch: 32
+    lr: 3.0e-4
+    head_epochs: 1 # the first epochs train the new head only
+    head_init_std: 0.01
+    weight_decay: 1.0e-2
+    label_smoothing: 0.1
+    drop_rate: 0.2
+    alpha: 0.5 # weight of the teacher's soft labels
+    temperature: 3.0
+
+eval_classifier:
+  # The abstention threshold is chosen on valid so the model answers this share of the photos.
+  coverage: 0.8
+
+export_student:
+  # Parity of each LiteRT variant with PyTorch, on valid and on the frozen test set (contracts/README.md).
+  same_class_min: 0.99 # share of crops with the same class as PyTorch
+  max_prob_diff: 0.02 # largest probability gap, float32 and float16 only
+  max_accuracy_drop: 0.02 # accuracy lost against PyTorch (iteration 3 target of the root README)
+
+export_detector:
+  # Parity of each LiteRT variant with PyTorch, at train_detector's threshold, on valid and on the frozen test set.
+  same_count_min: 0.99 # share of photos with the same number of pigeons as PyTorch
+  box_iou: 0.9 # two boxes are the same box above this IoU
+  box_agreement_min: 0.99 # share of boxes found by both models
+
+build_release:
+  version: 0.2.0 # SemVer of the release
+  min_app_version: 0.3.0 # oldest app that can read it; to confirm with the app (the first one with a model runtime)
+  base_url: https://34.65.231.87/api # pigeon-api's public base, file URLs are <base_url>/releases/<version>/<name>; the API's IP until it has a domain
+  variants: # which exported model ships (stages export_detector and export_student)
+    detector: float16
+    classifier: float16
+
+tune_student:
+  # Search of the student's hyperparameters with Optuna (src/scripts/tune_student.py, run by hand, not a DVC stage).
+  # Scored on valid only: the test set is never used to choose.
+  n_trials: 20 # per mode (student alone and distilled), the first one being the current train_student values
+  seed: 0 # seed of Optuna's sampler
+  # a list is a choice, `log: [low, high]` a log-uniform range
+  space:
+    lr: {log: [1.0e-4, 1.0e-3]}
+    epochs: [10, 15, 20]
+    batch: [16, 32]
+    head_epochs: [1, 2]
+    weight_decay: [1.0e-3, 1.0e-2, 5.0e-2]
+    label_smoothing: [0.0, 0.1]
+    drop_rate: [0.0, 0.2, 0.4]
+  distill_space: # added to `space` for the distilled student
+    alpha: [0.3, 0.5, 0.7, 0.9]
+    temperature: [2.0, 3.0, 4.0, 6.0]

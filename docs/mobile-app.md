@@ -1,6 +1,6 @@
 # Mobile app spec (separate repository)
 
-Owner of the follow-up: P4. The app is not in this repository. It depends only on `contracts/`.
+The app code is written by P2 (repository `pigeon_finder`), who also owns the models it runs. P4 owns the spec and the follow-up of the telemetry and metrics the app sends. The app is not in this repository. It depends only on `contracts/`: the preprocessing, crop and thresholds it must apply are in [Export boundary and app side](../contracts/README.md#export-boundary-and-app-side-p2).
 
 ## What the app does
 
@@ -13,9 +13,9 @@ Owner of the follow-up: P4. The app is not in this repository. It depends only o
 
 ## Stack
 
-The app is built with Flutter and runs the models with TFLite, on Android and iOS.
+The app is built with Flutter and runs the models with LiteRT (the new name of TensorFlow Lite, same `.tflite` files), on Android and iOS. The plan is to use the [`flutter_litert`](https://pub.dev/packages/flutter_litert) package, to be confirmed by a first test on a phone.
 
-A web build is an optional extra test. As far as we know, the Flutter TFLite plugins do not run in the browser, so a web test needs another runtime (ONNX Runtime Web or TF.js) and is a separate small prototype, not the same code. It is useful for demos without installing anything, and the course lists the browser as an edge target.
+A web build is an optional extra test. The `flutter_litert` page lists Web among its supported platforms, so the same code might run in the browser. This is not tested: if it does not work, a web test needs another runtime (ONNX Runtime Web or TF.js) and is a separate small prototype, not the same code. It is useful for demos without installing anything, and the course lists the browser as an edge target.
 
 Nobody has measured inference time on a phone or in a browser. Test it early.
 
@@ -26,7 +26,7 @@ Nobody has measured inference time on a phone or in a browser. Test it early.
 - [ ] Keep the previous version for rollback.
 - [ ] Check `min_app_version` and refuse an incompatible release.
 - [ ] Apply the manifest's thresholds (detection, abstention). Never hardcode them in the app.
-- [ ] Use the same preprocessing as `pigeon-predictor` (size, normalization), with a parity test on fixed images.
+- [ ] Use the same preprocessing and crop as `pigeon-predictor` (rules in `contracts/`), with a parity test on fixed images.
 - [ ] Generate the random install id, and ask for explicit consent before any photo upload.
 - [ ] Send telemetry in batches, with a local queue when offline.
 - [ ] Build the correction screen (one quick action).

@@ -1,0 +1,8 @@
+**
+!contracts/
+!contracts/*.schema.json
+!monitoring/
+!monitoring/simulator/
+!monitoring/simulator/*.py
+!monitoring/simulator/pyproject.toml
+!monitoring/simulator/uv.lock

@@ -1,0 +1,54 @@
+{
+  "export": {
+    "images": 952,
+    "photos": 344
+  },
+  "kept": {
+    "photos": 325,
+    "pigeons": 589
+  },
+  "per_split": {
+    "train": {
+      "photos": 230,
+      "pigeons": 438,
+      "by_count": {
+        "1": 197,
+        "2-4": 22,
+        "5+": 11
+      }
+    },
+    "valid": {
+      "photos": 47,
+      "pigeons": 63,
+      "by_count": {
+        "1": 40,
+        "2-4": 5,
+        "5+": 2
+      }
+    },
+    "test": {
+      "photos": 48,
+      "pigeons": 88,
+      "by_count": {
+        "1": 41,
+        "2-4": 5,
+        "5+": 2
+      }
+    }
+  },
+  "excluded_by_reason": {
+    "near_duplicate_of": 15,
+    "duplicate_of": 4
+  },
+  "boxes_dropped": 0,
+  "unsure_picks": 0,
+  "near_duplicate_groups": 16,
+  "max_cross_split_similarity": 0.9189,
+  "test_set_missing": 3,
+  "inat": {
+    "candidates": 543,
+    "near_roverpi_dropped": 0,
+    "photos": 543,
+    "boxes": 1149
+  }
+}

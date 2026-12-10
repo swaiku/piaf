@@ -1,0 +1,25 @@
+{
+	default_sni {$GRAFANA_DOMAIN}
+}
+
+{$GRAFANA_DOMAIN} {
+	tls {
+		issuer acme https://acme-v02.api.letsencrypt.org/directory {
+			profile shortlived
+		}
+	}
+
+	handle /api/metrics {
+		respond 404
+	}
+
+	@piaf_api path /api/health /api/docs /api/docs/* /api/redoc /api/openapi.json /api/telemetry /api/feedback /api/models/* /api/releases/*
+	handle @piaf_api {
+		uri strip_prefix /api
+		reverse_proxy piaf-api:8000
+	}
+
+	handle {
+		reverse_proxy grafana:3000
+	}
+}

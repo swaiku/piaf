@@ -1,0 +1,25 @@
+global:
+  scrape_interval: 15s
+  scrape_timeout: 5s
+  evaluation_interval: 15s
+
+storage:
+  tsdb:
+    out_of_order_time_window: 25h
+
+rule_files:
+  - /etc/prometheus/feedback/*.yml
+
+alerting:
+  alertmanagers:
+    - file_sd_configs:
+        - files: [/etc/prometheus/alertmanager/*.yml]
+
+scrape_configs:
+  - job_name: piaf-feedback
+    file_sd_configs:
+      - files: [/etc/prometheus/feedback/targets/*.yml]
+  - job_name: piaf-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['piaf-api:8000']

@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "event_id": "98e01d4a-ad5d-4fa0-a90d-950158d54291",
+  "install_id": "e2f418d6-dc13-4b4b-8b53-5b2239e51216",
+  "prediction_id": "bb9521d4-b22c-497e-bede-33442e7b29c3",
+  "image_id": "80a43ada-8a77-4311-8005-48be60c845a9",
+  "occurred_at": "2026-11-05T09:30:00Z",
+  "model_version": "1.2.0",
+  "app_version": "0.3.0",
+  "platform": "android",
+  "device_class": "mid",
+  "inference_time_ms": 425.6,
+  "pigeon_count": 2,
+  "predictions": [
+    {
+      "object_id": "a90ed4f0-7f97-4e51-bbf9-99c81e3220ef",
+      "bbox": [
+        0.1,
+        0.2,
+        0.4,
+        0.6
+      ],
+      "predicted_class": "wood pigeon",
+      "confidence": 0.94,
+      "abstained": false,
+      "embedding": {
+        "pipeline_id": "classifier-pca-v1",
+        "values": [
+          0.12,
+          -0.34,
+          0.56,
+          0.08
+        ]
+      }
+    },
+    {
+      "object_id": "9096eb9f-97c6-46f6-8bac-0251644269dc",
+      "bbox": [
+        0.55,
+        0.25,
+        0.85,
+        0.65
+      ],
+      "predicted_class": "other",
+      "confidence": 0.42,
+      "abstained": true
+    }
+  ],
+  "image_stats": {
+    "width_px": 1920,
+    "height_px": 1080,
+    "brightness": 0.61
+  }
+}

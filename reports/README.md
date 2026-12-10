@@ -36,10 +36,10 @@ The seminar covers the advanced topic, the SMART goals and the baseline implemen
 
 - [ ] 8 minutes of content and 3 minutes of questions.
 - [ ] A demo or a screenshot of the baseline (iteration 1).
-- [ ] The known limits: the size of the test sets and the little data from the real camera.
+- [ ] The known limits: the size of the test sets and the little data from real phone photos.
 
 ## Final presentation
 
 - [ ] Quantitative results across all iterations (counting, species, abstention, size, latency).
-- [ ] A demo of the closed loop: simulated drift, alert, retraining, canary release, promotion.
+- [ ] A demo of the closed loop: simulated drift, alert, retraining, promotion gate, release, rollback.
 - [ ] Enough theory to serve as exam material, since the advanced topic must be explained in depth.

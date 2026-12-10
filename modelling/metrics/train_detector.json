@@ -1,0 +1,14 @@
+{
+  "train_minutes": 187.3,
+  "device": "mps",
+  "valid_at_0.25": {
+    "count_mae": 0.1489,
+    "count_bias": 0.1489,
+    "count_exact": 0.8936,
+    "count_within_1": 0.9574,
+    "box_precision": 0.8714,
+    "box_recall": 0.9683,
+    "n_images": 47,
+    "n_true_boxes": 63
+  }
+}

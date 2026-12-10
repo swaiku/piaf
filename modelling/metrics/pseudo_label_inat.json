@@ -1,0 +1,11 @@
+{
+  "photos": 880,
+  "boxes": 1887,
+  "no_box": 5,
+  "no_box_per_class": {
+    "collared_dove": 0,
+    "feral_pigeon": 2,
+    "other": 2,
+    "wood_pigeon": 1
+  }
+}

@@ -1,0 +1,17 @@
+services:
+  prometheus:
+    volumes:
+      - ../../monitoring/alerts/feedback.rules.yml:/etc/prometheus/feedback/feedback.rules.yml:ro
+      - ../../monitoring/alerts/cloud-exporter-targets.yml:/etc/prometheus/feedback/targets/exporter.yml:ro
+  feedback-exporter:
+    image: python:3.12-slim
+    restart: unless-stopped
+    command: [python, /app/feedback_exporter.py, /data/events.db, "9100"]
+    volumes:
+      - ../../monitoring/alerts/feedback_exporter.py:/app/feedback_exporter.py:ro
+      - type: bind
+        source: /srv/piaf/api
+        target: /data
+        bind:
+          create_host_path: false
+    networks: [proxy]

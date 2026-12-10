@@ -1,0 +1,149 @@
+"""Verify the evidence downloaded from a PIAF model iteration."""
+
+import argparse
+import hashlib
+import re
+import subprocess
+from pathlib import Path
+
+import yaml
+from model_iteration import ROOT, candidate_version, comparison_checks, read
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def hashes(stage, entries):
+    return {item["path"]: item["md5"] for item in stage[entries]}
+
+
+def verify(folder, *, comparison_only=False, distillation_only=False):
+    run = read(folder / "run.json")
+    proof = read(folder / "distillation.json")
+    version = run["candidate"]
+    sha = run["github_sha"]
+    require(re.fullmatch(r"[0-9a-f]{40}", sha), "Invalid Git SHA")
+    before = read(folder / "api-before.json")
+    require(
+        version == candidate_version(
+            before["version"], run["github_run_id"], run["github_run_attempt"]
+        ),
+        "Candidate differs from the active version and run attempt",
+    )
+    require(
+        (proof["observed_version"], proof["candidate_version"])
+        == (run["observed_version"], version),
+        "Iteration versions differ from the run inputs",
+    )
+    require(
+        proof["mlflow_run_id"] == read(folder / "model.json")["run_id"],
+        "MLflow run IDs differ",
+    )
+    require(digest(folder / "model.pt") == proof["checkpoint_sha256"], "Wrong weights")
+    initial = (folder / "input.lock").read_bytes()
+    require(
+        initial == subprocess.check_output(
+            ["git", "show", f"{sha}:modelling/dvc.lock"], cwd=ROOT
+        ),
+        "Input lock differs from the Git commit",
+    )
+    original = yaml.safe_load(initial)["stages"]["distill_student"]
+    trained = yaml.safe_load((folder / "distillation.lock").read_bytes())["stages"]["distill_student"]
+    locked_inputs = hashes(original, "deps")
+    actual_inputs = hashes(trained, "deps")
+    for path in ("data/interim/inat_crops", "data/processed/species/split.csv", "outputs/teacher"):
+        require(actual_inputs[path] == locked_inputs[path], f"Unlocked input: {path}")
+    settings = trained["params"]["params.yaml"]
+    params = yaml.safe_load(subprocess.check_output(
+        ["git", "show", f"{sha}:modelling/params.yaml"], cwd=ROOT
+    ))
+    require(
+        settings == {
+            "classifier": params["classifier"],
+            "train_student.distill": params["train_student"]["distill"],
+        },
+        "Distillation settings differ from the Git commit",
+    )
+    epochs = settings["train_student.distill"]["epochs"]
+    if distillation_only:
+        return f"distillation verified ({epochs} epochs)"
+
+    training = read(folder / "training.json")
+    candidate = folder / version
+    manifest = read(candidate / "manifest.json")
+    lineage = read(candidate / "lineage.json")
+    require({k: training[k] for k in proof} == proof, "Training and distillation differ")
+    require(manifest["version"] == lineage["version"] == version, "Wrong release version")
+    require(lineage["git_commit"] == sha and lineage["git_dirty"] is False, "Wrong export code")
+    require(lineage["mlflow"]["classifier_run_id"] == proof["mlflow_run_id"], "Wrong export run")
+    require(training["artifacts"] == manifest["files"], "Training and manifest files differ")
+    require({f["role"] for f in manifest["files"]} == {"classifier", "detector"}, "Missing model")
+    for artifact in manifest["files"]:
+        name = artifact["name"]
+        require(Path(name).name == name, "Invalid artifact filename")
+        path = candidate / name
+        require(path.stat().st_size == artifact["size_bytes"], f"Wrong size: {name}")
+        require(digest(path) == artifact["sha256"], f"Wrong SHA-256: {name}")
+
+    stages = yaml.safe_load((folder / "comparison.lock").read_bytes())["stages"]
+    require(stages["distill_student"] == trained, "Distillation lock changed during export")
+    classifier_deps = hashes(stages["export_student"], "deps")
+    require(
+        classifier_deps["outputs/distill"] == hashes(trained, "outs")["outputs/distill"],
+        "Classifier export did not use the distilled model",
+    )
+    require(
+        all(hashes(stages[stage], "outs") == outputs for stage, outputs in lineage["dvc"].items()),
+        "Export lineage differs from the DVC lock",
+    )
+    report = read(folder / "comparison.json")
+    new, old = report["candidate"], report["active"]
+    require(new["model_version"] == version, "Wrong candidate in comparison")
+    require(old["model_version"] == before["version"], "Wrong active version in comparison")
+    for metrics, files in ((new, manifest["files"]), (old, before["files"])):
+        require(metrics["size_bytes"] == sum(f["size_bytes"] for f in files), "Wrong compared size")
+    benchmark = read(candidate / "benchmark.json")
+    require(all(new[k] == value for k, value in benchmark.items()), "Candidate benchmark differs")
+    detector_deps = hashes(stages["export_detector"], "deps")
+    expected_inputs = {
+        path: classifier_deps[path]
+        for path in ("data/interim/inat_crops", "data/processed/species/split.csv")
+    } | {
+        path: detector_deps[path]
+        for path in ("data/processed/detection/images/test", "data/processed/detection/labels/test")
+    }
+    require(new["evaluation_inputs"] == expected_inputs, "Wrong locked evaluation inputs")
+    checks = comparison_checks(new, old)
+    passed = all(checks.values())
+    require(report["checks"] == checks and report["passed"] is passed, "Wrong comparison decision")
+    decision = "approved" if passed else "rejected"
+    if comparison_only:
+        return decision
+
+    publication = (folder / "publication.txt").read_text().strip()
+    after = read(folder / "api-after.json")
+    if passed:
+        require(publication in ("success", "failure"), "Missing publication outcome")
+        expected = manifest if publication == "success" else before
+        require(after == expected, "API manifest differs from publication outcome")
+    else:
+        require(publication == "skipped", "Publication was attempted after refusal")
+        require(after == before, "API response changed after refusal")
+    return f"{decision}, publication={publication}, active={after['version']}, epochs={epochs}"
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--comparison", action="store_true")
+    mode.add_argument("--distillation", action="store_true")
+    args = parser.parse_args()
+    print(verify(args.folder, comparison_only=args.comparison, distillation_only=args.distillation))

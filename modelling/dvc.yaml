@@ -1,0 +1,258 @@
+stages:
+  download_inat:
+    cmd: uv run python src/scripts/download_inat.py
+    deps:
+      - src/scripts/download_inat.py
+      - data/curation/inat_review.csv
+    params:
+      - download_inat
+    outs:
+      # persist: DVC keeps the images between runs, so only the missing ones download
+      - data/raw/inat:
+          persist: true
+  pseudo_label_inat:
+    cmd: uv run python src/scripts/pseudo_label_inat.py
+    deps:
+      - src/scripts/pseudo_label_inat.py
+      - data/raw/inat
+    params:
+      - pseudo_label_inat
+    outs:
+      - data/interim/inat_pseudo
+    metrics:
+      - metrics/pseudo_label_inat.json:
+          cache: false
+  crop_species:
+    cmd: uv run python src/scripts/crop_species.py
+    deps:
+      - src/scripts/crop_species.py
+      - data/raw/inat
+      # the crops follow every detector retraining
+      - outputs/detector/best.pt
+      - outputs/detector/model.json
+    params:
+      - crop_species
+    outs:
+      - data/interim/inat_crops
+    metrics:
+      - metrics/crop_species.json:
+          cache: false
+  prepare_species_data:
+    cmd: uv run python src/scripts/prepare_species_data.py
+    deps:
+      - src/scripts/prepare_species_data.py
+      - data/raw/inat
+      - data/curation/inat_review.csv
+      # frozen test set, created once with --freeze-test
+      - data/curation/test_set.csv
+    params:
+      - prepare_species_data
+    outs:
+      - data/processed/species/split.csv
+      - data/processed/species/excluded.csv
+    metrics:
+      - data/processed/species/quality.json:
+          cache: false
+  download_roverpi:
+    cmd: uv run python src/scripts/download_roverpi.py
+    deps:
+      - src/scripts/download_roverpi.py
+    params:
+      - download_roverpi
+    outs:
+      - data/raw/roverpi
+  prepare_detection_data:
+    cmd: uv run python src/scripts/prepare_detection_data.py
+    deps:
+      - src/scripts/prepare_detection_data.py
+      - src/scripts/prepare_species_data.py # reuses its perceptual hash
+      - data/raw/roverpi
+      - data/curation/roverpi_originals.csv
+      # iNaturalist photos with pseudo-boxes, minus the classifier's frozen test set
+      - data/interim/inat_pseudo
+      - data/processed/species/split.csv
+      # frozen test set, created once with --freeze-test
+      - data/curation/detection_test_set.csv
+    params:
+      - prepare_detection_data
+      - classifier.valid_fold
+    outs:
+      - data/processed/detection/images
+      - data/processed/detection/labels
+      - data/processed/detection/data.yaml
+      - data/processed/detection/metadata.csv
+      - data/processed/detection/excluded.csv
+    metrics:
+      - data/processed/detection/quality.json:
+          cache: false
+  train_detector:
+    cmd: uv run python src/scripts/train_detector.py
+    deps:
+      - src/scripts/train_detector.py
+      - src/metrics/counting.py
+      - data/processed/detection/images
+      - data/processed/detection/labels
+      - data/processed/detection/data.yaml
+    params:
+      - train_detector
+    # files, not the folder: choose_threshold writes model.json next to them
+    outs:
+      - outputs/detector/best.pt
+      - outputs/detector/train.json
+      - outputs/detector/run
+    metrics:
+      - metrics/train_detector.json:
+          cache: false
+  choose_threshold:
+    cmd: uv run python src/scripts/choose_threshold.py
+    deps:
+      - src/scripts/choose_threshold.py
+      - src/scripts/train_detector.py # reuses its prediction code
+      - src/metrics/counting.py
+      - outputs/detector/best.pt
+      - outputs/detector/train.json
+      - data/processed/detection/images/valid
+      - data/processed/detection/labels/valid
+      - data/raw/inat
+      - data/processed/species/split.csv
+      # counted by hand with notebooks/1_data_preparation/6_p1_count_fold0.py
+      - data/curation/detection_fold0_counts.csv
+    params:
+      - classifier.valid_fold
+    outs:
+      - outputs/detector/model.json
+      - outputs/detector/threshold_sweep_valid.json
+    metrics:
+      - metrics/choose_threshold.json:
+          cache: false
+  eval_detector:
+    cmd: uv run python src/scripts/eval_detector.py
+    deps:
+      - src/scripts/eval_detector.py
+      - src/scripts/train_detector.py # reuses its prediction code
+      - src/metrics/counting.py
+      - outputs/detector/best.pt
+      - outputs/detector/model.json
+      - data/processed/detection/images/test
+      - data/processed/detection/labels/test
+      - data/processed/detection/metadata.csv
+    outs:
+      - outputs/eval_detector
+    metrics:
+      - metrics/eval_detector.json:
+          cache: false
+  export_detector:
+    cmd: uv run python src/scripts/export_detector.py
+    deps:
+      - src/scripts/export_detector.py
+      - src/scripts/export_student.py # reuses its float16 casting
+      - src/scripts/train_detector.py # reuses its prediction code
+      - src/metrics/counting.py
+      - outputs/detector/best.pt
+      - outputs/detector/model.json
+      - data/processed/detection/images/valid
+      - data/processed/detection/labels/valid
+      - data/processed/detection/images/test
+      - data/processed/detection/labels/test
+    params:
+      - export_detector
+    outs:
+      - outputs/export_detector
+    metrics:
+      - metrics/export_detector.json:
+          cache: false
+  build_release:
+    cmd: uv run python src/scripts/build_release.py
+    deps:
+      - src/scripts/build_release.py
+      - ../contracts/model-manifest.schema.json
+      - outputs/export
+      - outputs/export_detector
+      - outputs/detector/model.json
+      - outputs/distill/model.json
+      - metrics/export_student.json
+      - metrics/export_detector.json
+      - metrics/eval_classifier.json
+    params:
+      - build_release
+    outs:
+      - outputs/release
+  train_teacher:
+    cmd: uv run python src/scripts/train_teacher.py
+    deps:
+      - src/scripts/train_teacher.py
+      - src/utils
+      - data/interim/inat_crops
+      - data/processed/species/split.csv
+    params:
+      - classifier
+      - train_teacher
+    outs:
+      - outputs/teacher
+    metrics:
+      - metrics/train_teacher.json:
+          cache: false
+  train_student_baseline:
+    cmd: uv run python src/scripts/train_student.py baseline
+    deps:
+      - src/scripts/train_student.py
+      - src/utils
+      - data/interim/inat_crops
+      - data/processed/species/split.csv
+    params:
+      - classifier
+      - train_student.baseline
+    outs:
+      - outputs/baseline
+    metrics:
+      - metrics/train_student_baseline.json:
+          cache: false
+  distill_student:
+    cmd: uv run python src/scripts/train_student.py distill
+    deps:
+      - src/scripts/train_student.py
+      - src/utils
+      - data/interim/inat_crops
+      - data/processed/species/split.csv
+      - outputs/teacher
+    params:
+      - classifier
+      - train_student.distill
+    outs:
+      - outputs/distill
+    metrics:
+      - metrics/train_student_distill.json:
+          cache: false
+  eval_classifier:
+    cmd: uv run python src/scripts/eval_classifier.py
+    deps:
+      - src/scripts/eval_classifier.py
+      - src/utils
+      - data/processed/species/split.csv
+      - data/interim/inat_crops
+      - outputs/teacher
+      - outputs/baseline
+      - outputs/distill
+    params:
+      - classifier
+      - eval_classifier
+    metrics:
+      - metrics/eval_classifier.json:
+          cache: false
+  export_student:
+    cmd: uv run python src/scripts/export_student.py
+    deps:
+      - src/scripts/export_student.py
+      - src/utils
+      - data/processed/species/split.csv
+      - data/interim/inat_crops
+      - outputs/distill
+    params:
+      - classifier
+      - train_student.distill.student
+      - export_student
+    outs:
+      - outputs/export
+    metrics:
+      - metrics/export_student.json:
+          cache: false

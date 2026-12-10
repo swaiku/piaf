@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Startup script of the GPU VM created by train-on-gpu.sh: train distill_student, push it, stop.
+set -uo pipefail
+prefix=$(curl -fsS -H Metadata-Flavor:Google \
+  http://metadata.google.internal/computeMetadata/v1/instance/attributes/piaf-run-prefix)
+log=/var/log/piaf-train.log
+finish() {
+  set +e # always reach the shutdown, even if the log upload fails
+  gcloud storage cp "$log" "$prefix/train.log"
+  shutdown -h now
+}
+trap finish EXIT
+exec >"$log" 2>&1
+set -ex
+
+export HOME=/root UV_NO_SYNC=1 MLFLOW_TRACKING_URI=http://10.172.0.2:5001
+# uv.lock pins the PyPI torch; let MLflow record the CUDA torch actually installed here instead.
+export MLFLOW_UV_AUTO_DETECT=false
+nvidia-smi
+curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
+mkdir -p /opt/piaf
+gcloud storage cat "$prefix/code.tar" | tar -x -C /opt/piaf
+cd /opt/piaf/modelling
+uv sync --frozen --extra cu128
+uv pip install pip # mlflow.pytorch.log_model calls pip to check the requirements
+uv run python -c 'import torch; assert torch.cuda.is_available(), "No CUDA device"'
+uv run dvc config --local core.no_scm true
+uv run dvc pull
+uv run dvc repro --force --single-item distill_student
+uv run dvc push distill_student
+gcloud storage cp dvc.lock "$prefix/dvc.lock"
+gcloud storage cp metrics/train_student_distill.json "$prefix/train_student_distill.json"
+echo ok | gcloud storage cp - "$prefix/done"

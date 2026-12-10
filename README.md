@@ -77,23 +77,23 @@ This is a project for the MachLeData (MLOps) course. The repository has no imple
 
 ### Use case
 
-- Input: a photo, at most one every 10 seconds, probably from a fixed camera.
+- Input: a photo, at most one every 10 seconds, taken by a user with their phone.
 - Output: the number of pigeons, and for each one a species from four classes: `feral pigeon`, `wood pigeon`, `collared dove` and `other`.
 - When confidence is low, the model answers `other` instead of guessing.
 - Out of scope: plumage morphs, age, sex, rings and injuries. No dataset exists for them. They could come later.
 
 ### Advanced topic and course techniques
 
-The main topic is model distillation (the "optimization of ML models" item in the course). It comes with quantization, continual learning and a human in the loop.
+The main topic is model distillation (the "optimization of ML models" item in the course), applied to the species classifier: a large teacher trains a small student. The detector is not distilled. It comes with quantization, continual learning and a human in the loop.
 
 | Technique | Where |
 |---|---|
 | Distillation | large teacher, lightweight student (`modelling/`) |
-| Quantization | post-training quantization, then ONNX and TFLite export (`modelling/`) |
+| Quantization | post-training quantization, then ONNX and LiteRT export (`modelling/`) |
 | Continual learning | weekly retraining on corrected photos (`infra/`, `.github/`) |
 | Human in the loop | user corrections, active selection of photos to relabel (`pigeon-api/`, `monitoring/`) |
 | Monitoring and drift | phone telemetry, embedding drift (`monitoring/`) |
-| Canary and A/B | `stable` and `canary` channels, champion/challenger gate (`pigeon-api/`, `infra/`) |
+| Champion/challenger and rollback | promotion gate, one current release pointer, rollback to the previous release (`pigeon-api/`, `infra/`) |
 
 ### Models
 
@@ -101,9 +101,9 @@ These names are starting points, not decisions. We choose the final models by co
 
 | Role | Proposal | Status |
 |---|---|---|
-| Detector (counting) | YOLO26n | to be defined |
+| Detector (counting) | YOLO26n, fine-tuned, shipped as LiteRT float16 (5.1 MB) | decided (`modelling/README.md`) |
 | Teacher (species) | DINOv2-base with a classification head | to be defined |
-| Student (species) | EfficientNet-Lite0 or MobileNetV3-Large | to be defined |
+| Student (species) | EfficientNet-Lite0, distilled, shipped as LiteRT float16 (6.9 MB) | decided (`modelling/README.md`) |
 | Experiment tracking | MLflow with a SQLite backend | decided |
 
 ### Architecture
@@ -120,7 +120,7 @@ These names are starting points, not decisions. We choose the final models by co
         │                │       │ alert / signal                                     │
         │                │       ▼                                                    │
         └────────────────│  retraining (GitHub Actions + DVC)                         │
-                         │   → challenger → promotion gate → release → canary         │
+                         │   → challenger → promotion gate → release → current pointer│
                          └────────────────────────────────────────────────────────────┘
 ```
 
@@ -154,7 +154,7 @@ The stack follows the proposals in [Models](#models). Some of it is still to be 
 <!-- GETTING STARTED -->
 ## Getting Started
 
-The repository has no implementation yet, so there is nothing to run. This section describes how to prepare your machine for development.
+The pipeline is not implemented yet, but the exploration notebooks are in [modelling/](modelling/). This section describes how to prepare your machine for development, and [modelling/README.md](modelling/README.md#setup-and-run) explains how to install and run the notebooks.
 
 ### Prerequisites
 
@@ -209,7 +209,7 @@ Usage examples will be added here once the first iteration lands.
 
 The course uses Microsoft's five-level scale.
 
-- **Level 3, which we must reach:** reproducible training, central tracking, champion/challenger comparison, canary releases, and traceability from a prediction to its model, commit and data.
+- **Level 3, which we must reach:** reproducible training, central tracking, champion/challenger comparison, numbered releases with rollback, and traceability from a prediction to its model, commit and data.
 - **Level 4, which we demonstrate once:** a closed loop. A user correction triggers retraining, the challenger passes the promotion gate, the release reaches a phone over the air, and live metrics either confirm it or trigger a rollback.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -223,17 +223,19 @@ Every target is a proposal. The numbers are to be set once we have measurements.
     - Counting: mean error at most 1 pigeon per image on the RoverPi test set
     - Species: to be measured
 - [ ] **Iteration 2**: distillation
-    - The student reaches at least 90% of the teacher's score, answering on at least 80% of photos
+    - Metric: accuracy on the 80% of photos where the model is most confident (top probability), computed for the teacher and the student on the same frozen test set
+    - The distilled student reaches at least 85% of the teacher's value on this metric (90% as a stretch goal), and beats the same student trained alone by at least 2 points of macro-F1
+    - Measured so far on cross-validation with iNaturalist photos: 86% to 90% of the teacher, and +2.7 to +3.2 points over the student alone (see `modelling/README.md`)
 - [ ] **Iteration 3**: quantization, release, OTA
     - Models at most 20 MB in total, at most 2 s per photo on a phone, at most 2 points of accuracy lost
 - [ ] **Iteration 4**: monitoring and closed loop
-    - A user correction triggers retraining and a canary release, end to end and automatically
+    - A user correction triggers retraining, the challenger passes the promotion gate and becomes the current release, end to end
 
 ### Open decisions
 
 - [ ] GPU for training: on Google Cloud (Vertex AI or a Compute Engine GPU VM). Check GPU quota and credits first.
 - [ ] Google Cloud service for the API: a Compute Engine VM with a persistent disk, or Cloud Run (see the SQLite note in `infra/README.md`).
-- [ ] Who writes the distillation loop. As far as we know, Ultralytics has no soft-label distillation.
+- [x] Who writes the distillation loop: P2, in PyTorch, for the species classifier only (`modelling/src/scripts/train_student.py`). The detector is not distilled, so Ultralytics having no soft-label distillation does not matter. The phone and the training crops use the same fine-tuned YOLO26n (see `contracts/README.md`); the generic COCO detector only makes pseudo-labels for its training.
 - [ ] Where corrections come from during development, since we will have few or no real users (see the traffic simulator in `monitoring/`).
 
 See the [open issues](https://github.com/swaiku/piaf/issues) for a full list of proposed features (and known issues).
@@ -288,8 +290,8 @@ Each person owns one block end to end, which also shows each member's contributi
 | | Member | Role | Main deliverables |
 |---|---|---|---|
 | P1 | [OyoHush](https://github.com/OyoHush) | Data and detection (counting) | versioned datasets (DVC), fine-tuned detector, counting evaluation, frozen test set |
-| P2 | [Swaiku](https://github.com/Swaiku) | Classification, distillation, release | teacher, student, distillation, quantization, ONNX/TFLite export, `pigeon-predictor`, release builds |
-| P3 | [ismaboyyy](https://github.com/ismaboyyy) | Platform: API, cloud, CI/CD, OTA | `pigeon-api`, Docker, cloud deployment, release registry and channels, automated retraining pipeline |
+| P2 | [Swaiku](https://github.com/Swaiku) | Classification, distillation, release | teacher, student, distillation, quantization, ONNX/LiteRT export, `pigeon-predictor`, release builds |
+| P3 | [ismaboyyy](https://github.com/ismaboyyy) | Platform: API, cloud, CI/CD, OTA | `pigeon-api`, Docker, cloud deployment, release registry and current release pointer, automated retraining pipeline |
 | P4 | [SantaHey](https://github.com/SantaHey) | Monitoring, feedback loop, app | telemetry, Grafana, drift, alerts, active selection, mobile app spec and follow-up |
 
 Interfaces to write down before anyone codes:

@@ -1,0 +1,474 @@
+{
+  "uid": "piaf-inference-performance",
+  "title": "PIAF · Mobile Inference Latency",
+  "tags": [
+    "PIAF",
+    "P4"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 41,
+  "version": 8,
+  "editable": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "Inference Traffic",
+      "type": "link",
+      "url": "/d/piaf-model-usage",
+      "keepTime": true,
+      "includeVars": true
+    },
+    {
+      "title": "Prediction Outputs",
+      "type": "link",
+      "url": "/d/piaf-prediction-quality",
+      "keepTime": true,
+      "includeVars": true
+    },
+    {
+      "title": "API Health & Ingestion",
+      "type": "link",
+      "url": "/d/piaf-api-health-ingestion",
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "Median latency · p50",
+      "description": "Half of the inferences finish within this time.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "noValue": "—",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "1000 * histogram_quantile(0.5, sum by (le)(last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds}))))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "Tail latency · p95",
+      "description": "95% of inferences finish within this time.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#FF9830"
+          },
+          "noValue": "—",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "1000 * histogram_quantile(0.95, sum by (le)(last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds}))))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Latency samples",
+      "description": "Photos with a recorded inference duration.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#56D2BE"
+          },
+          "noValue": "—",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "sum(last_over_time(piaf_model_inference_duration_seconds_count{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_count{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_count{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Latency over time",
+      "description": "p50 and p95 for each 3-hour UTC window, plotted at its start.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 14,
+        "h": 12
+      },
+      "interval": "3h",
+      "maxDataPoints": 1000,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "axisLabel": "Inference latency",
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 5,
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p50"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF9830"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "1000 * histogram_quantile(0.5, sum by (le) (\n  (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h] offset -3h)\n    and on() (vector(time()) <= ${__to:date:seconds} - 10800)\n    or last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h] @ ${__to:date:seconds})\n    and on() (vector(time()) > ${__to:date:seconds} - 10800))\n  -\n  (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h])\n    and on() (vector(time()) >= ${__from:date:seconds})\n    or last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h] @ ${__from:date:seconds})\n    and on() (vector(time()) < ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[6h] offset -3h))\n)\nand on() (vector(time()) < ${__to:date:seconds}))",
+          "legendFormat": "p50",
+          "instant": false,
+          "range": true,
+          "format": "time_series",
+          "interval": "3h"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (\n  (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h] offset -3h)\n    and on() (vector(time()) <= ${__to:date:seconds} - 10800)\n    or last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h] @ ${__to:date:seconds})\n    and on() (vector(time()) > ${__to:date:seconds} - 10800))\n  -\n  (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h])\n    and on() (vector(time()) >= ${__from:date:seconds})\n    or last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[3h] @ ${__from:date:seconds})\n    and on() (vector(time()) < ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[6h] offset -3h))\n)\nand on() (vector(time()) < ${__to:date:seconds}))",
+          "legendFormat": "p95",
+          "instant": false,
+          "range": true,
+          "format": "time_series",
+          "interval": "3h"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "barchart",
+      "title": "Latency by device class",
+      "description": "p50 and p95 for each device class over the selected period.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "piaf-prometheus"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 4,
+        "w": 10,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "axisLabel": "Inference latency",
+            "fillOpacity": 87,
+            "lineWidth": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p50"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF9830"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "always",
+        "stacking": "none",
+        "groupWidth": 0.75,
+        "barWidth": 0.82,
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "device_class",
+            "columnField": "percentile",
+            "valueField": "Value",
+            "emptyValue": "null"
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "p95",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "piaf-prometheus"
+          },
+          "expr": "label_replace((1000 * histogram_quantile(0.5, sum by (le, device_class)(last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds}))))) >= 0, \"percentile\", \"p50\", \"__name__\", \".*\")\nor label_replace((1000 * histogram_quantile(0.95, sum by (le, device_class)(last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds})\n  - (last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[1h] @ ${__from:date:seconds})\n    or 0 * last_over_time(piaf_model_inference_duration_seconds_bucket{job=~\"${job:regex}\",instance=~\"${simulation:regex}\"}[$__range] @ ${__to:date:seconds}))))) >= 0, \"percentile\", \"p95\", \"__name__\", \".*\")",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ]
+    }
+  ],
+  "description": "Model metrics from the API or the Prometheus simulator.",
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "job",
+        "label": "Source",
+        "query": "piaf-api,piaf-simulator",
+        "current": {
+          "text": "piaf-simulator",
+          "value": "piaf-simulator",
+          "selected": true
+        },
+        "options": [
+          {
+            "text": "piaf-api",
+            "value": "piaf-api",
+            "selected": false
+          },
+          {
+            "text": "piaf-simulator",
+            "value": "piaf-simulator",
+            "selected": true
+          }
+        ],
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "type": "query",
+        "name": "simulation",
+        "label": "Instance",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "options": [],
+        "skipUrlSync": false,
+        "allowCustomValue": false,
+        "hide": 0,
+        "refresh": 2,
+        "datasource": {
+          "type": "prometheus",
+          "uid": "piaf-prometheus"
+        },
+        "query": {
+          "query": "label_values({job=\"$job\"}, instance)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        }
+      }
+    ]
+  }
+}
