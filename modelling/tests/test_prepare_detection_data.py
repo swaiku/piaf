@@ -10,6 +10,7 @@ from prepare_detection_data import (
     clean_boxes,
     count_bin,
     drop_test_copies,
+    inat_candidates,
     load_coco,
     max_cross_split_similarity,
     near_duplicate_groups,
@@ -218,3 +219,20 @@ def test_max_cross_split_similarity_catches_a_shared_copy():
     features = unit([1, 0], [1, 0.05], [0, 1])
     assert max_cross_split_similarity(features, ["train", "train", "test"]) < 0.1
     assert max_cross_split_similarity(features, ["train", "test", "test"]) > 0.99
+
+
+def test_inat_candidates_skip_test_valid_and_photos_without_box(tmp_path):
+    box = "0 0.5 0.5 0.2 0.2\n"
+    (tmp_path / "a").mkdir()
+    for name, text in {"1": box * 2, "2": "", "3": box, "4": box}.items():
+        (tmp_path / "a" / f"{name}.txt").write_text(text)
+    split = pd.DataFrame(
+        {
+            "file": ["a/1.jpg", "a/2.jpg", "a/3.jpg", "a/4.jpg"],
+            "split": ["train", "train", "test", "train"],
+            "fold": [1, 1, -1, 0],
+        }
+    )
+    out = inat_candidates(split, tmp_path, valid_fold=0)
+    assert out["file"].tolist() == ["a/1.jpg"]
+    assert len(out["boxes"][0]) == 2

@@ -1,146 +1,146 @@
 {
   "models": {
     "teacher": {
-      "abstention_threshold": 0.9148,
+      "abstention_threshold": 0.9059,
       "valid": {
-        "accuracy": 0.9556,
-        "macro_f1": 0.954,
-        "top80_accuracy": 1.0,
+        "accuracy": 0.9308,
+        "macro_f1": 0.9316,
+        "top80_accuracy": 0.9904,
         "coverage": 0.8,
-        "precision": 1.0,
-        "n": 135
+        "precision": 0.9904,
+        "n": 130
       },
       "test": {
-        "accuracy": 0.9123,
-        "macro_f1": 0.9121,
-        "top80_accuracy": 0.9854,
-        "coverage": 0.7836,
-        "precision": 0.9851,
-        "n": 171,
+        "accuracy": 0.9062,
+        "macro_f1": 0.9074,
+        "top80_accuracy": 0.9609,
+        "coverage": 0.7937,
+        "precision": 0.9606,
+        "n": 160,
         "confusion_matrix": [
           [
-            33,
-            3,
+            32,
+            2,
             0,
-            1
+            3
           ],
           [
             0,
-            35,
+            32,
             0,
-            2
+            3
           ],
           [
             2,
             0,
-            39,
+            36,
             0
           ],
           [
-            3,
+            1,
             4,
             0,
-            49
+            45
           ]
         ]
       }
     },
     "baseline": {
-      "abstention_threshold": 0.5271,
+      "abstention_threshold": 0.5328,
       "valid": {
-        "accuracy": 0.7407,
-        "macro_f1": 0.7347,
-        "top80_accuracy": 0.8333,
+        "accuracy": 0.8,
+        "macro_f1": 0.7957,
+        "top80_accuracy": 0.8462,
         "coverage": 0.8,
-        "precision": 0.8333,
-        "n": 135
+        "precision": 0.8462,
+        "n": 130
       },
       "test": {
-        "accuracy": 0.7427,
-        "macro_f1": 0.7382,
-        "top80_accuracy": 0.8029,
-        "coverage": 0.7895,
-        "precision": 0.8,
-        "n": 171,
+        "accuracy": 0.8125,
+        "macro_f1": 0.812,
+        "top80_accuracy": 0.8672,
+        "coverage": 0.8187,
+        "precision": 0.8702,
+        "n": 160,
         "confusion_matrix": [
           [
-            26,
+            30,
+            0,
             2,
+            5
+          ],
+          [
             3,
-            6
+            25,
+            3,
+            4
+          ],
+          [
+            1,
+            1,
+            35,
+            1
+          ],
+          [
+            3,
+            2,
+            5,
+            40
+          ]
+        ]
+      }
+    },
+    "distill": {
+      "abstention_threshold": 0.6798,
+      "valid": {
+        "accuracy": 0.8154,
+        "macro_f1": 0.8106,
+        "top80_accuracy": 0.8942,
+        "coverage": 0.8,
+        "precision": 0.8942,
+        "n": 130
+      },
+      "test": {
+        "accuracy": 0.8125,
+        "macro_f1": 0.8086,
+        "top80_accuracy": 0.8672,
+        "coverage": 0.825,
+        "precision": 0.8561,
+        "n": 160,
+        "confusion_matrix": [
+          [
+            29,
+            0,
+            3,
+            5
           ],
           [
             3,
             24,
-            5,
+            3,
             5
           ],
           [
             1,
-            2,
+            1,
             36,
-            2
+            0
           ],
           [
-            9,
+            3,
             4,
             2,
             41
           ]
         ]
       }
-    },
-    "distill": {
-      "abstention_threshold": 0.5479,
-      "valid": {
-        "accuracy": 0.7778,
-        "macro_f1": 0.7756,
-        "top80_accuracy": 0.8519,
-        "coverage": 0.8,
-        "precision": 0.8519,
-        "n": 135
-      },
-      "test": {
-        "accuracy": 0.7661,
-        "macro_f1": 0.7658,
-        "top80_accuracy": 0.8686,
-        "coverage": 0.8889,
-        "precision": 0.8289,
-        "n": 171,
-        "confusion_matrix": [
-          [
-            27,
-            1,
-            2,
-            7
-          ],
-          [
-            1,
-            26,
-            5,
-            5
-          ],
-          [
-            1,
-            1,
-            36,
-            3
-          ],
-          [
-            7,
-            5,
-            2,
-            42
-          ]
-        ]
-      }
     }
   },
   "roadmap_iteration_2": {
-    "top80_ratio_to_teacher": 0.8815,
+    "top80_ratio_to_teacher": 0.9024,
     "top80_ratio_ok": true,
-    "top80_ratio_stretch_ok": false,
-    "f1_gain_over_student_alone": 0.0276,
-    "f1_gain_ok": true
+    "top80_ratio_stretch_ok": true,
+    "f1_gain_over_student_alone": -0.0033,
+    "f1_gain_ok": false
   }
 }

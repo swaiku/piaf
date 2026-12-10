@@ -1,0 +1,28 @@
+{
+  "conf_threshold": 0.55,
+  "all": {
+    "n_images": 181,
+    "conf_threshold": 0.55,
+    "count_mae": 0.3204,
+    "count_bias": -0.0221,
+    "count_exact": 0.8287,
+    "count_within_1": 0.9613
+  },
+  "unsure_photos": 1,
+  "roverpi_valid": {
+    "n_images": 47,
+    "conf_threshold": 0.55,
+    "count_mae": 0.1915,
+    "count_bias": 0.0213,
+    "count_exact": 0.8511,
+    "count_within_1": 0.9574
+  },
+  "inat_fold": {
+    "n_images": 134,
+    "conf_threshold": 0.55,
+    "count_mae": 0.3657,
+    "count_bias": -0.0373,
+    "count_exact": 0.8209,
+    "count_within_1": 0.9627
+  }
+}

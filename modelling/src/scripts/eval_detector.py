@@ -1,6 +1,6 @@
 """Score the detector on the frozen test set (stage `eval_detector`).
 
-Uses the model and the threshold chosen by train_detector, and never tunes anything on `test`. Reports the counting and box metrics overall, per number of pigeons (1, 2-4, 5+), and for a baseline that always answers 1. Writes metrics/eval_detector.json and outputs/eval_detector/per_image.csv, and logs an MLflow run.
+Uses the model and the threshold chosen by choose_threshold, and never tunes anything on `test`. Reports the counting and box metrics overall, per number of pigeons (1, 2-4, 5+), and for a baseline that always answers 1. Writes metrics/eval_detector.json and outputs/eval_detector/per_image.csv, and logs an MLflow run.
 
 Run: uv run dvc repro eval_detector
 """
