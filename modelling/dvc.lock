@@ -656,7 +656,7 @@ stages:
     params:
       params.yaml:
         build_release:
-          version: 0.1.0
+          version: 0.2.0
           min_app_version: 0.3.0
           base_url: https://34.65.231.87/api
           variants:
@@ -665,8 +665,8 @@ stages:
     outs:
     - path: outputs/release
       hash: md5
-      md5: 740d73d355dd63f67a06c6dd3ddd2444.dir
-      size: 12070467
+      md5: 42c3d221ba60fc716d7b11c8a6d9ffd2.dir
+      size: 12070466
       nfiles: 4
   pseudo_label_inat:
     cmd: uv run python src/scripts/pseudo_label_inat.py
