@@ -186,3 +186,9 @@ def test_fixture_commands_reject_non_test_versions(tmp_path, version):
     with pytest.raises(ValueError, match="fixture versions"):
         generate(tmp_path / "releases", "https://example.org/api", version)
     assert not (tmp_path / "releases").exists()
+
+
+def test_pointer_is_readable_by_the_group(release):
+    # the model runner on the VM reads the pointer through the API's group
+    root, _ = release
+    assert (root / "current.json").stat().st_mode & 0o777 == 0o640
