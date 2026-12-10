@@ -16,7 +16,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELLING = ROOT / "modelling"
-LATENCY_TOLERANCE = 0.10
+LATENCY_BUDGET_MS = 2000  # a photo must be answered within 2 s; size and F1 guard the model itself
 
 
 def read(path):
@@ -226,7 +226,8 @@ def compare(candidate, active, image, report):
             "size_bytes": sum(
                 (folder / file["name"]).stat().st_size for file in manifest["files"]
             ),
-            "latency_ms": predict(folder, manifest, image, 10),
+            # worst of three runs, so a passing candidate is not one lucky measurement
+            "latency_ms": max(predict(folder, manifest, image, 10) for _ in range(3)),
         }
         versions[name] = metrics
     checks = comparison_checks(versions["candidate"], versions["active"])
@@ -248,7 +249,7 @@ def comparison_checks(new, old):
         "macro_f1": new["macro_f1"] >= old["macro_f1"],
         "count_mae": new["count_mae"] <= old["count_mae"],
         "size_bytes": new["size_bytes"] <= old["size_bytes"],
-        "latency_ms": new["latency_ms"] <= old["latency_ms"] * (1 + LATENCY_TOLERANCE),
+        "latency_ms": new["latency_ms"] < LATENCY_BUDGET_MS,
     }
 
 

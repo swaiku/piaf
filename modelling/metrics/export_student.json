@@ -1,12 +1,12 @@
 {
   "pytorch": {
     "valid": {
-      "accuracy": 0.8154,
-      "macro_f1": 0.8106
+      "accuracy": 0.8385,
+      "macro_f1": 0.8349
     },
     "test": {
       "accuracy": 0.8125,
-      "macro_f1": 0.8086
+      "macro_f1": 0.8111
     }
   },
   "float32": {
@@ -14,30 +14,30 @@
     "valid": {
       "same_class": 1.0,
       "max_prob_diff": 0.0,
-      "accuracy": 0.8154,
-      "macro_f1": 0.8106
+      "accuracy": 0.8385,
+      "macro_f1": 0.8349
     },
     "test": {
       "same_class": 1.0,
       "max_prob_diff": 0.0,
       "accuracy": 0.8125,
-      "macro_f1": 0.8086
+      "macro_f1": 0.8111
     },
     "parity_ok": true
   },
   "float16": {
     "size_mb": 6.9395,
     "valid": {
-      "same_class": 1.0,
-      "max_prob_diff": 0.0068,
-      "accuracy": 0.8154,
-      "macro_f1": 0.8106
+      "same_class": 0.9923,
+      "max_prob_diff": 0.0138,
+      "accuracy": 0.8385,
+      "macro_f1": 0.8344
     },
     "test": {
       "same_class": 1.0,
-      "max_prob_diff": 0.0079,
+      "max_prob_diff": 0.0141,
       "accuracy": 0.8125,
-      "macro_f1": 0.8086
+      "macro_f1": 0.8111
     },
     "parity_ok": true
   },
@@ -45,15 +45,15 @@
     "size_mb": 3.823,
     "valid": {
       "same_class": 0.9385,
-      "max_prob_diff": 0.3572,
-      "accuracy": 0.8308,
-      "macro_f1": 0.8261
+      "max_prob_diff": 0.4307,
+      "accuracy": 0.8385,
+      "macro_f1": 0.834
     },
     "test": {
-      "same_class": 0.9688,
-      "max_prob_diff": 0.2872,
-      "accuracy": 0.8063,
-      "macro_f1": 0.804
+      "same_class": 0.9625,
+      "max_prob_diff": 0.4418,
+      "accuracy": 0.8313,
+      "macro_f1": 0.8298
     },
     "parity_ok": false
   }

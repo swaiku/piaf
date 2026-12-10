@@ -1,0 +1,84 @@
+{
+  "n_seeds": 3,
+  "n_test": 160,
+  "n_test_other": 50,
+  "n_train_other": 174,
+  "with_other": {
+    "mean": {
+      "pigeon_macro_f1": 0.85,
+      "pigeons_called_other": 0.0909,
+      "other_answered_as_pigeon": 0.12,
+      "answered_precision": 0.8665,
+      "coverage": 0.7958,
+      "abstention_threshold": 0.5345
+    },
+    "seeds": [
+      {
+        "seed": 42,
+        "pigeon_macro_f1": 0.8627773981102758,
+        "pigeons_called_other": 0.09090909090909091,
+        "other_answered_as_pigeon": 0.1,
+        "answered_precision": 0.8702290076335878,
+        "coverage": 0.81875,
+        "abstention_threshold": 0.5327726006507874
+      },
+      {
+        "seed": 43,
+        "pigeon_macro_f1": 0.8436414780718579,
+        "pigeons_called_other": 0.1,
+        "other_answered_as_pigeon": 0.12,
+        "answered_precision": 0.8699186991869918,
+        "coverage": 0.76875,
+        "abstention_threshold": 0.5504350662231445
+      },
+      {
+        "seed": 44,
+        "pigeon_macro_f1": 0.8435903614869656,
+        "pigeons_called_other": 0.08181818181818182,
+        "other_answered_as_pigeon": 0.14,
+        "answered_precision": 0.859375,
+        "coverage": 0.8,
+        "abstention_threshold": 0.520348846912384
+      }
+    ]
+  },
+  "without_other": {
+    "mean": {
+      "pigeon_macro_f1": 0.8471,
+      "pigeons_called_other": 0.0,
+      "other_answered_as_pigeon": 0.7733,
+      "answered_precision": 0.6289,
+      "coverage": 0.8583,
+      "abstention_threshold": 0.5198
+    },
+    "seeds": [
+      {
+        "seed": 42,
+        "pigeon_macro_f1": 0.8622539032514472,
+        "pigeons_called_other": 0.0,
+        "other_answered_as_pigeon": 0.8,
+        "answered_precision": 0.6197183098591549,
+        "coverage": 0.8875,
+        "abstention_threshold": 0.5101222395896912
+      },
+      {
+        "seed": 43,
+        "pigeon_macro_f1": 0.8630407777112085,
+        "pigeons_called_other": 0.0,
+        "other_answered_as_pigeon": 0.82,
+        "answered_precision": 0.6258992805755396,
+        "coverage": 0.86875,
+        "abstention_threshold": 0.521485447883606
+      },
+      {
+        "seed": 44,
+        "pigeon_macro_f1": 0.8159818192985688,
+        "pigeons_called_other": 0.0,
+        "other_answered_as_pigeon": 0.7,
+        "answered_precision": 0.6412213740458015,
+        "coverage": 0.81875,
+        "abstention_threshold": 0.5276925563812256
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 """Fit the teacher (stage `train_teacher`).
 
-Settings in params.yaml. The teacher is a logistic regression on frozen DINOv2 features of the crops. It writes outputs/teacher/logits.npz: its logits for every crop, in the order of utils.species.load_crops. Train crops get out-of-fold logits (scored by a teacher fitted on the other train folds), so the students learn soft labels that are uncertain where they should be. Valid and test crops are scored by a teacher fitted on all of train.
+Settings in params.yaml. The teacher is a logistic regression on frozen DINOv2 features of the crops. It writes outputs/teacher/logits.npz: its logits for every crop, in the order of utils.species.load_crops. Train crops get out-of-fold logits (scored by a teacher fitted on the other train folds), so the students learn soft labels that are uncertain where they should be. Valid and test crops are scored by a teacher fitted on all of train. It also writes outputs/teacher/probes.npz, the same out-of-fold probes as affine maps with the train features' mean, so `distill_student` can run the teacher on the augmented views it trains on (ViewTeacher).
 
 Run: uv run dvc repro train_teacher
 """
@@ -12,6 +12,7 @@ from pathlib import Path
 import mlflow
 import mlflow.sklearn
 import numpy as np
+import timm
 import torch
 import yaml
 from PIL import Image
@@ -58,16 +59,61 @@ def probe(c):
     return make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000, C=c))
 
 
+def oof_probes(x, y, fold, c):
+    """One probe per fold, fitted without that fold, as affine maps of the features.
+
+    Returns the fold ids, w (folds x classes x features) and b (folds x classes): the logits of a
+    crop of fold ids[i] are x @ w[i].T + b[i], from a probe that never saw it.
+    """
+    ids, ws, bs = np.unique(fold), [], []
+    for f in ids:
+        scaler, lr = probe(c).fit(x[fold != f], y[fold != f])
+        w = lr.coef_ / scaler.scale_  # StandardScaler then the linear model, folded into one map
+        ws.append(w)
+        bs.append(lr.intercept_ - w @ scaler.mean_)
+    return ids, np.stack(ws).astype(np.float32), np.stack(bs).astype(np.float32)
+
+
 def teacher_logits(x, y, part, fold, c):
     """The full-train probe, and logits for every crop: out-of-fold on train, from the full fit on valid and test."""
     logits = np.zeros((len(y), len(CLASSES)), dtype=np.float32)
     train = part == "train"
     full = probe(c).fit(x[train], y[train])
     logits[~train] = full.decision_function(x[~train])
-    for f in np.unique(fold[train]):
-        fit, held = train & (fold != f), train & (fold == f)
-        logits[held] = probe(c).fit(x[fit], y[fit]).decision_function(x[held])
+    ids, w, b = oof_probes(x[train], y[train], fold[train], c)
+    for i, f in enumerate(ids):
+        held = train & (fold == f)
+        logits[held] = x[held] @ w[i].T + b[i]
     return full, logits
+
+
+class ViewTeacher:
+    """The teacher on the augmented view the student sees (consistent teaching, Beyer et al. 2022).
+
+    DINOv2 runs on the student's batch, then each train crop gets the probe of `oof_probes` that never
+    saw it. Called with (x, rows), rows being positions in the train part (train_student.fit). With
+    `with_features` it also returns DINOv2's features minus `feat_mean`, for feature distillation:
+    centred, so the cosine compares what differs between crops, not DINOv2's common direction.
+    """
+
+    def __init__(self, dino, probes, row_folds, student, device, with_features=False):
+        ids, w, b, feat_mean = probes
+        self.dino, self.device, self.with_features = dino, device, with_features
+        t = lambda v: torch.as_tensor(np.asarray(v, dtype=np.float32), device=device)
+        self.w, self.b, self.feat_mean = t(w), t(b), t(feat_mean)
+        index = {f: i for i, f in enumerate(ids)}
+        self.rows_probe = torch.tensor([index[f] for f in row_folds], device=device)
+        cfg = timm.get_pretrained_cfg(student)
+        self.s_mean, self.s_std = t(cfg.mean)[:, None, None], t(cfg.std)[:, None, None]
+        self.i_mean, self.i_std = t(IMAGENET[0])[:, None, None], t(IMAGENET[1])[:, None, None]
+
+    @torch.no_grad()
+    def __call__(self, x, rows):
+        x = (x * self.s_std + self.s_mean - self.i_mean) / self.i_std  # student -> ImageNet norm
+        feats = self.dino(pixel_values=x).pooler_output
+        k = self.rows_probe[rows.to(self.device)]
+        logits = torch.einsum("bf,bcf->bc", feats, self.w[k]) + self.b[k]
+        return (logits, feats - self.feat_mean) if self.with_features else logits
 
 
 def main():
@@ -93,6 +139,10 @@ def main():
         y, part, fold = df["y"].to_numpy(), df["part"].to_numpy(), df["fold"].to_numpy()
         probe_fit, logits = teacher_logits(x, y, part, fold, cfg["C"])
         np.savez(OUT_DIR / "logits.npz", crop=df["crop"].to_numpy().astype(str), logits=logits)
+        # the same out-of-fold probes as the logits, for the teacher on augmented views (ViewTeacher)
+        train = part == "train"
+        ids, w, b = oof_probes(x[train], y[train], fold[train], cfg["C"])
+        np.savez(OUT_DIR / "probes.npz", folds=ids, w=w, b=b, feat_mean=x[train].mean(0))
 
         # the logged model takes DINOv2 features (768 numbers per crop), not images
         info = mlflow.sklearn.log_model(

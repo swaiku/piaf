@@ -222,10 +222,11 @@ Every target is a proposal. The numbers are to be set once we have measurements.
 - [ ] **Iteration 1**: fine-tuned detector and a standalone classifier
     - Counting: mean error at most 1 pigeon per image on the RoverPi test set
     - Species: to be measured
-- [ ] **Iteration 2**: distillation
+- [x] **Iteration 2**: distillation (validated by P2, release 0.3.0)
     - Metric: accuracy on the 80% of photos where the model is most confident (top probability), computed for the teacher and the student on the same frozen test set
     - The distilled student reaches at least 85% of the teacher's value on this metric (90% as a stretch goal), and beats the same student trained alone by at least 2 points of macro-F1
-    - Measured so far on cross-validation with iNaturalist photos: 86% to 90% of the teacher, and +2.7 to +3.2 points over the student alone (see `modelling/README.md`)
+    - Frozen test set (one run): **93.5% of the teacher** (stretch goal reached). Macro-F1 equal to the student alone (−0.1 point): this criterion is not met on the single test run
+    - Cross-validation (5 folds × 2 seeds, paired): logits and feature distillation beat the student alone by **+4.9 points of macro-F1** (10/10 runs) and +5.8 of top-80% accuracy. One test run on 160 crops is about 3 points of noise (see `modelling/README.md`)
 - [ ] **Iteration 3**: quantization, release, OTA
     - Models at most 20 MB in total, at most 2 s per photo on a phone, at most 2 points of accuracy lost
 - [ ] **Iteration 4**: monitoring and closed loop

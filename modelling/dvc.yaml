@@ -211,6 +211,7 @@ stages:
     cmd: uv run python src/scripts/train_student.py distill
     deps:
       - src/scripts/train_student.py
+      - src/scripts/train_teacher.py
       - src/utils
       - data/interim/inat_crops
       - data/processed/species/split.csv
@@ -218,6 +219,7 @@ stages:
     params:
       - classifier
       - train_student.distill
+      - train_teacher.model
     outs:
       - outputs/distill
     metrics:

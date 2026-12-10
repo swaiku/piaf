@@ -18,3 +18,17 @@ def test_train_logits_come_from_a_probe_that_never_saw_the_crop():
     assert np.allclose(plain[0], leaky_if_changed[0])
     # sanity check: the full-train probe does see crop 0, so the marker changes valid logits
     assert not np.allclose(plain[part == "valid"], leaky_if_changed[part == "valid"])
+
+
+def test_oof_probes_give_the_logits_of_the_probe_fitted_without_the_fold():
+    from train_teacher import oof_probes, probe
+
+    rng = np.random.default_rng(1)
+    y = np.tile(np.arange(4), 15)
+    x = rng.normal(size=(60, 6)) + y[:, None]
+    fold = np.arange(60) % 3
+    ids, w, b = oof_probes(x, y, fold, c=1.0)
+    for i, f in enumerate(ids):
+        held = fold == f
+        expected = probe(1.0).fit(x[~held], y[~held]).decision_function(x[held])
+        assert np.allclose(x[held] @ w[i].T + b[i], expected, atol=1e-4)
