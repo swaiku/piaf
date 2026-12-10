@@ -136,7 +136,7 @@ Ce test utilise les fichiers factices déjà prévus par PIAF. Il vérifie le t�
 
 ### Exécuter l’itération DVC et publier un vrai candidat
 
-Le [script d’itération](alerts/model_iteration.py) vérifie avant la distillation que la référence utilise les mêmes entrées d’évaluation que le checkout DVC. Les corrections reçues déclenchent le calcul sur ces données. Le rapport exige un macro-F1 au moins égal et une erreur de comptage et une taille au plus égales à celles de la référence. La latence médiane des deux modèles LiteRT, mesurée sur le même runner et la même image, peut augmenter de 10 % pour absorber le bruit de mesure.
+Le [script d’itération](alerts/model_iteration.py) vérifie avant la distillation que la référence utilise les mêmes entrées d’évaluation que le checkout DVC. Les corrections reçues déclenchent le calcul sur ces données. Le rapport exige un macro-F1 au moins égal et une erreur de comptage et une taille au plus égales à celles de la référence. La latence du candidat (médiane de 10 inférences LiteRT, pire de 3 mesures sur la photo de contrôle) doit rester sous 2 secondes. Celle de l’actif figure dans le rapport à titre indicatif.
 
 **Local.** Une fois le rejeu dégradé reçu, lance la commande suivante depuis `modelling/` avec l’environnement `uv` et le cache DVC prêts. Donne le dossier du modèle actif avec son `benchmark.json` et une photo de contrôle. Pour une version active issue du même export, la commande `benchmark "$ACTIVE"` produit ce fichier après avoir vérifié que les fichiers exportés correspondent à la version active.
 
