@@ -49,7 +49,8 @@ until gcloud storage ls "$prefix/done" >/dev/null 2>&1; do
   fi
   sleep 30
 done
-gcloud storage cat "$prefix/train.log" | tail -n 30
+# the VM uploads its log only when it shuts down, after the marker
+gcloud storage cat "$prefix/train.log" 2>/dev/null | tail -n 30 || true
 
 gcloud storage cp "$prefix/dvc.lock" "$root/modelling/dvc.lock"
 gcloud storage cp "$prefix/train_student_distill.json" "$root/modelling/metrics/train_student_distill.json"
