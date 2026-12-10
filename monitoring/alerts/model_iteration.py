@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -36,8 +37,16 @@ def run_modelling(*args):
     subprocess.run(["uv", "run", "--no-sync", *args], cwd=MODELLING, check=True)
 
 
+def distill():
+    # Actions passes launcher credentials so the GPU VM trains; local runs train here.
+    if os.environ.get("PIAF_LAUNCHER_CREDENTIALS"):
+        subprocess.run([ROOT / "infra" / "cloud" / "train-on-gpu.sh"], check=True)
+    else:
+        run_modelling("dvc", "repro", "--force", "--single-item", "distill_student")
+
+
 def train(version, base_url, output, *, observed_version=None):
-    run_modelling("dvc", "repro", "--force", "--single-item", "distill_student")
+    distill()
     if observed_version is not None:
         output.mkdir(parents=True, exist_ok=True)
         write(
