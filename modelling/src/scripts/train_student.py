@@ -85,13 +85,12 @@ def teacher_logits(df):
 
 
 def with_app_crops(df, soft):
-    """Add the teacher-labelled app crops (stage label_app_photos) to the train part of df.
-
-    Returns the extended df and soft. Only for logit distillation: valid and test stay iNaturalist.
-    """
+    """Add app crops to train only. Feature distillation scores their augmented views itself."""
     app = pd.read_csv(APP_CROP_DIR / "metadata.csv")
-    logits = np.load(APP_CROP_DIR / "logits.npz", allow_pickle=False)
-    assert (logits["crop"] == app["crop"].to_numpy()).all(), "app crops and logits out of sync"
+    if soft is not None:
+        with np.load(APP_CROP_DIR / "logits.npz", allow_pickle=False) as logits:
+            assert np.array_equal(logits["crop"], app["crop"]), "app crops and logits out of sync"
+            soft = np.concatenate([soft, logits["logits"]])
     app = app.assign(
         crop=[str(APP_CROP_DIR / c) for c in app["crop"]],  # absolute: Crops joins it to CROP_DIR
         y=app["label"].map({c: i for i, c in enumerate(CLASSES)}),
@@ -101,7 +100,7 @@ def with_app_crops(df, soft):
         observer="app",
     )
     df = pd.concat([df, app.reindex(columns=df.columns)], ignore_index=True)
-    return df, np.concatenate([soft, logits["logits"]])
+    return df, soft
 
 
 def view_teacher(tcfg, df, cfg, device):
@@ -247,7 +246,11 @@ def main(mode):
     cfg, seed = params["train_student"][mode], params["classifier"]["seed"]
     valid_fold = params["classifier"]["valid_fold"]
     df = load_crops(valid_fold)
+    soft = teacher_logits(df) if cfg.get("alpha") and not cfg.get("feat_weight") else None
+    if mode == "distill":
+        df, soft = with_app_crops(df, soft)
     parts = {p: df[df["part"] == p] for p in ("train", "valid", "test")}
+    n_train_app = int((parts["train"]["observer"] == "app").sum())
     out_dir = ROOT / "outputs" / mode
     out_dir.mkdir(parents=True, exist_ok=True)
     device = pick_device()
@@ -264,7 +267,7 @@ def main(mode):
         mlflow.log_params(
             {f"cfg_{k}": v for k, v in cfg.items()}
             | {"seed": seed, "valid_fold": valid_fold}
-            | {"torch": torch.__version__, "timm": timm.__version__}
+            | {"torch": torch.__version__, "timm": timm.__version__, "n_train_app": n_train_app}
         )
         log_data_stats(df, CLASSES)
         data = {p: dataset(parts[p], f"species_{p}", CROP_DIR / "metadata.csv") for p in parts}
@@ -272,14 +275,9 @@ def main(mode):
         mlflow.log_input(data["valid"], context="validation")
 
         start = time.time()
-        soft = teacher_logits(df) if cfg.get("alpha") else None
         teacher = None
         if cfg.get("feat_weight"):  # the teacher runs on the augmented views, features included
             teacher, cfg = view_teacher(params["train_teacher"], df, cfg, device)
-        elif soft is not None:  # shortcut: feature distillation has no probe fold for app crops
-            df, soft = with_app_crops(df, soft)
-            parts["train"] = df[df["part"] == "train"]
-            mlflow.log_param("n_train_app", int((df["observer"] == "app").sum()))
         model, eval_tf, valid_probs = fit(
             cfg,
             seed,
@@ -307,6 +305,8 @@ def main(mode):
         out = {
             k: round(v, 4) for k, v in scores.items() if k in ("valid_accuracy", "valid_macro_f1")
         }
+        if mode == "distill":
+            out["n_train_app"] = n_train_app
         (ROOT / "metrics" / f"train_student_{mode}.json").write_text(
             json.dumps(out, indent=2) + "\n"
         )
@@ -320,7 +320,7 @@ def main(mode):
                 "valid_fold": valid_fold,
                 **cfg,
             },
-            f"Student {cfg['student']}, {'trained alone' if soft is None else 'distilled from the teacher' + (' (logits and features)' if teacher else '')}, "
+            f"Student {cfg['student']}, {'distilled (logits and features)' if teacher else 'distilled (logits)' if soft is not None else 'trained alone'}, "
             f"{cfg['epochs']} epochs. Input 1x3x224x224, ImageNet normalization outside the model.",
         )
         (out_dir / "model.json").write_text(json.dumps(ids, indent=2) + "\n")

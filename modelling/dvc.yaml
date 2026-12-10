@@ -76,6 +76,7 @@ stages:
       - src/scripts/label_app_photos.py
       - src/scripts/crop_species.py
       - data/raw/app
+      - data/curation/app_species_review.csv
       - outputs/detector/best.pt
       - outputs/detector/model.json
       - outputs/teacher/probes.npz

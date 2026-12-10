@@ -10,8 +10,8 @@ Owner: P1. DVC tracks everything here, not Git. The `raw/` folder is ignored by 
 | iNaturalist, 3 species | classifier | iNaturalist API (research-grade observations, CC licenses) | about 300 images per species to download |
 | Other birds | the `other` class | iNaturalist (sparrow, crow, duck and so on) | to build |
 | Phone photos | real-world test, later training | photos taken with phones | to annotate; this is the most important set |
-| App photos | real-world test, later training | the app's Supabase bucket `dataset` (stage `download_app_photos`) | only users who consented, EXIF removed by the app; the user's pigeon count, species to annotate |
-| User corrections | retraining | `pigeon-api` | consent required |
+| App photos | student training | the app's Supabase bucket `dataset` (stage `download_app_photos`) | consent for training, EXIF removed by the app, user count |
+| Reviewed species | student training | corrections in `pigeon-api` checked against the consented photo | one reviewed label per selected bird |
 
 Respect the licenses. Do not redistribute iNaturalist photos without checking each image's license.
 
@@ -26,6 +26,7 @@ data/
 ├─ interim/inat_crops/   bird crops, 224 px (stage crop_species)
 ├─ curation/             small hand-made decisions, in Git
 │  ├─ inat_review.csv           manual review of the species crops
+│  ├─ app_species_review.csv    reviewed bird boxes and species on consented app photos
 │  ├─ test_set.csv              frozen species test set
 │  ├─ roverpi_originals.csv     checked non-mosaic copy for RoverPi photos
 │  └─ detection_test_set.csv    frozen detection test set
@@ -34,6 +35,12 @@ data/
    └─ detection/         stage prepare_detection_data: YOLO images/ and labels/, data.yaml,
                          metadata.csv, excluded.csv, quality.json
 ```
+
+## From a correction to a training crop
+
+Use the reconciled correction and its telemetry to identify the bird. A reviewer checks the species and verifies the link to the consented JPEG in `raw/app/metadata.csv` before adding a row to `curation/app_species_review.csv`. The two stores use different identifiers. If the match cannot be established, leave the correction out. Record the sample filename, the bird box as `xmin,ymin,xmax,ymax` normalized to that JPEG, and a classifier label (`feral_pigeon`, `wood_pigeon`, `collared_dove` or `other`). For a group photo, add one row per verified bird. Once a photo has reviewed boxes, its unreviewed birds are left out.
+
+`label_app_photos` joins the review with the current consented photo inventory. Removed and moderated photos contribute no crops. Reviewed labels supply the student's hard targets, including when the teacher is uncertain. DVC hashes the crop dataset used in training. Validation and the frozen test sets stay on their existing sources. The CSV carries only the training sample filename, box and label. Keep source events and photos in their private stores.
 
 ## RoverPi: what is really in it
 
@@ -111,4 +118,4 @@ The frozen file still lists 51 photos: the 3 test copies are excluded, not delet
 - [x] Define the crop format for the classifier: 15 % margin around the box, square, 224 px, made by stage `crop_species` (settings in `params.yaml`).
 - [x] Automatic quality checks (corrupt images, duplicates, class imbalance): stage `prepare_species_data`, report in `processed/species/quality.json`.
 - [x] Run the quality checks in CI (`.github/workflows/data-checks.yml`, on the self-hosted runner that can pull the bucket).
-- [ ] Define how a photo corrected by a user becomes a new dataset version.
+- [x] Define how a reviewed correction becomes a new dataset version.

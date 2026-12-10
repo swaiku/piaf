@@ -123,10 +123,9 @@ class CloudIterationTest(TestCase):
                 "os.environ", {"PIAF_LAUNCHER_CREDENTIALS": "/tmp/creds.json"}
             ):
                 distill()
-            self.assertTrue(
-                str(command.call_args.args[0][0]).endswith(
-                    "infra/cloud/train-on-gpu.sh"
-                )
+            self.assertEqual(
+                Path(command.call_args.args[0][0]).parts[-3:],
+                ("infra", "cloud", "train-on-gpu.sh"),
             )
             local.assert_not_called()
             with patch.dict("os.environ", {}, clear=True):

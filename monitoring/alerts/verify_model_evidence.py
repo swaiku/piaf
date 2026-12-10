@@ -80,6 +80,13 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
         "data/interim/app_crops",
     ):
         require(actual_inputs[path] == locked_inputs[path], f"Unlocked input: {path}")
+    training_counts = folder / "student-training.json"
+    if training_counts.exists():
+        app = read(folder / "app-data.json")
+        require(
+            read(training_counts)["n_train_app"] == app["crops_kept"],
+            "The student's training crop count differs from the app dataset report",
+        )
     settings = trained["params"]["params.yaml"]
 
     def at_commit(path):

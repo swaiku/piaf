@@ -98,18 +98,22 @@ jobs:
           mkdir -p "$PIAF_STATE"
           cd modelling
           uv sync --frozen --extra "$PIAF_TORCH_EXTRA"
+          uv run --no-sync dvc pull data/raw/app outputs/detector/best.pt outputs/detector/model.json outputs/teacher
           if [[ -n "$SUPABASE_URL" ]]; then
-            # New consented app photos, labelled by the committed detector and teacher. Only these
-            # two stages may differ from the commit's lock; the run records the lock it used.
-            uv run --no-sync dvc pull data/raw/app outputs/detector/best.pt outputs/detector/model.json outputs/teacher
             uv run --no-sync dvc repro --force --single-item download_app_photos
-            uv run --no-sync dvc repro --single-item label_app_photos
-            uv run --no-sync dvc push download_app_photos label_app_photos
-            cp dvc.lock "$PIAF_OUTPUT/input.lock"
+            uv run --no-sync dvc push download_app_photos
+          fi
+          # A committed species review can change the crops even without a Supabase refresh.
+          uv run --no-sync dvc repro --single-item label_app_photos
+          uv run --no-sync dvc push label_app_photos
+          cp dvc.lock "$PIAF_OUTPUT/input.lock"
+          cp metrics/label_app_photos.json "$PIAF_OUTPUT/app-data.json"
+          if [[ -f "$active_dir/lineage.json" ]]; then
+            cp "$active_dir/lineage.json" "$PIAF_OUTPUT/active-lineage.json"
           fi
           # Same training data as the active release: retraining, comparing and publishing gain nothing.
-          if [[ "$PIAF_FORCE" != true ]] &&
-            [[ $(uv run --no-sync python ../monitoring/alerts/model_iteration.py has-new-data "$active_dir") == new_data=false ]]; then
+          new_data=$(uv run --no-sync python ../monitoring/alerts/model_iteration.py has-new-data "$active_dir")
+          if [[ "$PIAF_FORCE" != true && "$new_data" == new_data=false ]]; then
             echo 'PIAF_SKIP=true' >> "$GITHUB_ENV"
             echo "No new training data since $active: nothing retrained, compared or published." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -153,6 +157,7 @@ jobs:
           keys = ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT",
                   "OBSERVED_VERSION", "PIAF_TARGET", "PIAF_TORCH_EXTRA")
           run = {key.lower(): os.environ[key] for key in keys}
+          run["forced"] = os.environ["PIAF_FORCE"] == "true"
           run["taken_versions"] = (output / "taken.txt").read_text().split()
           run["candidate"] = candidate_version(active, run["taken_versions"])
           write(output / "run.json", run)
@@ -177,6 +182,7 @@ jobs:
           fi
           test -f "$PIAF_OUTPUT/comparison.json" || exit 1
           cp dvc.lock "$PIAF_OUTPUT/comparison.lock"
+          cp metrics/train_student_distill.json "$PIAF_OUTPUT/student-training.json"
           decision=$(uv run --no-sync python ../monitoring/alerts/verify_model_evidence.py "$PIAF_OUTPUT" --comparison)
           if [[ "$decision" == approved && "$result" == 0 ]]; then
             echo 'publish=true' >> "$GITHUB_OUTPUT"

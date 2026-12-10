@@ -134,9 +134,21 @@ Vérifié sur `piaf-platform` avec deux rejeux dégradés distincts. L’approba
 
 Ce test utilise les fichiers factices déjà prévus par PIAF. Il vérifie le téléchargement, la taille et le SHA-256 (l’empreinte du contenu) et restaure le pointeur précédent si ce contrôle échoue. La prédiction sur un modèle entraîné appartient au parcours cible du tableau.
 
+### Prouver l’itération 4 sur de nouvelles données
+
+Pendant le développement, utiliser le simulateur sur la pile `piaf-model-test` pour rejouer les corrections. Les UUID de ce rejeu sont fictifs. Pour le jeu d’entraînement, préparer avec P1 un lot distinct de photos consenties et de [corrections vérifiées](../modelling/data/README.md#from-a-correction-to-a-training-crop) dans le checkout que le runner de test exécutera. Le lien entre un retour mobile et son JPEG est vérifié manuellement.
+
+Sur la même référence de test, rejouer une première fois avec le jeu déjà utilisé par l’actif. Le scénario 5/30 ne doit créer aucun run. Celui à 6/30 doit créer un run qui indique `skipped: no new training data`. Puis rejouer avec le lot revu, une nouvelle version de rejeu et `force=false`. Conserver le lien du run et vérifier dans ses artefacts :
+
+- `run.json` identifie le rejeu et confirme `forced: false`. `input.lock` et `active-lineage.json` montrent des empreintes différentes pour `data/interim/app_crops`. `distillation.lock` reprend la nouvelle empreinte.
+- `app-data.json` compte les crops revus. `student-training.json` indique combien de crops de l’app ont rejoint l’entraînement. `comparison.json` donne la décision et les mesures du candidat et de l’actif sur les mêmes entrées d’évaluation.
+- `outcome.txt` et `api-after.json` confirment la publication et la version servie si le candidat passe. Si le candidat est refusé, garder le résultat et l’actif comme référence.
+
+En production, les corrections viennent de l’app. La mémoire et la classe d’appareil (`device_class`) restent des limites de la télémétrie.
+
 ### Exécuter l’itération DVC et publier un vrai candidat
 
-Le [script d’itération](alerts/model_iteration.py) vérifie avant la distillation que la référence utilise les mêmes entrées d’évaluation que le checkout DVC. Les corrections reçues déclenchent le calcul sur ces données. Le rapport exige un macro-F1 au moins égal et une erreur de comptage et une taille au plus égales à celles de la référence. La latence du candidat (médiane de 10 inférences LiteRT, pire de 3 mesures sur la photo de contrôle) doit rester sous 2 secondes. Celle de l’actif figure dans le rapport à titre indicatif.
+Le [script d’itération](alerts/model_iteration.py) vérifie avant la distillation que la référence utilise les mêmes entrées d’évaluation que le checkout DVC. Le rapport exige un macro-F1 au moins égal et une erreur de comptage et une taille au plus égales à celles de la référence. La latence du candidat (médiane de 10 inférences LiteRT, pire de 3 mesures sur la photo de contrôle) doit rester sous 2 secondes. Celle de l’actif figure dans le rapport à titre indicatif.
 
 **Local.** Une fois le rejeu dégradé reçu, lance la commande suivante depuis `modelling/` avec l’environnement `uv` et le cache DVC prêts. Donne le dossier du modèle actif avec son `benchmark.json` et une photo de contrôle. Pour une version active issue du même export, la commande `benchmark "$ACTIVE"` produit ce fichier après avoir vérifié que les fichiers exportés correspondent à la version active.
 
