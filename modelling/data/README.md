@@ -10,6 +10,7 @@ Owner: P1. DVC tracks everything here, not Git. The `raw/` folder is ignored by 
 | iNaturalist, 3 species | classifier | iNaturalist API (research-grade observations, CC licenses) | about 300 images per species to download |
 | Other birds | the `other` class | iNaturalist (sparrow, crow, duck and so on) | to build |
 | Phone photos | real-world test, later training | photos taken with phones | to annotate; this is the most important set |
+| App photos | real-world test, later training | the app's Supabase bucket `dataset` (stage `download_app_photos`) | only users who consented, EXIF removed by the app; the user's pigeon count, species to annotate |
 | User corrections | retraining | `pigeon-api` | consent required |
 
 Respect the licenses. Do not redistribute iNaturalist photos without checking each image's license.
@@ -20,7 +21,8 @@ Respect the licenses. Do not redistribute iNaturalist photos without checking ea
 data/
 ├─ raw/                  downloads as delivered, ignored by Git, DVC outputs
 │  ├─ inat/              stage download_inat: photos per class and metadata.csv
-│  └─ roverpi/           stage download_roverpi: the Roboflow COCO export
+│  ├─ roverpi/           stage download_roverpi: the Roboflow COCO export
+│  └─ app/               stage download_app_photos: consented app photos and metadata.csv
 ├─ interim/inat_crops/   bird crops, 224 px (stage crop_species)
 ├─ curation/             small hand-made decisions, in Git
 │  ├─ inat_review.csv           manual review of the species crops
