@@ -1,6 +1,6 @@
-"""Fine-tune the pigeon detector (stage `train_detector`).
+"""Fine-tune the bird detector (stage `train_detector`).
 
-Settings in params.yaml. Fine-tunes a pretrained YOLO model on data/processed/detection/, then picks the confidence threshold with the lowest counting error on `valid`. Writes the model and its threshold to outputs/detector/ and the scores to metrics/train_detector.json, and logs an MLflow run.
+Settings in params.yaml. Fine-tunes a pretrained YOLO model on data/processed/detection/. Writes the model to outputs/detector/ (the confidence threshold comes after, from stage `choose_threshold`) and the scores to metrics/train_detector.json, and logs an MLflow run.
 
 Run: uv run dvc repro train_detector
 """
@@ -21,7 +21,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
-from metrics.counting import evaluate, evaluate_thresholds
+from metrics.counting import evaluate
 
 DATA_DIR = ROOT / "data" / "processed" / "detection"
 OUT_DIR = ROOT / "outputs" / "detector"
@@ -69,11 +69,6 @@ def predict_split(model, split, imgsz, device, min_conf=0.01):
             }
         )
     return images
-
-
-def choose_threshold(rows):
-    """Lowest counting error; ties go to more exact counts, then the higher threshold."""
-    return min(rows, key=lambda r: (r["count_mae"], -r["count_exact"], -r["conf_threshold"]))
 
 
 def lineage():
@@ -138,45 +133,25 @@ def main():
         shutil.copyfile(best, OUT_DIR / "best.pt")
         model = YOLO(str(OUT_DIR / "best.pt"))
         valid = predict_split(model, "valid", cfg["imgsz"], device)
-        rows = evaluate_thresholds(valid)
-        chosen = choose_threshold(rows)
-        threshold = chosen["conf_threshold"]
-
-        info = {
-            "base_model": cfg["model"],
-            "imgsz": cfg["imgsz"],
-            "conf_threshold": threshold,
-            "mlflow_run_id": run.info.run_id,
-        }
-        (OUT_DIR / "model.json").write_text(json.dumps(info, indent=2) + "\n")
-        (OUT_DIR / "threshold_sweep_valid.json").write_text(json.dumps(rows, indent=2) + "\n")
+        info = {"base_model": cfg["model"], "imgsz": cfg["imgsz"], "mlflow_run_id": run.info.run_id}
+        (OUT_DIR / "train.json").write_text(json.dumps(info, indent=2) + "\n")
 
         report = {
-            "conf_threshold": threshold,
             "train_minutes": round(minutes, 1),
             "device": str(device),
-            "valid": {k: round(v, 4) if isinstance(v, float) else v for k, v in chosen.items()},
-            # at a common default, to show what choosing the threshold changes
+            # a sanity check at a common default: the threshold is chosen in `choose_threshold`
             "valid_at_0.25": {
                 k: round(v, 4) if isinstance(v, float) else v
                 for k, v in evaluate(valid, conf_threshold=0.25).items()
             },
         }
-        mlflow.log_metrics(
-            {
-                f"valid_{k}": v
-                for k, v in chosen.items()
-                if isinstance(v, (int, float)) and not isinstance(v, bool)
-            }
-        )
         mlflow.log_metric("train_minutes", minutes)
-        mlflow.log_artifact(str(OUT_DIR / "model.json"))
-        mlflow.log_artifact(str(OUT_DIR / "threshold_sweep_valid.json"))
+        mlflow.log_artifact(str(OUT_DIR / "train.json"))
 
     METRICS_JSON.parent.mkdir(parents=True, exist_ok=True)
     METRICS_JSON.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
-    print(f"model: {OUT_DIR / 'best.pt'}  (threshold {threshold}, {np.round(minutes, 1)} min)")
+    print(f"model: {OUT_DIR / 'best.pt'}  ({np.round(minutes, 1)} min)")
 
 
 if __name__ == "__main__":

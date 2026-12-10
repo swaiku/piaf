@@ -25,10 +25,8 @@ def test_square_crop_pads_with_black_past_the_border():
 
 def test_best_bird_picks_the_most_confident_bird():
     n, best = best_bird(
-        scores=[0.5, 0.9, 0.7, 0.95],
-        labels=[14, 14, 14, 16],  # the last one is a dog
-        boxes=[[0, 0, 1, 1], [2, 2, 3, 3], [4, 4, 5, 5], [6, 6, 7, 7]],
-        bird_class=14,
+        scores=[0.5, 0.9, 0.7],
+        boxes=[[0, 0, 1, 1], [2, 2, 3, 3], [4, 4, 5, 5]],
         min_score=0.3,
     )
     assert n == 3
@@ -36,6 +34,5 @@ def test_best_bird_picks_the_most_confident_bird():
 
 
 def test_best_bird_ignores_low_scores_and_returns_none_without_a_bird():
-    assert best_bird([0.2], [14], [[0, 0, 1, 1]], 14, 0.3) == (0, None)
-    assert best_bird([0.9], [16], [[0, 0, 1, 1]], 14, 0.3) == (0, None)
-    assert best_bird([], [], [], 14, 0.3) == (0, None)
+    assert best_bird([0.2], [[0, 0, 1, 1]], 0.3) == (0, None)
+    assert best_bird([], [], 0.3) == (0, None)

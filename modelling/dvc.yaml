@@ -10,11 +10,26 @@ stages:
       # persist: DVC keeps the images between runs, so only the missing ones download
       - data/raw/inat:
           persist: true
+  pseudo_label_inat:
+    cmd: uv run python src/scripts/pseudo_label_inat.py
+    deps:
+      - src/scripts/pseudo_label_inat.py
+      - data/raw/inat
+    params:
+      - pseudo_label_inat
+    outs:
+      - data/interim/inat_pseudo
+    metrics:
+      - metrics/pseudo_label_inat.json:
+          cache: false
   crop_species:
     cmd: uv run python src/scripts/crop_species.py
     deps:
       - src/scripts/crop_species.py
       - data/raw/inat
+      # the crops follow every detector retraining
+      - outputs/detector/best.pt
+      - outputs/detector/model.json
     params:
       - crop_species
     outs:
@@ -53,10 +68,14 @@ stages:
       - src/scripts/prepare_species_data.py # reuses its perceptual hash
       - data/raw/roverpi
       - data/curation/roverpi_originals.csv
+      # iNaturalist photos with pseudo-boxes, minus the classifier's frozen test set
+      - data/interim/inat_pseudo
+      - data/processed/species/split.csv
       # frozen test set, created once with --freeze-test
       - data/curation/detection_test_set.csv
     params:
       - prepare_detection_data
+      - classifier.valid_fold
     outs:
       - data/processed/detection/images
       - data/processed/detection/labels
@@ -76,10 +95,35 @@ stages:
       - data/processed/detection/data.yaml
     params:
       - train_detector
+    # files, not the folder: choose_threshold writes model.json next to them
     outs:
-      - outputs/detector
+      - outputs/detector/best.pt
+      - outputs/detector/train.json
+      - outputs/detector/run
     metrics:
       - metrics/train_detector.json:
+          cache: false
+  choose_threshold:
+    cmd: uv run python src/scripts/choose_threshold.py
+    deps:
+      - src/scripts/choose_threshold.py
+      - src/scripts/train_detector.py # reuses its prediction code
+      - src/metrics/counting.py
+      - outputs/detector/best.pt
+      - outputs/detector/train.json
+      - data/processed/detection/images/valid
+      - data/processed/detection/labels/valid
+      - data/raw/inat
+      - data/processed/species/split.csv
+      # counted by hand with notebooks/1_data_preparation/6_p1_count_fold0.py
+      - data/curation/detection_fold0_counts.csv
+    params:
+      - classifier.valid_fold
+    outs:
+      - outputs/detector/model.json
+      - outputs/detector/threshold_sweep_valid.json
+    metrics:
+      - metrics/choose_threshold.json:
           cache: false
   eval_detector:
     cmd: uv run python src/scripts/eval_detector.py
@@ -87,7 +131,8 @@ stages:
       - src/scripts/eval_detector.py
       - src/scripts/train_detector.py # reuses its prediction code
       - src/metrics/counting.py
-      - outputs/detector
+      - outputs/detector/best.pt
+      - outputs/detector/model.json
       - data/processed/detection/images/test
       - data/processed/detection/labels/test
       - data/processed/detection/metadata.csv
@@ -103,7 +148,8 @@ stages:
       - src/scripts/export_student.py # reuses its float16 casting
       - src/scripts/train_detector.py # reuses its prediction code
       - src/metrics/counting.py
-      - outputs/detector
+      - outputs/detector/best.pt
+      - outputs/detector/model.json
       - data/processed/detection/images/valid
       - data/processed/detection/labels/valid
       - data/processed/detection/images/test

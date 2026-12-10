@@ -44,5 +44,11 @@
   "unsure_picks": 0,
   "near_duplicate_groups": 16,
   "max_cross_split_similarity": 0.9189,
-  "test_set_missing": 3
+  "test_set_missing": 3,
+  "inat": {
+    "candidates": 543,
+    "near_roverpi_dropped": 0,
+    "photos": 543,
+    "boxes": 1149
+  }
 }
