@@ -1,0 +1,22 @@
+services:
+  simulator:
+    environment:
+      PIAF_REVIEW_API_URL: http://piaf-review-api-1:8000
+      PIAF_REVIEW_PROMETHEUS_URL: http://piaf-review-prometheus-1:9090
+      PIAF_REVIEW_GITHUB_REPOSITORY: ${PIAF_GITHUB_REPOSITORY:-swaiku/piaf}
+      PIAF_REVIEW_GITHUB_TOKEN: ${PIAF_REVIEW_GITHUB_TOKEN:-}
+      PIAF_REVIEW_HISTORY_DB: /var/lib/piaf-review/history.db
+    volumes:
+      - ../../monitoring/alerts:/app/monitoring/alerts:ro
+      - ../../contracts/examples:/app/contracts/examples:ro
+      - simulator-review-history:/var/lib/piaf-review
+    networks:
+      - review
+
+networks:
+  review:
+    external: true
+    name: piaf-review_default
+
+volumes:
+  simulator-review-history:

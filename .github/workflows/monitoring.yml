@@ -6,6 +6,7 @@ on:
     paths:
       - 'monitoring/alerts/**'
       - 'monitoring/simulator/**'
+      - 'monitoring/docker-compose*.yml'
       # The feedback exporter reads the events table created by the API store.
       - 'pigeon-api/src/pigeon_api/store.py'
       - '.github/workflows/monitoring.yml'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'monitoring/alerts/**'
       - 'monitoring/simulator/**'
+      - 'monitoring/docker-compose*.yml'
       - 'pigeon-api/src/pigeon_api/store.py'
       - '.github/workflows/monitoring.yml'
 
@@ -39,3 +41,16 @@ jobs:
       - name: Test the simulator
         working-directory: monitoring/simulator
         run: uv run --frozen --python 3.12 python -m unittest discover -v
+      - name: Replay feedback through the API and check the review handoff
+        run: |
+          set -o pipefail
+          docker compose -p piaf-review -f monitoring/docker-compose.local.yml -f monitoring/docker-compose.review.yml up -d --build --wait api feedback-exporter prometheus
+          database="$RUNNER_TEMP/piaf-reviews.db"
+          uv run --no-project --python 3.12 python monitoring/alerts/verify_review.py --database "$database" | tee "$RUNNER_TEMP/review-output.txt"
+          version=$(sed -n 's/^degraded | model_version=//p' "$RUNNER_TEMP/review-output.txt")
+          uv run --no-project --python 3.12 python monitoring/alerts/review_release.py approve "$version" --database "$database" --candidate 0.0.0-test.2
+          curl --fail --silent 'http://127.0.0.1:18000/models/latest?app_version=0.3.0' | jq -e '.version == "0.0.0-test.2"'
+          uv run --no-project --python 3.12 python monitoring/alerts/verify_review.py --database "$database" | tee "$RUNNER_TEMP/review-output.txt"
+          version=$(sed -n 's/^degraded | model_version=//p' "$RUNNER_TEMP/review-output.txt")
+          uv run --no-project --python 3.12 python monitoring/alerts/review_release.py reject "$version" --database "$database"
+          curl --fail --silent 'http://127.0.0.1:18000/models/latest?app_version=0.3.0' | jq -e '.version == "0.0.0-test.2"'
