@@ -5,7 +5,8 @@ set -euo pipefail
 
 project=piaf-hesso-machledata
 name="piaf-trainer-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-prefix="gs://$project-releases/p4-runs/$name"
+# piaf-trainer may only create objects under releases/ and runs/ in this bucket.
+prefix="gs://$project-releases/runs/p4/$name"
 root=$(git rev-parse --show-toplevel)
 
 # The launcher identity only creates and deletes the VM; storage uses this host's own account.

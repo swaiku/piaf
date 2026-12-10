@@ -5,6 +5,7 @@ prefix=$(curl -fsS -H Metadata-Flavor:Google \
   http://metadata.google.internal/computeMetadata/v1/instance/attributes/piaf-run-prefix)
 log=/var/log/piaf-train.log
 finish() {
+  set +e # always reach the shutdown, even if the log upload fails
   gcloud storage cp "$log" "$prefix/train.log"
   shutdown -h now
 }
@@ -19,6 +20,7 @@ mkdir -p /opt/piaf
 gcloud storage cat "$prefix/code.tar" | tar -x -C /opt/piaf
 cd /opt/piaf/modelling
 uv sync --frozen --extra cu128
+uv pip install pip # mlflow.pytorch.log_model calls pip to check the requirements
 uv run python -c 'import torch; assert torch.cuda.is_available(), "No CUDA device"'
 uv run dvc config --local core.no_scm true
 uv run dvc pull
