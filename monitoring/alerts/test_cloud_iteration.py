@@ -12,11 +12,13 @@ from model_iteration import (
     comparison_checks,
     distill,
     export_candidate,
+    has_new_training_data,
     predict,
     publish,
     publish_through_bucket,
     record_training,
     require_compatible_baseline,
+    species_test_digest,
 )
 
 
@@ -29,7 +31,9 @@ class CloudIterationTest(TestCase):
             "size_bytes": 1000,
             "latency_ms": 20.0,
         }
-        self.assertTrue(all(comparison_checks({**active, "latency_ms": 1999.0}, active).values()))
+        self.assertTrue(
+            all(comparison_checks({**active, "latency_ms": 1999.0}, active).values())
+        )
         for field, value in (
             ("latency_ms", 2000.0),
             ("size_bytes", 1001),
@@ -37,32 +41,92 @@ class CloudIterationTest(TestCase):
             ("count_mae", 0.21),
         ):
             with self.subTest(field=field):
-                self.assertFalse(comparison_checks({**active, field: value}, active)[field])
+                self.assertFalse(
+                    comparison_checks({**active, field: value}, active)[field]
+                )
         different = {**active, "evaluation_inputs": {"test": "different"}}
         self.assertFalse(comparison_checks(different, active)["same_evaluation_inputs"])
 
     def test_stale_baseline_is_rejected_before_distillation(self):
         with (
-            patch("model_iteration.read", return_value={"evaluation_inputs": {"test": "old"}}),
+            patch(
+                "model_iteration.read",
+                return_value={"evaluation_inputs": {"test": "old"}},
+            ),
             patch("model_iteration.evaluation_inputs", return_value={"test": "new"}),
             self.assertRaisesRegex(ValueError, "different evaluation inputs"),
         ):
             require_compatible_baseline(Path("active"))
 
-    def test_candidate_version_advances_the_active_patch_and_identifies_the_attempt(self):
+    def test_iteration_runs_only_on_new_training_data(self):
+        locked = {
+            "prepare_species_data": {"data/processed/species/split.csv": "a"},
+            "crop_species": {"data/interim/inat_crops": "b.dir"},
+        }
+        with (
+            TemporaryDirectory() as directory,
+            patch("model_iteration.locked_outputs", return_value=locked),
+        ):
+            release = Path(directory)
+            self.assertTrue(has_new_training_data(release))  # no lineage: train
+            (release / "lineage.json").write_text(json.dumps({"dvc": locked}))
+            self.assertFalse(has_new_training_data(release))
+            changed = {**locked, "crop_species": {"data/interim/inat_crops": "c.dir"}}
+            (release / "lineage.json").write_text(json.dumps({"dvc": changed}))
+            self.assertTrue(has_new_training_data(release))
+
+    def test_species_evaluation_ignores_new_training_photos(self):
+        with (
+            TemporaryDirectory() as directory,
+            patch("model_iteration.MODELLING", Path(directory)),
+        ):
+            crops = Path(directory, "data/interim/inat_crops")
+            split = Path(directory, "data/processed/species/split.csv")
+            (crops / "a").mkdir(parents=True)
+            split.parent.mkdir(parents=True)
+            (crops / "a/test.jpg").write_bytes(b"test")
+            (crops / "a/train.jpg").write_bytes(b"train")
+            (crops / "metadata.csv").write_text(
+                "file,crop\na/test.jpg,a/test.jpg\na/train.jpg,a/train.jpg\n"
+            )
+            split.write_text("file,label,split\na/test.jpg,a,test\n")
+            before = species_test_digest()
+            split.write_text(
+                "file,label,split\na/test.jpg,a,test\na/train.jpg,a,train\n"
+            )
+            self.assertEqual(species_test_digest(), before)
+            (crops / "a/test.jpg").write_bytes(b"other crop")
+            self.assertNotEqual(species_test_digest(), before)
+
+    def test_candidate_version_advances_the_active_patch_and_identifies_the_attempt(
+        self,
+    ):
         self.assertEqual(candidate_version("0.2.0", "42", "1"), "0.2.1-p4.42.1")
         self.assertEqual(candidate_version("0.2.0", "42", "2"), "0.2.1-p4.42.2")
-        self.assertEqual(candidate_version("0.2.1-p4.42.1+build", "43", "1"), "0.2.2-p4.43.1")
+        self.assertEqual(
+            candidate_version("0.2.1-p4.42.1+build", "43", "1"), "0.2.2-p4.43.1"
+        )
 
     def test_distillation_runs_on_the_gpu_vm_only_with_launcher_credentials(self):
-        with patch("model_iteration.subprocess.run") as command, patch("model_iteration.run_modelling") as local:
-            with patch.dict("os.environ", {"PIAF_LAUNCHER_CREDENTIALS": "/tmp/creds.json"}):
+        with (
+            patch("model_iteration.subprocess.run") as command,
+            patch("model_iteration.run_modelling") as local,
+        ):
+            with patch.dict(
+                "os.environ", {"PIAF_LAUNCHER_CREDENTIALS": "/tmp/creds.json"}
+            ):
                 distill()
-            self.assertTrue(str(command.call_args.args[0][0]).endswith("infra/cloud/train-on-gpu.sh"))
+            self.assertTrue(
+                str(command.call_args.args[0][0]).endswith(
+                    "infra/cloud/train-on-gpu.sh"
+                )
+            )
             local.assert_not_called()
             with patch.dict("os.environ", {}, clear=True):
                 distill()
-            local.assert_called_once_with("dvc", "repro", "--force", "--single-item", "distill_student")
+            local.assert_called_once_with(
+                "dvc", "repro", "--force", "--single-item", "distill_student"
+            )
 
     def test_export_keeps_upstream_dvc_stages_frozen(self):
         with (
@@ -265,12 +329,20 @@ class CloudIterationTest(TestCase):
                 },
             ),
             patch("model_iteration.latest", return_value={"version": "1.2.3"}),
-            patch("model_iteration.wait_for_release", side_effect=[None, TimeoutError("not served")]),
+            patch(
+                "model_iteration.wait_for_release",
+                side_effect=[None, TimeoutError("not served")],
+            ),
             patch("model_iteration.verify", side_effect=ValueError("Inference failed")),
             self.assertRaisesRegex(ValueError, "Inference failed") as raised,
         ):
             publish_through_bucket(
-                "gs://test/releases", Path(directory), "1.2.3", "1.2.4", "https://piaf.example", Path("photo.jpg")
+                "gs://test/releases",
+                Path(directory),
+                "1.2.3",
+                "1.2.4",
+                "https://piaf.example",
+                Path("photo.jpg"),
             )
         self.assertIn("not served", raised.exception.__notes__[0])
         pointer.upload_from_string.assert_called_with(

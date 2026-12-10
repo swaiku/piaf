@@ -108,5 +108,5 @@ The frozen file still lists 51 photos: the 3 test copies are excluded, not delet
 - [x] Define and freeze the test set: the same images for every model, never touched (species: `curation/test_set.csv`; detection: `curation/detection_test_set.csv`).
 - [x] Define the crop format for the classifier: 15 % margin around the box, square, 224 px, made by stage `crop_species` (settings in `params.yaml`).
 - [x] Automatic quality checks (corrupt images, duplicates, class imbalance): stage `prepare_species_data`, report in `processed/species/quality.json`.
-- [ ] Run the quality checks in CI (needs the data in the Google Cloud bucket).
+- [x] Run the quality checks in CI (`.github/workflows/data-checks.yml`, on the self-hosted runner that can pull the bucket).
 - [ ] Define how a photo corrected by a user becomes a new dataset version.

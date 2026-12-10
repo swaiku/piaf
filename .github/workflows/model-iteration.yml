@@ -1,7 +1,10 @@
 name: PIAF model iteration
-run-name: P4 · ${{ inputs.target }} · ${{ inputs.observed_version }}
+run-name: P4 · ${{ inputs.target || 'cloud' }} · ${{ inputs.observed_version || 'weekly' }}
 
 on:
+  # Weekly retraining on the default branch; the promotion gate still decides.
+  schedule:
+    - cron: '0 2 * * 1'
   workflow_dispatch:
     inputs:
       observed_version:
@@ -13,22 +16,28 @@ on:
         required: true
         type: choice
         options: [test, cloud]
+      force:
+        description: Retrain even if the training data has not changed since the active release
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   id-token: write # Workload Identity Federation for the GPU VM launcher
 
 concurrency:
-  group: piaf-model-${{ inputs.target }}-${{ inputs.observed_version }}
+  group: piaf-model-${{ inputs.target || 'cloud' }}-${{ inputs.observed_version || 'weekly' }}
   cancel-in-progress: false
 
 jobs:
   iterate:
     if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, piaf-model]
-    environment: ${{ inputs.target }}
+    environment: ${{ inputs.target || 'cloud' }}
     env:
-      OBSERVED_VERSION: ${{ inputs.observed_version }}
+      # A scheduled run has no alert: its own key, so the next week's run is not "already compared".
+      OBSERVED_VERSION: ${{ inputs.observed_version || format('weekly-{0}', github.run_id) }}
       PIAF_API: ${{ vars.PIAF_API_URL }}
       PIAF_VERIFY_API: ${{ vars.PIAF_VERIFY_API_URL }}
       PIAF_CONTAINER: ${{ vars.PIAF_API_CONTAINER }}
@@ -37,7 +46,8 @@ jobs:
       PIAF_IMAGE: ${{ vars.PIAF_SMOKE_IMAGE }}
       PIAF_TORCH_EXTRA: ${{ vars.PIAF_TORCH_EXTRA || 'cpu' }}
       PIAF_RELEASE_BUCKET: ${{ vars.PIAF_RELEASE_BUCKET }}
-      PIAF_TARGET: ${{ inputs.target }}
+      PIAF_TARGET: ${{ inputs.target || 'cloud' }}
+      PIAF_FORCE: ${{ inputs.force && 'true' || 'false' }}
       # Every stage command is `uv run`; without this it would drop the torch extra synced below.
       UV_NO_SYNC: "1"
     steps:
@@ -81,8 +91,16 @@ jobs:
           mkdir -p "$PIAF_STATE"
           cd modelling
           uv sync --frozen --extra "$PIAF_TORCH_EXTRA"
+          # Same training data as the active release: retraining, comparing and publishing gain nothing.
+          if [[ "$PIAF_FORCE" != true ]] &&
+            [[ $(uv run --no-sync python ../monitoring/alerts/model_iteration.py has-new-data "$active_dir") == new_data=false ]]; then
+            echo 'PIAF_SKIP=true' >> "$GITHUB_ENV"
+            echo "No new training data since $active: nothing retrained, compared or published." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           uv run --no-sync dvc pull
-          if [[ ! -f "$active_dir/benchmark.json" ]]; then
+          # No benchmark, or one from before the test-only evaluation inputs: measure it again.
+          if ! grep -qs species_test "$active_dir/benchmark.json"; then
             baseline=$(mktemp -d "$RUNNER_TEMP/piaf-baseline.XXXXXX")
             cp -a "$active_dir/." "$baseline/"
             chmod u+w "$baseline"
@@ -120,6 +138,7 @@ jobs:
           PY
       - name: Train and compare
         id: validate
+        if: env.PIAF_SKIP != 'true'
         working-directory: modelling
         shell: bash
         run: |

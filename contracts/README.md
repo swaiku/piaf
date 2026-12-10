@@ -11,7 +11,7 @@ Inference configuration is explicitly supplied by the manifest in v1.
 - [x] `model-manifest.schema.json`
 - [x] `telemetry-event.schema.json`
 - [x] `feedback-event.schema.json`
-- [ ] `api-openapi.md`: the endpoints the app can see (details live in `pigeon-api/`)
+- [x] `api-openapi.md`: the endpoints the app can see (details live in `pigeon-api/`)
 - [x] A versioning rule (see below)
 
 ## Model manifest (`manifest.json`)

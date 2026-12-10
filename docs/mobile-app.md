@@ -21,13 +21,13 @@ Nobody has measured inference time on a phone or in a browser. Test it early.
 
 ## To do (in the app repository)
 
-- [ ] Create the repository with a starter README that points to `contracts/` here.
-- [ ] Fetch the manifest (`GET /models/latest`), download the files, check the SHA-256 and swap the model atomically.
-- [ ] Keep the previous version for rollback.
-- [ ] Check `min_app_version` and refuse an incompatible release.
-- [ ] Apply the manifest's thresholds (detection, abstention). Never hardcode them in the app.
-- [ ] Use the same preprocessing and crop as `pigeon-predictor` (rules in `contracts/`), with a parity test on fixed images.
-- [ ] Generate the random install id, and ask for explicit consent before any photo upload.
-- [ ] Send telemetry in batches, with a local queue when offline.
-- [ ] Build the correction screen (one quick action).
-- [ ] Measure and report latency, memory and battery.
+- [x] Create the repository with a starter README that points to `contracts/` here.
+- [x] Fetch the manifest (`GET /models/latest`), download the files, check the SHA-256 and swap the model atomically.
+- [x] Keep the previous version for rollback.
+- [x] Check `min_app_version` and refuse an incompatible release (pigeon-api does it: the app sends its version to `GET /models/latest`).
+- [x] Apply the manifest's thresholds (detection, abstention). Never hardcode them in the app.
+- [x] Use the same preprocessing and crop as `pigeon-predictor` (rules in `contracts/`), with a parity test on fixed images.
+- [x] Generate the random install id, and ask for explicit consent before any photo upload.
+- [x] Send telemetry in batches, with a local queue when offline.
+- [x] Build the correction screen (one quick action).
+- [x] Measure and report latency (median 121 ms on release 0.1.0). Memory and battery are not measured.
