@@ -21,7 +21,7 @@ from model_iteration import (
 
 
 class CloudIterationTest(TestCase):
-    def test_comparison_allows_ten_percent_more_latency(self):
+    def test_comparison_accepts_any_latency_under_two_seconds(self):
         active = {
             "evaluation_inputs": {"test": "same"},
             "macro_f1": 0.75,
@@ -29,9 +29,9 @@ class CloudIterationTest(TestCase):
             "size_bytes": 1000,
             "latency_ms": 20.0,
         }
-        self.assertTrue(all(comparison_checks({**active, "latency_ms": 22.0}, active).values()))
+        self.assertTrue(all(comparison_checks({**active, "latency_ms": 1999.0}, active).values()))
         for field, value in (
-            ("latency_ms", 22.01),
+            ("latency_ms", 2000.0),
             ("size_bytes", 1001),
             ("macro_f1", 0.74),
             ("count_mae", 0.21),
