@@ -4,6 +4,8 @@ import argparse
 import hashlib
 import re
 import subprocess
+from functools import reduce
+from operator import getitem
 from pathlib import Path
 
 import yaml
@@ -61,16 +63,15 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
     for path in ("data/interim/inat_crops", "data/processed/species/split.csv", "outputs/teacher"):
         require(actual_inputs[path] == locked_inputs[path], f"Unlocked input: {path}")
     settings = trained["params"]["params.yaml"]
-    params = yaml.safe_load(subprocess.check_output(
-        ["git", "show", f"{sha}:modelling/params.yaml"], cwd=ROOT
-    ))
-    require(
-        settings == {
-            "classifier": params["classifier"],
-            "train_student.distill": params["train_student"]["distill"],
-        },
-        "Distillation settings differ from the Git commit",
-    )
+
+    def at_commit(path):
+        return yaml.safe_load(subprocess.check_output(["git", "show", f"{sha}:{path}"], cwd=ROOT))
+
+    params = at_commit("modelling/params.yaml")
+    # the stage's own parameter list, so a parameter added in dvc.yaml is checked too
+    keys = at_commit("modelling/dvc.yaml")["stages"]["distill_student"]["params"]
+    expected = {key: reduce(getitem, key.split("."), params) for key in keys}
+    require(settings == expected, "Distillation settings differ from the Git commit")
     epochs = settings["train_student.distill"]["epochs"]
     if distillation_only:
         return f"distillation verified ({epochs} epochs)"
