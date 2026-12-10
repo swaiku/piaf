@@ -48,6 +48,9 @@ jobs:
       PIAF_RELEASE_BUCKET: ${{ vars.PIAF_RELEASE_BUCKET }}
       PIAF_TARGET: ${{ inputs.target || 'cloud' }}
       PIAF_FORCE: ${{ inputs.force && 'true' || 'false' }}
+      # cloud only: the consented app photos are fetched at every run (stage download_app_photos)
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       # Every stage command is `uv run`; without this it would drop the torch extra synced below.
       UV_NO_SYNC: "1"
     steps:
@@ -95,6 +98,15 @@ jobs:
           mkdir -p "$PIAF_STATE"
           cd modelling
           uv sync --frozen --extra "$PIAF_TORCH_EXTRA"
+          if [[ -n "$SUPABASE_URL" ]]; then
+            # New consented app photos, labelled by the committed detector and teacher. Only these
+            # two stages may differ from the commit's lock; the run records the lock it used.
+            uv run --no-sync dvc pull data/raw/app outputs/detector/best.pt outputs/detector/model.json outputs/teacher
+            uv run --no-sync dvc repro --force --single-item download_app_photos
+            uv run --no-sync dvc repro --single-item label_app_photos
+            uv run --no-sync dvc push download_app_photos label_app_photos
+            cp dvc.lock "$PIAF_OUTPUT/input.lock"
+          fi
           # Same training data as the active release: retraining, comparing and publishing gain nothing.
           if [[ "$PIAF_FORCE" != true ]] &&
             [[ $(uv run --no-sync python ../monitoring/alerts/model_iteration.py has-new-data "$active_dir") == new_data=false ]]; then

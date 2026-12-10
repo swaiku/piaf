@@ -16,6 +16,8 @@ launcher() {
 }
 
 git -C "$root" archive --format=tar HEAD | gcloud storage cp - "$prefix/code.tar"
+# the lock this run trains on: the commit's, with the app photos the workflow just refreshed
+gcloud storage cp "$root/modelling/dvc.lock" "$prefix/input.lock"
 
 zone=
 for candidate in europe-west6-b europe-west6-c; do

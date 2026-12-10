@@ -17,6 +17,8 @@ from model_iteration import (
     read,
 )
 
+APP_STAGES = ("download_app_photos", "label_app_photos")
+
 
 def require(condition, message):
     if not condition:
@@ -54,23 +56,28 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
     )
     require(digest(folder / "model.pt") == proof["checkpoint_sha256"], "Wrong weights")
     initial = (folder / "input.lock").read_bytes()
+    committed = yaml.safe_load(
+        subprocess.check_output(["git", "show", f"{sha}:modelling/dvc.lock"], cwd=ROOT)
+    )["stages"]
+    used = yaml.safe_load(initial)["stages"]
+    # the workflow refreshes the app photos at every run; everything else comes from the commit
     require(
-        initial
-        == subprocess.check_output(
-            ["git", "show", f"{sha}:modelling/dvc.lock"], cwd=ROOT
-        ),
+        {k: v for k, v in used.items() if k not in APP_STAGES}
+        == {k: v for k, v in committed.items() if k not in APP_STAGES},
         "Input lock differs from the Git commit",
     )
     original = yaml.safe_load(initial)["stages"]["distill_student"]
     trained = yaml.safe_load((folder / "distillation.lock").read_bytes())["stages"][
         "distill_student"
     ]
-    locked_inputs = hashes(original, "deps")
+    # the app crops come from this run's refresh, not from the commit's distill_student entry
+    locked_inputs = hashes(original, "deps") | hashes(used["label_app_photos"], "outs")
     actual_inputs = hashes(trained, "deps")
     for path in (
         "data/interim/inat_crops",
         "data/processed/species/split.csv",
         "outputs/teacher",
+        "data/interim/app_crops",
     ):
         require(actual_inputs[path] == locked_inputs[path], f"Unlocked input: {path}")
     settings = trained["params"]["params.yaml"]
