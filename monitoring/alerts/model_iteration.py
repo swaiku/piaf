@@ -15,6 +15,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELLING = ROOT / "modelling"
+LATENCY_TOLERANCE = 0.10
 
 
 def read(path):
@@ -23,6 +24,12 @@ def read(path):
 
 def write(path, document):
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+
+
+def candidate_version(active, run_id, attempt):
+    core = active.split("+", 1)[0].split("-", 1)[0]
+    major, minor, patch = map(int, core.split("."))
+    return f"{major}.{minor}.{patch + 1}-p4.{int(run_id)}.{int(attempt)}"
 
 
 def run_modelling(*args):
@@ -92,9 +99,6 @@ def record_training(output, observed_version, candidate_version):
 def benchmark(folder):
     import yaml
 
-    stages = yaml.safe_load((MODELLING / "dvc.lock").read_text(encoding="utf-8"))[
-        "stages"
-    ]
     params = yaml.safe_load((MODELLING / "params.yaml").read_text(encoding="utf-8"))
     variants = params["build_release"]["variants"]
     manifest = read(folder / "manifest.json")
@@ -108,7 +112,28 @@ def benchmark(folder):
         export = MODELLING / "outputs" / directory / f"{prefix}_{variants[role]}.tflite"
         if (folder / artifact["name"]).read_bytes() != export.read_bytes():
             raise ValueError(f"Evaluation exports do not match the release's {role}")
-    # Compare results only when the locked evaluation inputs match.
+    metrics = MODELLING / "metrics"
+    write(
+        folder / "benchmark.json",
+        {
+            "model_version": manifest["version"],
+            "evaluation_inputs": evaluation_inputs(),
+            "macro_f1": read(metrics / "export_student.json")[variants["classifier"]][
+                "test"
+            ]["macro_f1"],
+            "count_mae": read(metrics / "export_detector.json")[variants["detector"]][
+                "test"
+            ]["count_mae"],
+        },
+    )
+
+
+def evaluation_inputs():
+    import yaml
+
+    stages = yaml.safe_load((MODELLING / "dvc.lock").read_text(encoding="utf-8"))[
+        "stages"
+    ]
     datasets = {}
     for stage, inputs in {
         "export_student": {
@@ -129,20 +154,16 @@ def benchmark(folder):
         )
     if len(datasets) != 4:
         raise ValueError("The DVC lock must identify all four evaluation inputs")
-    metrics = MODELLING / "metrics"
-    write(
-        folder / "benchmark.json",
-        {
-            "model_version": manifest["version"],
-            "evaluation_inputs": datasets,
-            "macro_f1": read(metrics / "export_student.json")[variants["classifier"]][
-                "test"
-            ]["macro_f1"],
-            "count_mae": read(metrics / "export_detector.json")[variants["detector"]][
-                "test"
-            ]["count_mae"],
-        },
-    )
+    return datasets
+
+
+def require_compatible_baseline(folder):
+    benchmark = read(folder / "benchmark.json")
+    if benchmark["evaluation_inputs"] != evaluation_inputs():
+        raise ValueError(
+            "The active release uses different evaluation inputs. "
+            "Install a baseline built and evaluated with this checkout's DVC inputs."
+        )
 
 
 def predict(folder, manifest, image_path, repeats):
@@ -218,7 +239,7 @@ def comparison_checks(new, old):
         "macro_f1": new["macro_f1"] >= old["macro_f1"],
         "count_mae": new["count_mae"] <= old["count_mae"],
         "size_bytes": new["size_bytes"] <= old["size_bytes"],
-        "latency_ms": new["latency_ms"] <= old["latency_ms"],
+        "latency_ms": new["latency_ms"] <= old["latency_ms"] * (1 + LATENCY_TOLERANCE),
     }
 
 
@@ -334,9 +355,12 @@ def publish(candidate, report, api, container, image, verify_api=None, bucket=No
         )
         try:
             verify(verify_api or api, new, image)
-        except Exception:
-            admin("--restore", "--version", old, "--expected-active", new)
-            print(f"restored={old}", flush=True)
+        except Exception as error:
+            try:
+                admin("--restore", "--version", old, "--expected-active", new)
+                print(f"restored={old}", flush=True)
+            except (OSError, subprocess.CalledProcessError) as rollback_error:
+                error.add_note(f"Could not restore {old}: {rollback_error!r}")
             raise
     finally:
         subprocess.run(
@@ -348,7 +372,7 @@ def publish(candidate, report, api, container, image, verify_api=None, bucket=No
 def publish_through_bucket(bucket_url, candidate, old, new, api, image):
     from urllib.parse import urlsplit
 
-    from google.api_core.exceptions import PreconditionFailed
+    from google.api_core.exceptions import GoogleAPIError, PreconditionFailed
     from google.cloud import storage
 
     location = urlsplit(bucket_url)
@@ -386,14 +410,17 @@ def publish_through_bucket(bucket_url, candidate, old, new, api, image):
     try:
         wait_for_release(api, new)
         verify(api, new, image)
-    except Exception:
-        pointer.upload_from_string(
-            original,
-            content_type="application/json",
-            if_generation_match=new_generation,
-        )
-        wait_for_release(api, old)
-        print(f"restored={old}", flush=True)
+    except Exception as error:
+        try:
+            pointer.upload_from_string(
+                original,
+                content_type="application/json",
+                if_generation_match=new_generation,
+            )
+            wait_for_release(api, old)
+            print(f"restored={old}", flush=True)
+        except (OSError, ValueError, KeyError, GoogleAPIError) as rollback_error:
+            error.add_note(f"Could not confirm restoration of {old}: {rollback_error!r}")
         raise
 
 
@@ -472,6 +499,7 @@ if __name__ == "__main__":
             args.database, args.observed_version, require_review=not args.cloud
         ) as acquired:
             if acquired:
+                require_compatible_baseline(args.active)
                 print(
                     f"iteration=started observed_version={args.observed_version} "
                     f"candidate_version={args.candidate_version}",

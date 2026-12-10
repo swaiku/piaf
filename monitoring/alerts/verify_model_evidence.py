@@ -7,8 +7,7 @@ import subprocess
 from pathlib import Path
 
 import yaml
-
-from model_iteration import ROOT, comparison_checks, read
+from model_iteration import ROOT, candidate_version, comparison_checks, read
 
 
 def require(condition, message):
@@ -31,7 +30,13 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
     version = run["candidate"]
     sha = run["github_sha"]
     require(re.fullmatch(r"[0-9a-f]{40}", sha), "Invalid Git SHA")
-    require(version == f"0.1.{run['github_run_id']}", "Candidate differs from run ID")
+    before = read(folder / "api-before.json")
+    require(
+        version == candidate_version(
+            before["version"], run["github_run_id"], run["github_run_attempt"]
+        ),
+        "Candidate differs from the active version and run attempt",
+    )
     require(
         (proof["observed_version"], proof["candidate_version"])
         == (run["observed_version"], version),
@@ -100,7 +105,6 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
     )
     report = read(folder / "comparison.json")
     new, old = report["candidate"], report["active"]
-    before = read(folder / "api-before.json")
     require(new["model_version"] == version, "Wrong candidate in comparison")
     require(old["model_version"] == before["version"], "Wrong active version in comparison")
     for metrics, files in ((new, manifest["files"]), (old, before["files"])):
@@ -127,8 +131,8 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
     after = read(folder / "api-after.json")
     if passed:
         require(publication in ("success", "failure"), "Missing publication outcome")
-        expected = version if publication == "success" else before["version"]
-        require(after["version"] == expected, "API version differs from publication outcome")
+        expected = manifest if publication == "success" else before
+        require(after == expected, "API manifest differs from publication outcome")
     else:
         require(publication == "skipped", "Publication was attempted after refusal")
         require(after == before, "API response changed after refusal")

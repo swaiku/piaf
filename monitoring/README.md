@@ -136,7 +136,7 @@ Ce test utilise les fichiers factices déjà prévus par PIAF. Il vérifie le t�
 
 ### Exécuter l’itération DVC et publier un vrai candidat
 
-Le [script d’itération](alerts/model_iteration.py) force la distillation, réévalue et exporte les modèles à partir des données DVC du checkout. Les corrections reçues déclenchent le calcul. Les données utilisées sont celles du pipeline DVC. Le rapport vérifie que les entrées d’évaluation sont identiques, que le macro-F1 ne baisse pas et que l’erreur de comptage, la taille et la latence ne montent pas. La latence mesure les deux modèles LiteRT sur le même runner et la même image.
+Le [script d’itération](alerts/model_iteration.py) vérifie avant la distillation que la référence utilise les mêmes entrées d’évaluation que le checkout DVC. Les corrections reçues déclenchent le calcul sur ces données. Le rapport exige un macro-F1 au moins égal et une erreur de comptage et une taille au plus égales à celles de la référence. La latence médiane des deux modèles LiteRT, mesurée sur le même runner et la même image, peut augmenter de 10 % pour absorber le bruit de mesure.
 
 **Local.** Une fois le rejeu dégradé reçu, lance la commande suivante depuis `modelling/` avec l’environnement `uv` et le cache DVC prêts. Donne le dossier du modèle actif avec son `benchmark.json` et une photo de contrôle. Pour une version active issue du même export, la commande `benchmark "$ACTIVE"` produit ce fichier après avoir vérifié que les fichiers exportés correspondent à la version active.
 
@@ -161,7 +161,7 @@ La sortie `model_version=<candidat> inference_ms=<durée>` confirme que les vrai
 
 **Cloud sans app et cloud avec app.** L’overlay [de notification](docker-compose.alert-dispatch.yml) branche Prometheus sur Alertmanager puis sur le webhook. Le webhook lit son secret et son jeton GitHub depuis des fichiers. Le secret partagé doit être lisible par l’utilisateur 65534 d’Alertmanager. Le jeton GitHub doit pouvoir déclencher le workflow [PIAF model iteration](../.github/workflows/model-iteration.yml) dans le dépôt. Le workflow ignore les versions déjà prises en charge et publie après un rapport valide.
 
-Pour le cloud sans app, GitHub doit trouver `.github/workflows/model-iteration.yml` sur la branche par défaut `main`. Une PR dédiée vers `main` peut enregistrer ce workflow avant la fusion de la PR P4 dans `develop`. La ref de dispatch détermine le code exécuté. Pour la PR 16, elle reste `feat/p4-feedback-review-handoff` avec `target=test`.
+GitHub enregistre `.github/workflows/model-iteration.yml` quand le fichier arrive sur la branche par défaut. Le flux de livraison passe par `develop`, puis par une release vers `main`. Une fois le workflow enregistré, la ref de dispatch détermine le code exécuté. L’exemple utilise la branche de la PR 16 avec `target=test`. Utilise `develop` si cette branche a été supprimée après fusion.
 
 Démarre le projet de test sur l’hôte du runner. L’overlay `model-test` partage le dossier des releases entre le runner et l’API et désactive les paquets factices. `PIAF_ALERT_TOKEN_FILE` et `PIAF_GITHUB_TOKEN_FILE` contiennent les chemins absolus des fichiers de secrets. Le jeton du webhook a besoin de `Actions: write`.
 
@@ -176,11 +176,11 @@ compose=(docker compose -p piaf-model-test
 "${compose[@]}" up -d --build --wait api feedback-exporter prometheus alertmanager dispatch-webhook simulator
 ```
 
-Avant le premier rejeu, installe une vraie release de référence. Depuis un checkout propre de la branche, avec `PIAF_API_URL` réglée sur l’URL HTTPS de l’API de test et `PIAF_SMOKE_IMAGE` sur une photo de contrôle, les exports verrouillés par DVC permettent de créer cette référence sans nouvel entraînement.
+Fusionne d’abord la PR 14 après un `dvc repro` complet et la publication des artefacts DVC de la release `0.2.0`. Mets la branche P4 à jour avec ce verrou DVC. Pour le premier rejeu, installe la référence `0.2.0` dans l’API de test depuis ces exports, avec `PIAF_API_URL` réglée sur l’URL HTTPS de test et `PIAF_SMOKE_IMAGE` sur une photo de contrôle. Actions numérote ensuite chaque candidat en incrémentant le patch de la référence et en ajoutant `-p4.<run_id>.<run_attempt>`.
 
 ```bash
 baseline=$(mktemp -d)
-version=0.0.0-p4-baseline.1
+version=0.2.0
 (
   cd modelling
   uv sync --frozen --extra "${PIAF_TORCH_EXTRA:-cpu}"

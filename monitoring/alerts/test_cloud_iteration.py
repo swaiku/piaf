@@ -2,14 +2,57 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
 from urllib.error import URLError
 
 from dispatch_webhook import dispatch
-from model_iteration import claim, export_candidate, predict, publish, record_training
+from model_iteration import (
+    candidate_version,
+    claim,
+    comparison_checks,
+    export_candidate,
+    predict,
+    publish,
+    publish_through_bucket,
+    record_training,
+    require_compatible_baseline,
+)
 
 
 class CloudIterationTest(TestCase):
+    def test_comparison_allows_ten_percent_more_latency(self):
+        active = {
+            "evaluation_inputs": {"test": "same"},
+            "macro_f1": 0.75,
+            "count_mae": 0.2,
+            "size_bytes": 1000,
+            "latency_ms": 20.0,
+        }
+        self.assertTrue(all(comparison_checks({**active, "latency_ms": 22.0}, active).values()))
+        for field, value in (
+            ("latency_ms", 22.01),
+            ("size_bytes", 1001),
+            ("macro_f1", 0.74),
+            ("count_mae", 0.21),
+        ):
+            with self.subTest(field=field):
+                self.assertFalse(comparison_checks({**active, field: value}, active)[field])
+        different = {**active, "evaluation_inputs": {"test": "different"}}
+        self.assertFalse(comparison_checks(different, active)["same_evaluation_inputs"])
+
+    def test_stale_baseline_is_rejected_before_distillation(self):
+        with (
+            patch("model_iteration.read", return_value={"evaluation_inputs": {"test": "old"}}),
+            patch("model_iteration.evaluation_inputs", return_value={"test": "new"}),
+            self.assertRaisesRegex(ValueError, "different evaluation inputs"),
+        ):
+            require_compatible_baseline(Path("active"))
+
+    def test_candidate_version_advances_the_active_patch_and_identifies_the_attempt(self):
+        self.assertEqual(candidate_version("0.2.0", "42", "1"), "0.2.1-p4.42.1")
+        self.assertEqual(candidate_version("0.2.0", "42", "2"), "0.2.1-p4.42.2")
+        self.assertEqual(candidate_version("0.2.1-p4.42.1+build", "43", "1"), "0.2.2-p4.43.1")
+
     def test_export_keeps_upstream_dvc_stages_frozen(self):
         with (
             patch("model_iteration.run_modelling") as run,
@@ -194,3 +237,31 @@ class CloudIterationTest(TestCase):
                 command.call_args_list[2].args[0][-5:],
                 ["--restore", "--version", "1.2.3", "--expected-active", "1.2.4"],
             )
+
+    def test_bucket_rollback_timeout_preserves_the_inference_error(self):
+        storage = MagicMock()
+        pointer = storage.Client.return_value.bucket.return_value.blob.return_value
+        type(pointer).generation = PropertyMock(side_effect=[4, 5])
+        original = b'{"version":"1.2.3"}'
+        pointer.download_as_bytes.return_value = original
+        with (
+            TemporaryDirectory() as directory,
+            patch.dict(
+                "sys.modules",
+                {
+                    "google.api_core.exceptions": MagicMock(GoogleAPIError=OSError),
+                    "google.cloud": MagicMock(storage=storage),
+                },
+            ),
+            patch("model_iteration.latest", return_value={"version": "1.2.3"}),
+            patch("model_iteration.wait_for_release", side_effect=[None, TimeoutError("not served")]),
+            patch("model_iteration.verify", side_effect=ValueError("Inference failed")),
+            self.assertRaisesRegex(ValueError, "Inference failed") as raised,
+        ):
+            publish_through_bucket(
+                "gs://test/releases", Path(directory), "1.2.3", "1.2.4", "https://piaf.example", Path("photo.jpg")
+            )
+        self.assertIn("not served", raised.exception.__notes__[0])
+        pointer.upload_from_string.assert_called_with(
+            original, content_type="application/json", if_generation_match=5
+        )
