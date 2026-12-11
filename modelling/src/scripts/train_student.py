@@ -44,23 +44,27 @@ LINEAGE = {  # the stages whose data each mode trains on
 APP_CROP_DIR = ROOT / "data" / "interim" / "app_crops"  # stage label_app_photos
 
 
-def distillation_loss(logits, y, soft_logits, cfg):
+def distillation_loss(logits, y, soft_logits, cfg, kd=None):
     """Cross-entropy with label smoothing, and with `alpha` in cfg: (1 - alpha) of it plus alpha
-    times the temperature-softened KL to the teacher (scaled by T^2 so the gradients keep their size)."""
-    hard = F.cross_entropy(logits, y, label_smoothing=cfg["label_smoothing"])
+    times the temperature-softened KL to the teacher (scaled by T^2 so the gradients keep their size).
+    `kd`, one weight per row (default 1), scales alpha: 0 leaves a reviewed crop to its human label."""
     alpha = cfg.get("alpha", 0.0)
     if alpha == 0:
-        return hard
+        return F.cross_entropy(logits, y, label_smoothing=cfg["label_smoothing"])
+    hard = F.cross_entropy(logits, y, label_smoothing=cfg["label_smoothing"], reduction="none")
     t = cfg["temperature"]
     soft = F.kl_div(
-        F.log_softmax(logits / t, dim=1), F.softmax(soft_logits / t, dim=1), reduction="batchmean"
-    )
-    return (1 - alpha) * hard + alpha * t**2 * soft
+        F.log_softmax(logits / t, dim=1), F.softmax(soft_logits / t, dim=1), reduction="none"
+    ).sum(1)
+    a = alpha if kd is None else alpha * kd
+    return ((1 - a) * hard + a * t**2 * soft).mean()
 
 
 class Crops(torch.utils.data.Dataset):
     def __init__(self, df, tf, soft=None):
         self.files, self.y, self.tf, self.soft = df["crop"].tolist(), df["y"].to_numpy(), tf, soft
+        reviewed = df["reviewed"].eq(True).to_numpy() if "reviewed" in df else np.zeros(len(df))
+        self.kd = np.where(reviewed, 0.0, 1.0).astype(np.float32)
 
     def __len__(self):
         return len(self.files)
@@ -68,13 +72,13 @@ class Crops(torch.utils.data.Dataset):
     def __getitem__(self, i):
         img = Image.open(CROP_DIR / self.files[i]).convert("RGB")
         soft = self.soft[i] if self.soft is not None else np.zeros(len(CLASSES), np.float32)
-        return self.tf(img), int(self.y[i]), torch.as_tensor(soft, dtype=torch.float32)
+        return self.tf(img), int(self.y[i]), torch.as_tensor(soft, dtype=torch.float32), self.kd[i]
 
 
 @torch.no_grad()
 def predict(model, dl, device):
     model.eval()
-    return np.concatenate([model(x.to(device)).softmax(1).cpu().numpy() for x, _, _ in dl])
+    return np.concatenate([model(x.to(device)).softmax(1).cpu().numpy() for x, *_ in dl])
 
 
 def teacher_logits(df):
@@ -99,7 +103,7 @@ def with_app_crops(df, soft):
         fold=-1,
         observer="app",
     )
-    df = pd.concat([df, app.reindex(columns=df.columns)], ignore_index=True)
+    df = pd.concat([df, app.reindex(columns=[*df.columns, "reviewed"])], ignore_index=True)
     return df, soft
 
 
@@ -189,7 +193,7 @@ def fit(cfg, seed, df, soft, device, on_epoch=None, teacher=None):
                 opt, max_lr=cfg["lr"], total_steps=steps, pct_start=0.15
             )
         running = 0.0
-        for x, y, s in train_dl:
+        for x, y, s, kd in train_dl:
             x = x.to(device)
             if teacher is not None:
                 s = teacher(x, s[:, 0].long())
@@ -201,7 +205,7 @@ def fit(cfg, seed, df, soft, device, on_epoch=None, teacher=None):
             else:
                 f = model.forward_head(model.forward_features(x), pre_logits=True)
                 logits = model.get_classifier()(f)
-            loss = distillation_loss(logits, y.to(device), s.to(device), cfg)
+            loss = distillation_loss(logits, y.to(device), s.to(device), cfg, kd.to(device))
             if proj is not None:
                 cos = F.cosine_similarity(proj(f), t_feat, dim=1).mean()
                 loss = loss + cfg["feat_weight"] * (1 - cos)

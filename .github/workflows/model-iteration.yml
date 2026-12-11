@@ -112,8 +112,8 @@ jobs:
             cp "$active_dir/lineage.json" "$PIAF_OUTPUT/active-lineage.json"
           fi
           # Same training data as the active release: retraining, comparing and publishing gain nothing.
-          new_data=$(uv run --no-sync python ../monitoring/alerts/model_iteration.py has-new-data "$active_dir")
-          if [[ "$PIAF_FORCE" != true && "$new_data" == new_data=false ]]; then
+          if [[ "$PIAF_FORCE" != true ]] &&
+            [[ $(uv run --no-sync python ../monitoring/alerts/model_iteration.py has-new-data "$active_dir") == new_data=false ]]; then
             echo 'PIAF_SKIP=true' >> "$GITHUB_ENV"
             echo "No new training data since $active: nothing retrained, compared or published." >> "$GITHUB_STEP_SUMMARY"
             exit 0

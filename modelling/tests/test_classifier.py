@@ -44,6 +44,38 @@ def test_distillation_loss_is_cross_entropy_without_alpha_and_zero_soft_term_whe
     )
 
 
+def test_a_reviewed_crop_keeps_its_label_when_the_teacher_disagrees():
+    logits, y = torch.tensor([[2.0, 0.0, 0.0, 0.0], [0.0, 2.0, 0.0, 0.0]]), torch.tensor([0, 1])
+    teacher = torch.tensor([[0.0, 0.0, 5.0, 0.0], [0.0, 2.0, 0.0, 0.0]])
+    cfg = {"label_smoothing": 0.1, "alpha": 0.5, "temperature": 3.0}
+    hard = F.cross_entropy(logits, y, label_smoothing=0.1, reduction="none")
+    # row 0 is reviewed: only its cross-entropy counts; row 1 agrees with the teacher: half of it
+    expected = (hard[0] + 0.5 * hard[1]) / 2
+    kd = torch.tensor([0.0, 1.0])
+    assert distillation_loss(logits, y, teacher, cfg, kd) == pytest.approx(
+        expected.item(), rel=1e-4
+    )
+    assert distillation_loss(logits, y, teacher, cfg) > distillation_loss(
+        logits, y, teacher, cfg, kd
+    )
+
+
+def test_unreviewed_crops_keep_the_original_distillation_loss():
+    logits = torch.tensor([[2.0, 0.0, 0.0, 0.0], [0.0, 2.0, 0.0, 0.0]])
+    teacher = logits.flip(1)
+    y = torch.tensor([0, 1])
+    cfg = {"label_smoothing": 0.1, "alpha": 0.5, "temperature": 3.0}
+    hard = F.cross_entropy(logits, y, label_smoothing=0.1)
+    soft = F.kl_div(
+        F.log_softmax(logits / 3, dim=1),
+        F.softmax(teacher / 3, dim=1),
+        reduction="batchmean",
+    )
+    expected = (0.5 * hard + 0.5 * 9 * soft).item()
+    for kd in (None, torch.ones(2)):
+        assert distillation_loss(logits, y, teacher, cfg, kd) == pytest.approx(expected)
+
+
 def test_app_crops_join_the_train_part_only(tmp_path, monkeypatch):
     import train_student
 
@@ -69,3 +101,4 @@ def test_app_crops_join_the_train_part_only(tmp_path, monkeypatch):
     assert out["part"].tolist() == ["test", "train"]
     assert out.loc[1, "y"] == 1 and out.loc[1, "crop"] == str(tmp_path / "p_0.jpg")
     assert soft.tolist() == [[0] * 4, [1] * 4]
+    assert train_student.Crops(out, None).kd.tolist() == [1.0, 1.0]

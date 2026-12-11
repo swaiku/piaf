@@ -1,3 +1,6 @@
+import json
+from unittest.mock import MagicMock
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -36,7 +39,7 @@ def test_reviewed_app_labels_join_feature_distillation_training_only(tmp_path, m
     import train_student
 
     monkeypatch.setattr(train_student, "APP_CROP_DIR", tmp_path)
-    (tmp_path / "metadata.csv").write_text("crop,label\nreviewed.jpg,collared_dove\n")
+    (tmp_path / "metadata.csv").write_text("crop,label,reviewed\nreviewed.jpg,collared_dove,True\n")
     original = pd.DataFrame(
         {
             "crop": ["valid.jpg", "test.jpg"],
@@ -47,6 +50,41 @@ def test_reviewed_app_labels_join_feature_distillation_training_only(tmp_path, m
         }
     )
     combined, soft = train_student.with_app_crops(original, None)
-    pd.testing.assert_frame_equal(combined.iloc[:2], original)
+    pd.testing.assert_frame_equal(combined.iloc[:2][original.columns], original)
     assert combined.iloc[2][["y", "part", "fold", "observer"]].tolist() == [2, "train", -1, "app"]
     assert soft is None
+    # the teacher's distillation term is off for the reviewed crop only
+    assert train_student.Crops(combined, None).kd.tolist() == [1.0, 1.0, 0.0]
+
+
+def test_unused_reviews_are_reported_without_training_on_excluded_photos(tmp_path, monkeypatch):
+    import label_app_photos
+    import ultralytics
+
+    monkeypatch.setattr(label_app_photos, "ROOT", tmp_path)
+    monkeypatch.setattr(label_app_photos, "RAW_DIR", tmp_path)
+    monkeypatch.setattr(label_app_photos, "OUT_DIR", tmp_path / "crops")
+    monkeypatch.setattr(label_app_photos, "REVIEW_CSV", tmp_path / "review.csv")
+    monkeypatch.setattr(label_app_photos, "METRICS_JSON", tmp_path / "metrics.json")
+    detector = MagicMock()
+    monkeypatch.setattr(ultralytics, "YOLO", detector)
+    (tmp_path / "params.yaml").write_text(
+        "crop_species:\n  detector: detector.pt\nlabel_app_photos:\n  min_teacher_prob: 0.8\n"
+    )
+    (tmp_path / "model.json").write_text('{"imgsz": 640, "conf_threshold": 0.5}')
+    (tmp_path / "metadata.csv").write_text(
+        "file,label_source,pigeon_count\nmoderated.jpg,moderation,0\n"
+    )
+    (tmp_path / "review.csv").write_text(
+        "file,xmin,ymin,xmax,ymax,label\n"
+        "moderated.jpg,0,0,1,1,wood_pigeon\n"
+        "absent.jpg,0,0,1,1,collared_dove\n"
+    )
+
+    label_app_photos.main()
+
+    report = json.loads((tmp_path / "metrics.json").read_text())
+    assert report["reviewed_photos_unused"] == 2
+    assert report["reviewed_crops_kept"] == report["crops_kept"] == 0
+    assert pd.read_csv(tmp_path / "crops" / "metadata.csv").empty
+    detector.return_value.predict.assert_not_called()

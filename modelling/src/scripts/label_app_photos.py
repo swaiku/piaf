@@ -122,6 +122,7 @@ def main():
     human = crops["label"].notna()
     crops["label"] = crops["label"].where(human, [CLASSES[i] for i in probs.argmax(1)])
     crops["teacher_prob"] = probs.max(1).round(4) if len(crops) else []
+    crops["reviewed"] = human  # train_student keeps the teacher off these crops
     keep = (human | (crops["teacher_prob"] >= cfg["min_teacher_prob"])).to_numpy()
     for name in crops.loc[~keep, "crop"]:
         (OUT_DIR / name).unlink()
@@ -135,6 +136,8 @@ def main():
         "crops": len(keep),
         "crops_kept": len(crops),
         "reviewed_crops_kept": int(human.sum()),
+        # a typo, a withdrawn consent or a moderated photo: the review row trains nothing
+        "reviewed_photos_unused": len(reviewed.keys() - set(meta["file"])),
         "crops_per_class": {c: int((crops["label"] == c).sum()) for c in CLASSES},
     }
     METRICS_JSON.write_text(json.dumps(report, indent=2) + "\n")
