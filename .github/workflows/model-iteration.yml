@@ -91,7 +91,8 @@ jobs:
             pointer=$(cat "$PIAF_RELEASES/current.json")
           else
             : "${PIAF_CONTAINER:?}" "${PIAF_VERIFY_API:?}"
-            pointer=$(docker exec "$PIAF_CONTAINER" cat /app/data/releases/current.json)
+            [[ "$PIAF_API" == */simulation && "$PIAF_VERIFY_API" == */simulation ]] || { echo "Test publication requires the simulation API path"; exit 1; }
+            pointer=$(docker exec "$PIAF_CONTAINER" cat /app/data/simulation/releases/current.json)
           fi
           test -f "$PIAF_IMAGE"
           active=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' <<< "$pointer")
@@ -158,7 +159,7 @@ jobs:
           if [[ "$PIAF_TARGET" == cloud ]]; then
             gcloud storage ls "$PIAF_RELEASE_BUCKET/releases/" | awk -F/ '{print $(NF-1)}' > "$PIAF_OUTPUT/taken.txt"
           else
-            docker exec "$PIAF_CONTAINER" ls /app/data/releases > "$PIAF_OUTPUT/taken.txt"
+            docker exec "$PIAF_CONTAINER" ls /app/data/simulation/releases > "$PIAF_OUTPUT/taken.txt"
           fi
           PYTHONPATH="$GITHUB_WORKSPACE/monitoring/alerts" python3 - "$active_dir/manifest.json" "$active" <<'PY'
           import os, sys
