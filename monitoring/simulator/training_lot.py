@@ -57,12 +57,27 @@ def source_photos(directory, review):
     directory = Path(directory).resolve()
     if (directory / "TEST_ONLY").exists():
         raise ValueError("Drawn fixtures cannot be supplied as reviewed real JPEGs")
+    inventory_path = directory / "metadata.csv"
+    inventory = None
+    if inventory_path.exists():
+        inventory = {}
+        for row in read_csv(inventory_path):
+            path = (directory / row["file"]).resolve()
+            if path in inventory:
+                raise ValueError("Duplicate photo in source inventory")
+            inventory[path] = row
     groups = defaultdict(list)
     for row in read_csv(review):
         relative = Path(row["file"])
         path = (directory / relative).resolve()
         if relative.is_absolute() or not path.is_relative_to(directory):
             raise ValueError("Reviewed photo must stay inside the source directory")
+        if inventory is not None:
+            photo = inventory.get(path)
+            if photo is None or photo["label_source"] != "user" or int(photo["pigeon_count"]) <= 0:
+                raise ValueError(
+                    f"Reviewed photo is unavailable or moderated in source inventory: {row['file']}"
+                )
         box = [float(row[key]) for key in ("xmin", "ymin", "xmax", "ymax")]
         if (
             not all(math.isfinite(v) and 0 <= v <= 1 for v in box)

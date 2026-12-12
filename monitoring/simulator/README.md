@@ -73,6 +73,10 @@ simulator's Grafana link. The regular activity-only stack keeps Grafana on port 
 
 - Supply a directory of consented, upright EXIF-free JPEGs and a CSV containing the selected number of **reviewed birds** (30 by default): `file,xmin,ymin,xmax,ymax,label`, normalized boxes, classifier labels.
   Use `PIAF_SIMULATOR_SOURCE_DIR` and `PIAF_SIMULATOR_REVIEW_FILE` for Docker bind mounts.
+  If the source contains `metadata.csv`, every selected photo must be listed there with
+  `label_source=user` and a positive `pigeon_count`. A missing or moderated photo stops lot
+  creation before any output is written; the review CSV must be updated to select eligible photos.
+  A separate directory without an inventory remains supported for operator-selected consented JPEGs.
 - The simulator receives `PIAF_SIMULATOR_PHOTOS`, `PIAF_SIMULATOR_REVIEW_CSV` and
   `PIAF_SIMULATOR_LOTS`. The button prepares the linked lot for the selected scenario automatically before replay.
   Without the reviewed lot, alert checks still run, but the screen explicitly blocks full-loop validation.

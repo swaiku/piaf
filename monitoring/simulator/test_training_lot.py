@@ -28,6 +28,49 @@ from pigeon_api.app import create_app
 
 
 class TrainingLotTests(unittest.TestCase):
+    def test_source_inventory_controls_which_reviewed_photos_can_enter_a_lot(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            source.mkdir()
+            Image.new("RGB", (320, 240), "green").save(source / "reviewed.jpg")
+            review = root / "review.csv"
+            review.write_text(
+                "file,xmin,ymin,xmax,ymax,label\nreviewed.jpg,0.1,0.2,0.4,0.8,wood_pigeon\n"
+            )
+            header = "file,pigeon_count,label_source,created_at\n"
+            for name, row in (
+                ("moderated", "reviewed.jpg,0,moderation,\n"),
+                ("moderated_positive_count", "reviewed.jpg,1,moderation,\n"),
+                ("zero_count", "reviewed.jpg,0,user,\n"),
+                ("withdrawn", ""),
+            ):
+                with self.subTest(source=name):
+                    (source / "metadata.csv").write_text(header + row)
+                    with self.assertRaisesRegex(ValueError, "unavailable or moderated"):
+                        build_lot(
+                            root / name,
+                            version="0.0.0-sim-training-review",
+                            source=source,
+                            review=review,
+                            disagreements=0,
+                        )
+                    self.assertFalse((root / name).exists())
+            (source / "metadata.csv").write_text(header + "reviewed.jpg,1,user,\n")
+            result = build_lot(
+                root / "allowed",
+                version="0.0.0-sim-training-review",
+                source=source,
+                review=review,
+                disagreements=0,
+            )
+            install_lot(
+                root / "allowed", root / "ready", version=result["model_version"], target="test"
+            )
+            self.assertEqual(result["birds"], 1)
+            installed = read_csv(root / "ready/metadata.csv")[0]
+            self.assertEqual(installed["image_sha256"], digest(source / "reviewed.jpg"))
+
     def test_inventory_cannot_copy_files_outside_the_destination(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
