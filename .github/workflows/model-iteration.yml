@@ -49,6 +49,8 @@ jobs:
       PIAF_RELEASE_BUCKET: ${{ vars.PIAF_RELEASE_BUCKET }}
       PIAF_TARGET: ${{ inputs.target || 'cloud' }}
       PIAF_FORCE: ${{ inputs.force && 'true' || 'false' }}
+      # test only: shared simulator lots for reviewed-photo runs
+      PIAF_SIMULATOR_LOTS: ${{ vars.PIAF_SIMULATOR_LOTS }}
       # cloud only: the consented app photos are fetched at every run (stage download_app_photos)
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
