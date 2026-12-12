@@ -69,7 +69,47 @@ The review stack starts Grafana with the simulator at [port 23000](http://127.0.
 using the same Prometheus. `PIAF_REVIEW_GRAFANA_PORT` changes both the exposed port and the
 simulator's Grafana link. The regular activity-only stack keeps Grafana on port 3000.
 
-## Configure the full loop once
+## Automatic retraining on the VM
+
+The **Simuler un réentraînement** button starts `model-iteration.yml` on `develop`,
+with `target=test` and `force=false`. It uses the GitHub token already mounted in
+the VM simulator. GitHub prepares the dataset and trains the student automatically.
+No annotation CSV or GitHub settings change is needed for this scenario.
+
+The workflow selects 30 distinct iNaturalist training crops with existing species
+labels. It excludes the validation fold, frozen test images and exact crop duplicates
+of held-out images. Each crop becomes a simulated photo with a full-image bird box.
+Six initial predictions deliberately disagree with the existing species labels.
+`training_lot.py` creates the linked telemetry, feedback and approvals automatically.
+`simulation-source.json` records the original crop names and SHA-256 hashes.
+These are reused training images. This scenario exercises actual retraining and
+publication checks, and provides no evidence of improvement from new mobile corrections.
+
+The runner discovers the public API address from its current manifest, uses the
+existing `piaf-api` container and verifies the result through
+`http://127.0.0.1:8000/simulation`. It reads the simulation baseline through Docker.
+If there is no simulation baseline, it installs a checked copy of the current API
+release under the simulation directory. The existing GCP identity supplies DVC,
+MLflow and GPU launcher access. Supabase downloads are skipped for this scenario.
+
+After this change is merged into `develop`, **Deploy the VM simulator** updates the
+existing simulator automatically using Docker access on the existing runner. It
+preserves the mounted history, credentials, network and listening port. It packages
+the current Python source in the new image. Deployment fails if the existing token
+mount is missing.
+
+To run the test after deployment completes:
+
+1. Open the simulator on the VM.
+2. Click **Simuler un réentraînement** once.
+3. Follow **Voir le réentraînement dans GitHub**. The page refreshes its status automatically.
+
+GitHub prepares the photos, trains, compares the candidate and applies the existing
+promotion criteria. The simulator checks the executed steps and the evidence artifact
+before displaying success. A rejected candidate can complete the test with the
+previous model still served. Test iterations run sequentially to protect their shared baseline.
+
+## Configure a consented photo lot
 
 - Supply a directory of consented, upright EXIF-free JPEGs and a CSV containing the selected number of **reviewed birds** (30 by default): `file,xmin,ymin,xmax,ymax,label`, normalized boxes, classifier labels.
   Use `PIAF_SIMULATOR_SOURCE_DIR` and `PIAF_SIMULATOR_REVIEW_FILE` for Docker bind mounts.

@@ -139,12 +139,28 @@ def open_app():
 
 
 class InterfaceTests(unittest.TestCase):
-    def test_layout_keeps_the_parameters_and_two_actions(self):
+    def test_training_button_dispatches_without_a_photo_csv_or_an_alert_replay(self):
+        with (
+            TemporaryDirectory() as directory,
+            environment(directory, PIAF_REVIEW_GITHUB_REPOSITORY="owner/repo"),
+            patch("review_runs.dispatch_training", return_value="automatic-version") as dispatch,
+            patch("review_runs.test_runs", return_value={}),
+            patch("simulation_jobs.start_feedback") as feedback,
+        ):
+            app = open_app()
+            app.button[2].click().run()
+            self.assertFalse(app.exception)
+            dispatch.assert_called_once()
+            feedback.assert_not_called()
+            self.assertTrue(any("Demande acceptée" in item.value for item in app.info))
+
+    def test_layout_keeps_the_parameters_and_simulation_actions(self):
         with TemporaryDirectory() as directory, environment(directory):
             app = open_app()
             self.assertFalse(app.exception)
             self.assertEqual(
-                [b.label for b in app.button], ["Simuler l’activité", "Simuler les retours"]
+                [b.label for b in app.button],
+                ["Simuler l’activité", "Simuler les retours", "Simuler un réentraînement"],
             )
             self.assertEqual(app.number_input(key="users").value, 40)
             self.assertEqual(app.number_input(key="hours").value, 24)

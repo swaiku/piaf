@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from os import environ
 from pathlib import Path
 from urllib.request import Request, urlopen
+from uuid import uuid4
 
 
 def alertmanager_connected(prometheus):
@@ -13,13 +14,39 @@ def alertmanager_connected(prometheus):
         return bool(json.load(response)["data"]["activeAlertmanagers"])
 
 
-def github_json(repository, endpoint, token_file):
-    headers = {"Accept": "application/vnd.github+json"}
-    token = (
+def github_token(token_file):
+    return (
         Path(token_file).read_text().strip()
         if token_file
         else environ.get("PIAF_REVIEW_GITHUB_TOKEN")
     )
+
+
+def dispatch_training(repository, token_file=None):
+    """Start one automatic training scenario on develop with the VM's existing token."""
+    token = github_token(token_file)
+    if not token:
+        raise ValueError("Le jeton GitHub déjà utilisé sur la VM est manquant.")
+    version = f"0.0.0-sim-auto-30-6-{uuid4().hex}"
+    request = Request(
+        f"https://api.github.com/repos/{repository}/actions/workflows/model-iteration.yml/dispatches",
+        json.dumps(
+            {
+                "ref": "develop",
+                "inputs": {"observed_version": version, "target": "test", "force": False},
+            }
+        ).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    with urlopen(request, timeout=10) as response:
+        if response.status != 204:
+            raise ValueError("GitHub n’a pas confirmé le lancement du réentraînement.")
+    return version
+
+
+def github_json(repository, endpoint, token_file):
+    headers = {"Accept": "application/vnd.github+json"}
+    token = github_token(token_file)
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = Request(

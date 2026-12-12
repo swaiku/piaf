@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 import streamlit as st
 
 from history import MAX_HISTORY_HOURS, MAX_USERS, HistorySettings
-from review_runs import alertmanager_connected, test_runs, validate_workflow
+from review_runs import alertmanager_connected, dispatch_training, test_runs, validate_workflow
 from run_history import (
     SimulationBusyError,
     activities,
@@ -448,6 +448,44 @@ if review_api:
             st.session_state.focused_simulation = ("feedback", run_id)
             st.rerun()
     show_replays(DATABASE)
+
+    st.subheader("Simuler un réentraînement")
+    st.caption(
+        "GitHub prépare 30 photos déjà étiquetées, simule 6 corrections et entraîne un modèle "
+        "dans l’espace de simulation. Les photos proviennent du jeu d’entraînement existant."
+    )
+    if st.button("Simuler un réentraînement", type="primary", disabled=busy):
+        try:
+            if not GITHUB_REPOSITORY:
+                raise ValueError("Le dépôt GitHub n’est pas configuré sur la VM.")
+            st.session_state.automatic_training = dispatch_training(
+                GITHUB_REPOSITORY, GITHUB_TOKEN_FILE
+            )
+        except (OSError, ValueError) as error:
+            st.error(f"Lancement du réentraînement impossible : {error}")
+
+    @st.fragment(run_every="10s")
+    def show_automatic_training():
+        version = st.session_state.get("automatic_training")
+        if not version:
+            return
+        try:
+            runs = test_runs(GITHUB_REPOSITORY, GITHUB_TOKEN_FILE).get(f"P4 · test · {version}", [])
+            if not runs:
+                st.info("Demande acceptée par GitHub. Le workflow va apparaître ici.")
+                return
+            run = runs[0]
+            st.link_button("Voir le réentraînement dans GitHub", run["html_url"])
+            if run["status"] != "completed":
+                st.info("Réentraînement en cours dans GitHub.")
+            else:
+                proof = validate_workflow(GITHUB_REPOSITORY, run, GITHUB_TOKEN_FILE)
+                st.success("Entraînement, comparaison et version servie vérifiés.")
+                st.link_button("Voir les preuves", proof)
+        except (OSError, ValueError, KeyError) as error:
+            st.error(f"Réentraînement non validé : {error}")
+
+    show_automatic_training()
 
 
 @st.fragment(run_every=1)
