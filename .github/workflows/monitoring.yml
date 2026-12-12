@@ -11,6 +11,7 @@ on:
       - 'pigeon-api/src/pigeon_api/store.py'
       - 'modelling/src/scripts/resolve_app_feedback.py'
       - '.github/workflows/monitoring.yml'
+      - '.github/workflows/model-iteration.yml'
   push:
     branches: [develop, main]
     paths:
@@ -20,6 +21,7 @@ on:
       - 'pigeon-api/src/pigeon_api/store.py'
       - 'modelling/src/scripts/resolve_app_feedback.py'
       - '.github/workflows/monitoring.yml'
+      - '.github/workflows/model-iteration.yml'
 
 permissions:
   contents: read
