@@ -17,9 +17,17 @@ alerting:
 
 scrape_configs:
   - job_name: piaf-feedback
-    file_sd_configs:
-      - files: [/etc/prometheus/feedback/targets/*.yml]
+    static_configs:
+      - targets: ['piaf-api:8000']
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: piaf_quality_feedback_objects_7d
+        action: keep
   - job_name: piaf-api
     metrics_path: /metrics
     static_configs:
       - targets: ['piaf-api:8000']
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: piaf_quality_feedback_objects_7d
+        action: drop

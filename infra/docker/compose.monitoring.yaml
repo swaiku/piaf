@@ -46,6 +46,10 @@ services:
       PIAF_PROMETHEUS_URL: http://piaf-prometheus:9090
       PIAF_GRAFANA_URL: https://${GRAFANA_DOMAIN:?Set GRAFANA_DOMAIN in the Grafana .env}
       PIAF_REVIEW_HISTORY_DB: /var/lib/piaf-simulator/history.db
+      PIAF_REVIEW_API_URL: http://piaf-api:8000
+      PIAF_REVIEW_PROMETHEUS_URL: http://piaf-prometheus:9090
+    env_file:
+      - /srv/piaf/config/api.env
     volumes:
       - simulator-state:/var/lib/piaf-simulator
     ports:

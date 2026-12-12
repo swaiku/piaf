@@ -15,6 +15,7 @@ import sys
 from collections import defaultdict
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from os import environ
 from pathlib import Path
 from urllib.request import Request, urlopen
 from uuid import NAMESPACE_URL, uuid5
@@ -325,7 +326,7 @@ def replay_lot(lot, api_url):
                 json.dumps({"events": batch}).encode(),
                 headers={
                     "Content-Type": "application/json",
-                    "X-API-Key": "piaf-review-test",
+                    "X-API-Key": environ.get("PIAF_REVIEW_API_KEY") or environ.get("PIAF_API_KEY", "piaf-review-test"),
                 },
             )
             with urlopen(request, timeout=15) as response:

@@ -38,6 +38,11 @@ The history file is dedicated to one simulator server process; do not point it a
 MLflow database. Unrelated schemas are refused. Before upgrading an older history schema, the
 simulator creates a sibling `*.before-simulator-*.bak` SQLite backup; backup failure stops the upgrade.
 The simulator does not require the Supabase migration documented for future mobile uploads.
+On the VM, feedback uses the existing API and its key (`PIAF_REVIEW_API_KEY`, or `PIAF_API_KEY`).
+Simulation versions (`0.0.0-review-*` and `0.0.0-sim*`) separate their feedback counts from real
+model versions. The webhook routes them to `target=test`; the workflow refuses `target=cloud`.
+The existing API exposes rolling feedback counts on `/metrics`, so no additional exporter is
+needed on the VM. This does not mean a complete training workflow has been validated.
 
 Workflow results refresh automatically. A green workflow is insufficient: the simulator checks the exact
 run attempt, executed training/comparison, successful evidence and served-version verification,

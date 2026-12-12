@@ -14,6 +14,7 @@ services:
     command: ["python", "/app/feedback_exporter.py", "/data/events.db", "9100"]
     volumes:
       - ./alerts/feedback_exporter.py:/app/feedback_exporter.py:ro
+      - ../pigeon-api/src/pigeon_api:/app/pigeon_api:ro
       # SQLite WAL readers may need to create shared-memory sidecars.
       - ${PIAF_API_WORKTREE:-..}/data:/data
   grafana:

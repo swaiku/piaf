@@ -13,6 +13,8 @@ from urllib.request import Request, urlopen
 
 
 def dispatch(database, version, repository, target, ref, token):
+    if version.startswith(("0.0.0-review-", "0.0.0-sim")):
+        target = "test"
     with closing(sqlite3.connect(database, timeout=30)) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
         connection.execute(

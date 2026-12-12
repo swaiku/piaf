@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import ValidationError
 
+from pigeon_api.feedback_metrics import metrics as feedback_metrics
 from pigeon_api.metrics import HTTPMetrics, Metrics
 from pigeon_api.releases import Releases, version_key
 from pigeon_api.store import Store
@@ -70,7 +71,7 @@ def create_app(
     @app.get("/metrics", include_in_schema=False)
     def scrape_metrics():
         content, content_type = metrics.render()
-        return Response(content=content, headers={"Content-Type": content_type})
+        return Response(content=content + feedback_metrics(store.path.resolve()), headers={"Content-Type": content_type})
 
     @app.get("/health")
     def health():
