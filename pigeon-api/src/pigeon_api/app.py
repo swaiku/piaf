@@ -74,7 +74,10 @@ def create_app(
     @app.get("/metrics", include_in_schema=False)
     def scrape_metrics():
         content, content_type = metrics.render()
-        return Response(content=content + feedback_metrics(store.path.resolve()), headers={"Content-Type": content_type})
+        return Response(
+            content=content + feedback_metrics(store.path.resolve()),
+            headers={"Content-Type": content_type},
+        )
 
     @app.get("/health")
     def health():
@@ -90,7 +93,11 @@ def create_app(
                 version_key(current_version, manifest_schema)
         except ValidationError:
             raise HTTPException(422, "Use valid SemVer versions") from None
-        storage = simulation_releases if request.scope["route"].path.startswith("/simulation/") else releases
+        storage = (
+            simulation_releases
+            if request.scope["route"].path.startswith("/simulation/")
+            else releases
+        )
         manifest, _ = storage.load()
         if app_key < version_key(manifest["min_app_version"], manifest_schema):
             raise HTTPException(409, "App version incompatible with current release")
@@ -104,7 +111,11 @@ def create_app(
     @app.get("/simulation/releases/{version}/{filename}")
     @app.get("/releases/{version}/{filename}")
     def download(request: Request, version: str, filename: str):
-        storage = simulation_releases if request.scope["route"].path.startswith("/simulation/") else releases
+        storage = (
+            simulation_releases
+            if request.scope["route"].path.startswith("/simulation/")
+            else releases
+        )
         manifest, folder = storage.load(version)
         if filename not in {artifact["name"] for artifact in manifest["files"]}:
             raise HTTPException(404, "Unknown release file")

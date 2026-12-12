@@ -73,7 +73,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         if versions and not self.server.github["token"]:
-            self.log_error("GitHub dispatch credential missing for %s", ", ".join(sorted(versions)))
+            self.log_error(
+                "GitHub dispatch credential missing for %s", ", ".join(sorted(versions))
+            )
             self.send_error(503, "GitHub dispatch credential missing")
             return
         try:

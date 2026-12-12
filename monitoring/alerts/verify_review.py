@@ -64,7 +64,8 @@ def replay(api, version, disagreements, objects=30, *, log=print, progress=None)
             json.dumps({"events": events}).encode(),
             headers={
                 "Content-Type": "application/json",
-                "X-API-Key": environ.get("PIAF_REVIEW_API_KEY") or environ.get("PIAF_API_KEY", "piaf-review-test"),
+                "X-API-Key": environ.get("PIAF_REVIEW_API_KEY")
+                or environ.get("PIAF_API_KEY", "piaf-review-test"),
             },
         )
         with urlopen(request, timeout=10) as response:

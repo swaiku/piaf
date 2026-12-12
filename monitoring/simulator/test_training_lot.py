@@ -40,8 +40,13 @@ class TrainingLotTests(unittest.TestCase):
             outside = root / "outside.jpg"
             outside.write_bytes(b"keep")
             with self.assertRaisesRegex(ValueError, "Inventory photo"):
-                install_lot(lot, root / "out", version=manifest["model_version"],
-                            target="test", allow_fixtures=True)
+                install_lot(
+                    lot,
+                    root / "out",
+                    version=manifest["model_version"],
+                    target="test",
+                    allow_fixtures=True,
+                )
             self.assertFalse((root / "out").exists())
             self.assertEqual(outside.read_bytes(), b"keep")
 

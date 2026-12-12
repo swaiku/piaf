@@ -43,6 +43,12 @@ Simulation versions (`0.0.0-review-*` and `0.0.0-sim*`) separate their feedback 
 model versions. The webhook routes them to `target=test`; the workflow refuses `target=cloud`.
 The existing API exposes rolling feedback counts on `/metrics`, so no additional exporter is
 needed on the VM. This does not mean a complete training workflow has been validated.
+The same API serves simulation models under `/simulation/models/latest` and
+`/simulation/releases/...`, using `/app/data/simulation/releases` and its own `current.json`.
+The `test` GitHub environment must use `piaf-api`, the HTTPS API URL ending in
+`/api/simulation`, and the host directory `/srv/piaf/api/simulation/releases`.
+Activate these settings only after the matching workflow and publisher changes reach the
+dispatched branch; older publishers always write to the application's release directory.
 
 Workflow results refresh automatically. A green workflow is insufficient: the simulator checks the exact
 run attempt, executed training/comparison, successful evidence and served-version verification,

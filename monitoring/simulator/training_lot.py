@@ -280,7 +280,9 @@ def install_lot(lot, destination, *, version, target, allow_fixtures=False):
         name = row["file"]
         path = (lot / "photos" / name).resolve()
         if (
-            not name or "/" in name or "\\" in name
+            not name
+            or "/" in name
+            or "\\" in name
             or not path.is_relative_to((lot / "photos").resolve())
             or not path.is_file()
         ):
@@ -326,7 +328,8 @@ def replay_lot(lot, api_url):
                 json.dumps({"events": batch}).encode(),
                 headers={
                     "Content-Type": "application/json",
-                    "X-API-Key": environ.get("PIAF_REVIEW_API_KEY") or environ.get("PIAF_API_KEY", "piaf-review-test"),
+                    "X-API-Key": environ.get("PIAF_REVIEW_API_KEY")
+                    or environ.get("PIAF_API_KEY", "piaf-review-test"),
                 },
             )
             with urlopen(request, timeout=15) as response:

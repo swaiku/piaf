@@ -81,7 +81,8 @@ def show_activities(database):
         )
         with st.expander(
             f"{record['finished_at']} UTC · {count} · {state}",
-            expanded=running or st.session_state.get("focused_simulation") == ("activity", record["id"]),
+            expanded=running
+            or st.session_state.get("focused_simulation") == ("activity", record["id"]),
         ):
             if running:
                 st.progress(record["progress"] / 100, text=record["stage"])
@@ -186,7 +187,8 @@ def show_replays(database):
         )
         with st.expander(
             f"{record['finished_at']} UTC · {summary} · {state}",
-            expanded=running or st.session_state.get("focused_simulation") == ("feedback", record["id"]),
+            expanded=running
+            or st.session_state.get("focused_simulation") == ("feedback", record["id"]),
         ):
             if running:
                 st.progress(record["progress"] / 100, text=record["stage"])

@@ -12,13 +12,25 @@ class ReplayTest(unittest.TestCase):
 
         def receive(request, **_):
             requests.append(request)
-            return io.BytesIO(json.dumps({"results": [{"status": "accepted"}]}).encode())
+            return io.BytesIO(
+                json.dumps({"results": [{"status": "accepted"}]}).encode()
+            )
 
-        with patch.dict("os.environ", {"PIAF_REVIEW_API_KEY": "existing-api-key"}), patch(
-            "verify_review.urlopen", side_effect=receive
+        with (
+            patch.dict("os.environ", {"PIAF_REVIEW_API_KEY": "existing-api-key"}),
+            patch("verify_review.urlopen", side_effect=receive),
         ):
-            replay("http://existing-api:8000", "0.0.0-review-normal-example", 0, objects=1, log=lambda *a, **kw: None)
+            replay(
+                "http://existing-api:8000",
+                "0.0.0-review-normal-example",
+                0,
+                objects=1,
+                log=lambda *a, **kw: None,
+            )
         self.assertEqual(len(requests), 2)
         for request in requests:
             self.assertEqual(request.get_header("X-api-key"), "existing-api-key")
-            self.assertEqual(json.loads(request.data)["events"][0]["model_version"], "0.0.0-review-normal-example")
+            self.assertEqual(
+                json.loads(request.data)["events"][0]["model_version"],
+                "0.0.0-review-normal-example",
+            )

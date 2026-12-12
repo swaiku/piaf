@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from sys import argv, path
 
-path.insert(0, str(Path(__file__).resolve().parent / '../../pigeon-api/src'))
+path.insert(0, str(Path(__file__).resolve().parent / "../../pigeon-api/src"))
 from pigeon_api.feedback_metrics import metrics
 
 

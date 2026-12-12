@@ -270,7 +270,8 @@ jobs:
           if [[ -n "${PIAF_OUTPUT:-}" ]]; then printf '%s\n' "$outcome" > "$PIAF_OUTPUT/outcome.txt"; fi
           # anything other than published, skipped or a gate decision deserves a look at the logs
           if [[ "$outcome" == error:* || "$outcome" == *"could not"* || "$outcome" == *"check failed)" ]]; then
-            echo "::warning title=Model iteration::$outcome. See the failed step's log."
+            echo "::error title=Model iteration::$outcome. See the failed step's log."
+            exit 1
           fi
       - uses: actions/upload-artifact@v4
         if: always() && env.PIAF_OUTPUT != ''

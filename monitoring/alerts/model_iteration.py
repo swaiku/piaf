@@ -391,7 +391,11 @@ def publish(candidate, report, api, container, image, verify_api=None, bucket=No
     if not container:
         raise ValueError("Set the API container when publishing directly")
     staging = f"/app/data/.p4-{uuid4().hex}"
-    root = "/app/data/simulation/releases" if api.rstrip("/").endswith("/simulation") else "/app/data/releases"
+    root = (
+        "/app/data/simulation/releases"
+        if api.rstrip("/").endswith("/simulation")
+        else "/app/data/releases"
+    )
 
     def admin(*args):
         subprocess.run(

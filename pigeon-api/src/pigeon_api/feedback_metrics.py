@@ -45,5 +45,3 @@ def metrics(database):
             labels = f'model_version={json.dumps(version)},outcome="{outcome}"'
             lines.append(f"{name}{{{labels}}} {count}")
     return ("\n".join(lines) + "\n").encode()
-
-

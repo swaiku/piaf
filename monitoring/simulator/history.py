@@ -166,7 +166,10 @@ def load_demo_history(settings: HistorySettings = HistorySettings(), *, progress
                     write_batch(session, batch, instance)
                     if progress:
                         total = (end_seconds - start_seconds) // SAMPLE_INTERVAL + 1
-                        progress(f"Envoi des métriques · {round(index / total * 100)} %", 20 + int(index / total * 60))
+                        progress(
+                            f"Envoi des métriques · {round(index / total * 100)} %",
+                            20 + int(index / total * 60),
+                        )
                     batch.clear()
     except requests.RequestException as error:
         raise RuntimeError(

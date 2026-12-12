@@ -172,7 +172,9 @@ class InterfaceTests(unittest.TestCase):
                 app.number_input(key=key).set_value(value)
             app.button[0].click().run()
             self.assertFalse(app.exception)
-            self.assertTrue(any("43 photos" in e.proto.label and e.proto.expanded for e in app.expander))
+            self.assertTrue(
+                any("43 photos" in e.proto.label and e.proto.expanded for e in app.expander)
+            )
             settings = load.call_args.args[0]
             self.assertEqual(
                 (settings.users, settings.hours, settings.average_gap_minutes), (17, 6, 90)
@@ -199,7 +201,9 @@ class InterfaceTests(unittest.TestCase):
             app.number_input(key="feedback-corrections").set_value(5)
             app.button[1].click().run()
             self.assertFalse(app.exception)
-            self.assertTrue(any("30 retours" in e.proto.label and e.proto.expanded for e in app.expander))
+            self.assertTrue(
+                any("30 retours" in e.proto.label and e.proto.expanded for e in app.expander)
+            )
             self.assertEqual(verify.call_args.args[4], 5)
             self.assertEqual(verify.call_args.kwargs["objects"], 30)
             self.assertTrue(any("30/30" in b.value for b in app.markdown))

@@ -26,8 +26,10 @@ def sample(app, name, labels):
 
 def test_feedback_counts_are_available_in_existing_api_and_survive_restart(tmp_path):
     examples = Path(__file__).resolve().parents[2] / "contracts/examples"
-    events = {kind: json.loads((examples / f"{kind}-event.json").read_text())
-              for kind in ("telemetry", "feedback")}
+    events = {
+        kind: json.loads((examples / f"{kind}-event.json").read_text())
+        for kind in ("telemetry", "feedback")
+    }
     for prediction in events["telemetry"]["predictions"]:
         prediction.pop("embedding", None)
     for value in events.values():
@@ -36,11 +38,18 @@ def test_feedback_counts_are_available_in_existing_api_and_survive_restart(tmp_p
     app = application(tmp_path)
     with TestClient(app) as client:
         for kind, value in events.items():
-            assert client.post(f"/{kind}", json={"events": [value]},
-                               headers={"X-API-Key": "private-test-key"}).status_code == 200
+            assert (
+                client.post(
+                    f"/{kind}", json={"events": [value]}, headers={"X-API-Key": "private-test-key"}
+                ).status_code
+                == 200
+            )
     with TestClient(application(tmp_path)) as client:
         body = client.get("/metrics").text
-        assert 'piaf_quality_feedback_objects_7d{model_version="0.0.0-review-degraded-test",outcome="disagree"} 1' in body
+        assert (
+            'piaf_quality_feedback_objects_7d{model_version="0.0.0-review-degraded-test",outcome="disagree"} 1'
+            in body
+        )
 
 
 def test_http_status_latency_and_scrape_exclusion(tmp_path):

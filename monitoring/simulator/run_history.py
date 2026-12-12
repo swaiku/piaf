@@ -14,12 +14,17 @@ LEGACY_COLUMNS = {
 
 
 def history_schema(db):
-    tables = {row[0] for row in db.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-    )}
+    tables = {
+        row[0]
+        for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+        )
+    }
     if tables - LEGACY_COLUMNS.keys():
         raise ValueError("Le fichier SQLite choisi n’est pas un historique du simulateur.")
-    schema = {table: {row[1] for row in db.execute(f"PRAGMA table_info({table})")} for table in tables}
+    schema = {
+        table: {row[1] for row in db.execute(f"PRAGMA table_info({table})")} for table in tables
+    }
     if any(not LEGACY_COLUMNS[table] <= columns for table, columns in schema.items()):
         raise ValueError("Schéma d’historique incompatible : aucune modification effectuée.")
     return schema
