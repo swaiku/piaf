@@ -8,7 +8,6 @@ from functools import reduce
 from operator import getitem
 from pathlib import Path
 
-import yaml
 from model_iteration import (
     ROOT,
     candidate_version,
@@ -34,7 +33,16 @@ def hashes(stage, entries):
     return {item["path"]: item["md5"] for item in stage[entries]}
 
 
+def verify_isolation(folder):
+    before = read(folder / "normal-api-before.json")
+    after = read(folder / "normal-api-after.json")
+    require(before == after, "The normal API release changed during simulation")
+    return f"normal API unchanged ({after['version']})"
+
+
 def verify(folder, *, comparison_only=False, distillation_only=False):
+    import yaml
+
     run = read(folder / "run.json")
     proof = read(folder / "distillation.json")
     version = run["candidate"]
@@ -195,6 +203,8 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
         return decision
 
     publication = (folder / "publication.txt").read_text().strip()
+    if run["piaf_target"] == "test":
+        verify_isolation(folder)
     after = read(folder / "api-after.json")
     if passed:
         require(publication in ("success", "failure"), "Missing publication outcome")
@@ -212,9 +222,12 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--comparison", action="store_true")
     mode.add_argument("--distillation", action="store_true")
+    mode.add_argument("--isolation", action="store_true")
     args = parser.parse_args()
     print(
-        verify(
+        verify_isolation(args.folder)
+        if args.isolation
+        else verify(
             args.folder,
             comparison_only=args.comparison,
             distillation_only=args.distillation,

@@ -22,15 +22,15 @@ Nobody has measured inference time on a phone or in a browser. Test it early.
 ## Photo identity for retraining
 
 The consumer is implemented in this repository. The producer change below must be made in the separate `pigeon_finder` app repository before new uploads carry the link automatically; this document does not mean the mobile change is deployed.
-This procedure is not required for the simulator. The SQL migration is manual; no simulator or workflow applies it.
+This procedure is not required for the simulator. This PR does not migrate Supabase or enable automatic acceptance of real user corrections. Linking training photos to installation telemetry requires a separate decision and producer change.
 
-1. Apply [the additive Supabase migration](../infra/supabase/20261212_training_image_links.sql) to the app database. It adds nullable lineage fields to `training_samples` and changes no access policies.
+1. Agree on a photo identity contract and its privacy implications before changing `training_samples`. No database migration is included here.
 2. Make one upright, EXIF-free JPEG before inference. Run inference on those pixels and upload that **same JPEG** to the consented `dataset` bucket. Keep its dimensions unchanged after inference. Compute the lowercase SHA-256 on these final JPEG bytes.
 3. When writing `training_samples`, persist the telemetry's existing `install_id` and `image_id` plus that digest as `image_sha256`. The sample `id` can remain separate. Upload retries reuse the identifiers and digest. Never generate a new `image_id` for a copy of this photo.
 4. Keep the original `object_id` and its normalized box in telemetry; feedback references that same object. Each bird in a group photo has a distinct `object_id`. Include `image_stats.width_px` and `height_px` for the upright JPEG so the resolver can check the coordinate frame.
 5. Check with one real two-bird photo: the downloaded sample resolves to the same `image_id`, its SHA-256 matches, and a correction of the second bird produces the second bird's box. Verify this also after a queued upload retry and a portrait capture.
 
-Existing app databases remain downloadable before migration; missing identifiers remain empty. Historical corrections are retained for repair, using a private verified image-link CSV rather than guessing by date. See [the resolver procedure](../modelling/data/README.md#from-a-correction-to-a-training-crop).
+Existing app databases remain downloadable without producer changes; missing identifiers remain empty. Historical corrections are retained for repair, using a private verified image-link CSV rather than guessing by date. See [the resolver procedure](../modelling/data/README.md#from-a-correction-to-a-training-crop).
 
 ## To do (in the app repository)
 

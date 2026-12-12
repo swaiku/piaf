@@ -13,6 +13,7 @@ class WorkflowValidationTests(unittest.TestCase):
             {"name": "Train and compare", "conclusion": "success"},
             {"name": "Record the API response after the decision", "conclusion": "success"},
             {"name": "Publish, verify inference, restore on failure", "conclusion": "success"},
+            {"name": "Verify the normal API stayed unchanged", "conclusion": "success"},
         ]
 
     def check(self):
@@ -36,6 +37,8 @@ class WorkflowValidationTests(unittest.TestCase):
             (1, "skipped"),
             (1, "failure"),
             (2, "failure"),
+            (3, "skipped"),
+            (3, "failure"),
         ):
             steps = [dict(step) for step in self.steps]
             steps[index]["conclusion"] = conclusion

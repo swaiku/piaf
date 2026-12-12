@@ -105,6 +105,10 @@ def validate_workflow(repository, run, token_file=None, *, details=False):
             "Record the API response after the decision",
             "La preuve et la version servie n’ont pas été validées.",
         ),
+        (
+            "Verify the normal API stayed unchanged",
+            "La stabilité du modèle normal n’a pas été vérifiée.",
+        ),
     ):
         if steps.get(name) != "success":
             raise ValueError(message)

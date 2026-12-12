@@ -1,9 +1,8 @@
 """Resolve stored mobile corrections to consented JPEGs; keep unresolved events for repair.
 
-Reads an API SQLite snapshot without modifying it. Outputs stay in private data/raw/app/.
+Reads an API SQLite snapshot without modifying it. Only approved labels enter data/raw/app/.
 Image links are supplied by the photo inventory or a verified historical link CSV.
-The workflow accepts user-corrected species after identity and consent checks.
-The CLI also supports explicit species approvals bound to the event and JPEG SHA-256.
+Species approvals are bound to the event and JPEG SHA-256.
 """
 
 import argparse
@@ -119,8 +118,8 @@ def verify_feedback_crops(photos, crops):
     }
 
 
-def resolve(events, photos, inventory, links=(), decisions=(), *, accept_user_corrections=False):
-    """Resolve each correction, then accept labels using the requested review policy."""
+def resolve(events, photos, inventory, links=(), decisions=()):
+    """Resolve each correction, then accept explicitly reviewed labels."""
     photos = Path(photos)
     inventory = {row["file"]: row for row in inventory}
     by_image, telemetry, edits = defaultdict(list), defaultdict(list), defaultdict(list)
@@ -227,10 +226,7 @@ def resolve(events, photos, inventory, links=(), decisions=(), *, accept_user_co
             }
             result.update(status="ready_for_review", candidate=candidate)
             decision = approvals.get(feedback["event_id"], {})
-            if accept_user_corrections and not decision:
-                result["status"] = "approved"
-                reviewed.append(candidate)
-            elif decision.get("decision") == "approved":
+            if decision.get("decision") == "approved":
                 if decision.get("image_sha256") != actual_hash:
                     result["status"] = "review_checksum_mismatch"
                 else:
@@ -317,14 +313,11 @@ def main():
     parser.add_argument("--links", type=Path, help="Verified historical image links CSV")
     parser.add_argument("--decisions", type=Path, help="event_id,image_sha256,decision CSV")
     parser.add_argument(
-        "--accept-user-corrections",
-        action="store_true",
-        help="Use identifiable user corrections as species labels after all identity/consent checks",
-    )
-    parser.add_argument(
-        "--require-version", help="Fail unless a correction for this alerted model reaches training"
+        "--report", type=Path, required=True, help="Private report outside the photo dataset"
     )
     args = parser.parse_args()
+    if args.report.resolve().is_relative_to(args.photos.resolve()):
+        parser.error("The resolution report must stay outside the DVC photo dataset")
     with (
         api_snapshot(args.api_container)
         if args.api_container
@@ -336,11 +329,11 @@ def main():
             read_csv(args.photos / "metadata.csv"),
             read_csv(args.links) if args.links else (),
             read_csv(args.decisions) if args.decisions else (),
-            accept_user_corrections=args.accept_user_corrections,
         )
     # Replace, never append: a changed correction or withdrawn consent removes stale training rows.
-    report = args.photos / "feedback_resolution.json"
-    report.write_text(json.dumps(resolutions, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    args.report.write_text(
+        json.dumps(resolutions, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+    )
     with (args.photos / "feedback_review.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, REVIEW_COLUMNS)
         writer.writeheader()
@@ -349,14 +342,6 @@ def main():
     for row in resolutions:
         counts[row["status"]] += 1
     print(json.dumps(dict(counts), sort_keys=True))
-    if args.require_version and not any(
-        row["status"] == "approved" and row["event"]["model_version"] == args.require_version
-        for row in resolutions
-    ):
-        parser.exit(
-            1,
-            f"No correction for model {args.require_version} could be matched to an eligible photo; see feedback_resolution.json\n",
-        )
 
 
 if __name__ == "__main__":

@@ -253,12 +253,12 @@ def build_lot(
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         db.execute("PRAGMA journal_mode=DELETE")
     resolutions, approved = resolve(
-        read_events(output / "events.db"), photos, inventory, accept_user_corrections=True
+        read_events(output / "events.db"), photos, inventory, decisions=decisions
     )
     if len(approved) != total or any(row["status"] != "approved" for row in resolutions):
         raise ValueError("The simulator lot did not resolve every reviewed bird")
     write_csv(photos / "feedback_review.csv", REVIEW_COLUMNS, approved)
-    (photos / "feedback_resolution.json").write_text(
+    (output / "feedback_resolution.json").write_text(
         json.dumps(resolutions, indent=2), encoding="utf-8"
     )
     if originals is None:
@@ -369,7 +369,7 @@ def install_lot(lot, destination, *, version, target, allow_fixtures=False):
         read_events(lot / "events.db"),
         lot / "photos",
         inventory,
-        accept_user_corrections=True,
+        decisions=read_csv(lot / "decisions.csv"),
     )
     if len(approved) != manifest["birds"] or any(r["status"] != "approved" for r in resolutions):
         raise ValueError("Simulator lot has unresolved corrections")
@@ -379,14 +379,11 @@ def install_lot(lot, destination, *, version, target, allow_fixtures=False):
         read_events(lot / "events.db"),
         destination,
         read_csv(destination / "metadata.csv"),
-        accept_user_corrections=True,
+        decisions=read_csv(lot / "decisions.csv"),
     )
     if len(approved) != manifest["birds"] or any(r["status"] != "approved" for r in resolutions):
         raise ValueError("Imported simulator photos did not resolve through the mobile pipeline")
     write_csv(destination / "feedback_review.csv", REVIEW_COLUMNS, approved)
-    (destination / "feedback_resolution.json").write_text(
-        json.dumps(resolutions, indent=2), encoding="utf-8"
-    )
     if manifest["synthetic_images"]:
         (destination / "TEST_ONLY").write_text(
             "Drawn simulator fixtures: never train the bird model.\n"

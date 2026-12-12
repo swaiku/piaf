@@ -212,7 +212,7 @@ docker exec "$container" rm -r -- "$stage"
 
 Ouvre un tunnel avec `gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a --ssh-flag="-L 38501:127.0.0.1:38501"`. Dans le [simulateur de test](http://127.0.0.1:38501/), clique sur **Rejouer les retours P4**. Le résultat affiche les versions créées et l’état de l’alerte pour les deux scénarios. Pour exécuter le même rejeu en terminal sur la VM, utilise `python3 monitoring/alerts/verify_review.py --api-url http://127.0.0.1:28000 --prometheus-url http://127.0.0.1:39090`.
 
-Pour suivre Actions depuis le simulateur sur un dépôt privé, fournis au serveur Streamlit `PIAF_REVIEW_GITHUB_TOKEN` avec un jeton ayant uniquement le droit de lire Actions sur ce dépôt. Le serveur peut aussi lire ce jeton depuis un fichier monté avec `PIAF_REVIEW_GITHUB_TOKEN_FILE`. La carte du scénario à 6/30 actualise l’état du run et affiche l’artefact de la tentative lorsqu’il est disponible.
+Pour suivre Actions depuis le simulateur sur un dépôt privé, fournis au serveur Streamlit `PIAF_REVIEW_GITHUB_TOKEN` avec le droit de lire Actions sur ce dépôt. Le bouton **Simuler un réentraînement** exige aussi le droit de déclencher un workflow (`Actions: write` pour un jeton finement limité). Le serveur peut aussi lire ce jeton depuis un fichier monté avec `PIAF_REVIEW_GITHUB_TOKEN_FILE`. La carte du scénario à 6/30 actualise l’état du run et affiche l’artefact de la tentative lorsqu’il est disponible.
 
 Pour vérifier le déclenchement côté webhook, lis sa base d’envois après la notification Alertmanager. Tu dois retrouver une ligne `test` pour la version `degraded` et aucune pour la version `normal` imprimées par le rejeu.
 

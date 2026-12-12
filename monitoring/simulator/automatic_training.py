@@ -66,7 +66,8 @@ def configure(version, output):
                     api,
                 )
             finally:
-                docker("exec", container, "rm", "-rf", remote)
+                # docker cp preserves root ownership; the API normally runs as UID 10001.
+                docker("exec", "--user", "0", container, "rm", "-rf", remote)
     # Read model files through Docker; the runner need not own the API's private data directory.
     selected = json.loads(docker("exec", container, "cat", f"{simulation}/current.json"))["version"]
     releases = Path(output) / "active-releases"

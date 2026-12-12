@@ -16,6 +16,44 @@ VERSION = "0.0.0-sim-auto-1-1-" + "a" * 32
 
 
 class AutomaticTrainingTests(unittest.TestCase):
+    def test_first_run_cleans_root_owned_staging_after_install_failure(self):
+        pointer = json.dumps({"version": "0.3.1"})
+        manifest = json.dumps(
+            {
+                "files": [
+                    {
+                        "name": "model.tflite",
+                        "url": "https://example.org/api/releases/0.3.1/model.tflite",
+                    }
+                ]
+            }
+        )
+        with TemporaryDirectory() as directory:
+
+            def docker(*args):
+                if args == ("exec", "piaf-api", "cat", "/app/data/releases/current.json"):
+                    return pointer
+                if args[:3] == ("exec", "piaf-api", "cat"):
+                    return manifest
+                if args[0] == "cp" and args[1].startswith("piaf-api:"):
+                    Path(args[2]).mkdir()
+                if args[:3] == ("exec", "piaf-api", "mktemp"):
+                    return "/tmp/piaf-baseline.12345678"
+                if "pigeon_api.release_admin" in args:
+                    raise RuntimeError("installation failed")
+                return ""
+
+            with (
+                patch("automatic_training.docker", side_effect=docker) as calls,
+                patch("automatic_training.subprocess.run", return_value=MagicMock(returncode=1)),
+                self.assertRaisesRegex(RuntimeError, "installation failed"),
+            ):
+                configure(VERSION, directory)
+            self.assertEqual(
+                calls.call_args.args,
+                ("exec", "--user", "0", "piaf-api", "rm", "-rf", "/tmp/piaf-baseline.12345678"),
+            )
+
     def test_vm_configuration_uses_existing_api_and_copies_the_simulation_baseline(self):
         pointer = json.dumps({"version": "0.3.1"})
         manifest = json.dumps(

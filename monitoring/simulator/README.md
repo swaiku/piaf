@@ -37,7 +37,7 @@ configured duration; the saved verification response remains in the history inde
 The history file is dedicated to one simulator server process; do not point it at the API or
 MLflow database. Unrelated schemas are refused. Before upgrading an older history schema, the
 simulator creates a sibling `*.before-simulator-*.bak` SQLite backup; backup failure stops the upgrade.
-The simulator does not require the Supabase migration documented for future mobile uploads.
+The simulator requires no Supabase migration or mobile producer change.
 On the VM, feedback uses the existing API and its key (`PIAF_REVIEW_API_KEY`, or `PIAF_API_KEY`).
 Simulation versions (`0.0.0-review-*` and `0.0.0-sim*`) separate their feedback counts from real
 model versions. The webhook routes them to `target=test`; the workflow refuses `target=cloud`.
@@ -74,7 +74,7 @@ simulator's Grafana link. The regular activity-only stack keeps Grafana on port 
 The **Simuler un réentraînement** button starts `model-iteration.yml` on `develop`,
 with `target=test` and `force=false`. It uses the GitHub token already mounted in
 the VM simulator. GitHub prepares the dataset and trains the student automatically.
-No annotation CSV or GitHub settings change is needed for this scenario.
+No annotation CSV is needed. The mounted token must allow workflow dispatch (`Actions: write` for a fine-grained token). Its historical filename `github_read_token` does not establish its permissions.
 
 The workflow selects 30 distinct iNaturalist training crops with existing species
 labels. It excludes the validation fold, frozen test images and exact crop duplicates
@@ -83,7 +83,7 @@ Six initial predictions deliberately disagree with the existing species labels.
 `training_lot.py` sends the linked telemetry and feedback through the real API handlers
 in a local API instance. A local storage server supplies the same sample fields and JPEG
 download endpoints as Supabase. Installation runs `download_app_photos.sync`, then resolves
-the imported corrections with the same identity and consent checks as the real workflow.
+the imported corrections with the shared identity and consent checks and explicit approvals derived from the known source labels.
 `simulation-source.json` records the original crop names and SHA-256 hashes.
 These are reused training images. This scenario exercises actual retraining and
 publication checks, and provides no evidence of improvement from new mobile corrections.
@@ -110,13 +110,9 @@ To run the test after deployment completes:
 GitHub prepares the photos, trains, compares the candidate and applies the existing
 promotion criteria. The simulator checks the executed steps and the evidence artifact
 before displaying success. A rejected candidate can complete the test with the
-previous model still served. Test iterations run sequentially to protect their shared baseline.
+previous model still served. All model iterations run sequentially to protect the runner workspace and mutable DVC lock. Simulation inputs are content-addressed in the existing private DVC remote so the GPU worker can retrieve them; this does not publish a cloud release. Each checkout starts from the committed lock. Synthetic installation IDs belong only to the simulation; raw resolution reports are excluded from the imported photo dataset.
 
-The cloud workflow refreshes the consent inventory from Supabase, makes a consistent SQLite
-backup of the existing API's events and resolves user corrections automatically. A correction
-supplies the human species label. Its photo, bird, checksum, dimensions, consent and latest edit
-must all match. An alert-triggered run fails before training if no correction for the alerted
-model can be resolved. The weekly run can still train on other eligible photos.
+This PR leaves real cloud corrections under explicit review. It includes no Supabase migration and does not automatically import API events into cloud training.
 
 For both input sources, `label_app_photos` checks that every eligible correction keeps its
 species, photo ID, bird ID and JPEG checksum in crop metadata. Its report records
@@ -161,3 +157,13 @@ with the lot; replay retries do not duplicate events.
 ```sh
 uv run --project monitoring/simulator --frozen --python 3.12 python -m unittest discover -s monitoring/simulator -v
 ```
+
+## First complete run: acceptance evidence
+
+Before merging, deploy the matching API and Caddy routes; the automatic deployment updates only the simulator. Verify `/simulation/models/latest?app_version=0.3.0` internally and through the public API. The first run initializes a simulation baseline from the normal release when absent. Preserve the existing mounted token path via `PIAF_REVIEW_GITHUB_TOKEN_PATH` when using `deploy-p4.sh`.
+
+Run the button with `target=test`, `force=false`. Keep the workflow attempt and download its `model-evidence-*` artifact. Check `simulation-source.json`, `simulator-lot.json`, `app-data.json`, `student-training.json`, the DVC locks and checkpoint evidence. The default lot has 30 approved birds, including 6 deliberately wrong initial predictions: all 30 approved labels must reach the crops and student, not merely the six disagreements. A skipped training step is not a complete test.
+
+The workflow records `normal-api-before.json` and `normal-api-after.json` and fails if the normal release manifest changes, including artifact digests. It also checks isolation after training/publication errors when the initial receipt exists. This proves manifest stability at the sampled times, not absence of transient changes or external concurrent deployments. A promotion refusal is a valid outcome only when training, comparison and preservation of the simulation baseline are verified. A first-run initialization failure must fail the run.
+
+The evidence proves data plumbing and execution. It does not establish model improvement or the real mobile upload contract. Those require a consented phone trial and an independent evaluation with and without new corrections.
