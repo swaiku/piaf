@@ -3,7 +3,7 @@
 import argparse
 import gzip
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from itertools import groupby, pairwise
 from os import environ
@@ -28,10 +28,12 @@ class HistorySettings:
     hours: int = MAX_HISTORY_HOURS
     average_gap_minutes: int = 300
     gap_variation: float = 0.3
-    model: Config = Config(
-        average_latency_ms=180,
-        average_abstention_threshold=0.72,
-        feedback_rate=0,
+    model: Config = field(
+        default_factory=lambda: Config(
+            average_latency_ms=180,
+            average_abstention_threshold=0.72,
+            feedback_rate=0,
+        )
     )
 
     def __post_init__(self):
@@ -126,7 +128,9 @@ def write_batch(session, batch, instance):
         raise RuntimeError(f"Prometheus ({response.status_code}) · {response.text.strip()}")
 
 
-def load_demo_history(settings: HistorySettings = HistorySettings(), *, progress=None):
+def load_demo_history(settings: HistorySettings | None = None, *, progress=None):
+    if settings is None:
+        settings = HistorySettings()
     if progress:
         progress("Génération de l’activité", 5)
     end_seconds = int(datetime.now(UTC).timestamp()) // SAMPLE_INTERVAL * SAMPLE_INTERVAL
