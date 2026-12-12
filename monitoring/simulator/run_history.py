@@ -5,6 +5,24 @@ import sqlite3
 from contextlib import closing, contextmanager
 from dataclasses import asdict
 from pathlib import Path
+from uuid import uuid4
+
+LEGACY_COLUMNS = {
+    "replays": {"id", "finished_at", "passed", "output"},
+    "activity_runs": {"id", "finished_at", "simulation", "settings", "verification", "error"},
+}
+
+
+def history_schema(db):
+    tables = {row[0] for row in db.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+    )}
+    if tables - LEGACY_COLUMNS.keys():
+        raise ValueError("Le fichier SQLite choisi n’est pas un historique du simulateur.")
+    schema = {table: {row[1] for row in db.execute(f"PRAGMA table_info({table})")} for table in tables}
+    if any(not LEGACY_COLUMNS[table] <= columns for table, columns in schema.items()):
+        raise ValueError("Schéma d’historique incompatible : aucune modification effectuée.")
+    return schema
 
 
 @contextmanager
@@ -12,11 +30,22 @@ def connect(database):
     Path(database).parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(database, timeout=10)) as db, db:
         db.row_factory = sqlite3.Row
+        history_schema(db)
         yield db
 
 
 def initialize(database):
     with connect(database) as db:
+        schema = history_schema(db)
+        required = {"status", "stage", "progress", "parameters", "verification"}
+        if schema and any(not required <= schema.get(table, set()) for table in LEGACY_COLUMNS):
+            backup = Path(f"{database}.before-simulator-{uuid4().hex}.bak")
+            try:
+                with closing(sqlite3.connect(backup)) as target:
+                    db.backup(target)
+            except Exception:
+                backup.unlink(missing_ok=True)
+                raise
         db.execute("BEGIN IMMEDIATE")
         db.execute(
             "CREATE TABLE IF NOT EXISTS replays (id INTEGER PRIMARY KEY, "

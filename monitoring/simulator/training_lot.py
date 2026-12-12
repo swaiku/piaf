@@ -54,6 +54,8 @@ def write_csv(path, columns, rows):
 def source_photos(directory, review):
     """Validate all supplied human-reviewed boxes before creating any output."""
     directory = Path(directory).resolve()
+    if (directory / "TEST_ONLY").exists():
+        raise ValueError("Drawn fixtures cannot be supplied as reviewed real JPEGs")
     groups = defaultdict(list)
     for row in read_csv(review):
         relative = Path(row["file"])
@@ -273,6 +275,15 @@ def install_lot(lot, destination, *, version, target, allow_fixtures=False):
         if not path.is_relative_to(lot.resolve()) or digest(path) != expected:
             raise ValueError(f"Simulator lot file has changed: {name}")
     inventory = read_csv(lot / "photos/metadata.csv")
+    for row in inventory:
+        name = row["file"]
+        path = (lot / "photos" / name).resolve()
+        if (
+            not name or "/" in name or "\\" in name
+            or not path.is_relative_to((lot / "photos").resolve())
+            or not path.is_file()
+        ):
+            raise ValueError("Inventory photo must be a file inside the lot photo directory")
     resolutions, approved = resolve(
         read_events(lot / "events.db"),
         lot / "photos",

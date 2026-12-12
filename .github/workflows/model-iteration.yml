@@ -101,7 +101,7 @@ jobs:
           cd modelling
           uv sync --frozen --extra "$PIAF_TORCH_EXTRA"
           uv run --no-sync dvc pull data/raw/app outputs/detector/best.pt outputs/detector/model.json outputs/teacher
-          if [[ -n "$SUPABASE_URL" ]]; then
+          if [[ -n "$SUPABASE_URL" && "$OBSERVED_VERSION" != 0.0.0-sim-training-* ]]; then
             uv run --no-sync dvc repro --force --single-item download_app_photos
             uv run --no-sync dvc push download_app_photos
           fi

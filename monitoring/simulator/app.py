@@ -17,7 +17,6 @@ from review_runs import alertmanager_connected, test_runs, validate_workflow
 from run_history import (
     SimulationBusyError,
     activities,
-    initialize,
     replays,
     save_verification,
 )
@@ -310,7 +309,6 @@ def show_replays(database):
 st.set_page_config(page_title="Simulateur PIAF")
 st.markdown("<style>.block-container { padding-top: 2rem; }</style>", unsafe_allow_html=True)
 st.title("Simulateur PIAF")
-initialize(DATABASE)
 
 
 def job_signature(job):

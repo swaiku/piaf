@@ -34,6 +34,10 @@ unfinished jobs as interrupted instead of silently leaving them running or resen
 persistent volume. Existing feedback records are migrated without deletion. New runs are appended;
 older results are no longer pruned to the latest two. Prometheus retains its own metrics for its
 configured duration; the saved verification response remains in the history independently.
+The history file is dedicated to one simulator server process; do not point it at the API or
+MLflow database. Unrelated schemas are refused. Before upgrading an older history schema, the
+simulator creates a sibling `*.before-simulator-*.bak` SQLite backup; backup failure stops the upgrade.
+The simulator does not require the Supabase migration documented for future mobile uploads.
 
 Workflow results refresh automatically. A green workflow is insufficient: the simulator checks the exact
 run attempt, executed training/comparison, successful evidence and served-version verification,

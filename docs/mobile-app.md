@@ -22,6 +22,7 @@ Nobody has measured inference time on a phone or in a browser. Test it early.
 ## Photo identity for retraining
 
 The consumer is implemented in this repository. The producer change below must be made in the separate `pigeon_finder` app repository before new uploads carry the link automatically; this document does not mean the mobile change is deployed.
+This procedure is not required for the simulator. The SQL migration is manual; no simulator or workflow applies it.
 
 1. Apply [the additive Supabase migration](../infra/supabase/20261212_training_image_links.sql) to the app database. It adds nullable lineage fields to `training_samples` and changes no access policies.
 2. Make one upright, EXIF-free JPEG before inference. Run inference on those pixels and upload that **same JPEG** to the consented `dataset` bucket. Keep its dimensions unchanged after inference. Compute the lowercase SHA-256 on these final JPEG bytes.

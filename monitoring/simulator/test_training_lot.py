@@ -11,7 +11,15 @@ from tempfile import TemporaryDirectory
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from training_lot import build_lot, install_lot, read_csv, read_events, resolve, source_photos
+from training_lot import (
+    build_lot,
+    digest,
+    install_lot,
+    read_csv,
+    read_events,
+    resolve,
+    source_photos,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "monitoring/alerts"))
@@ -20,6 +28,30 @@ from pigeon_api.app import create_app
 
 
 class TrainingLotTests(unittest.TestCase):
+    def test_inventory_cannot_copy_files_outside_the_destination(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            lot = root / "lot"
+            manifest = build_lot(lot, version="0.0.0-sim-training-test")
+            inventory = lot / "photos/metadata.csv"
+            inventory.write_text(inventory.read_text() + "../outside.jpg,,,,,,,,\n")
+            manifest["files"]["photos/metadata.csv"] = digest(inventory)
+            (lot / "lot.json").write_text(json.dumps(manifest))
+            outside = root / "outside.jpg"
+            outside.write_bytes(b"keep")
+            with self.assertRaisesRegex(ValueError, "Inventory photo"):
+                install_lot(lot, root / "out", version=manifest["model_version"],
+                            target="test", allow_fixtures=True)
+            self.assertFalse((root / "out").exists())
+            self.assertEqual(outside.read_bytes(), b"keep")
+
+    def test_fixture_source_cannot_lose_its_test_only_marker(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "TEST_ONLY").touch()
+            with self.assertRaisesRegex(ValueError, "Drawn fixtures"):
+                source_photos(root, root / "unused.csv")
+
     def test_simulated_phone_reaches_real_api_metrics_and_resolved_bird_boxes(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
