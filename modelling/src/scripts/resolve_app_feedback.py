@@ -2,7 +2,8 @@
 
 Reads an API SQLite snapshot without modifying it. Outputs stay in private data/raw/app/.
 Image links are supplied by the photo inventory or a verified historical link CSV.
-Species approval is explicit and bound to both the event ID and JPEG SHA-256.
+The workflow accepts user-corrected species after identity and consent checks.
+The CLI also supports explicit species approvals bound to the event and JPEG SHA-256.
 """
 
 import argparse
@@ -11,10 +12,12 @@ import hashlib
 import json
 import math
 import sqlite3
+import subprocess
 from collections import defaultdict
-from contextlib import closing
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from PIL import Image
 
@@ -81,8 +84,43 @@ def timestamp(event):
     return value
 
 
-def resolve(events, photos, inventory, links=(), decisions=()):
-    """Return every correction's resolution and the explicitly approved training rows."""
+def verify_feedback_crops(photos, crops):
+    """Check that eligible corrected birds keep their identity and species in training."""
+    photos, crops = Path(photos), Path(crops)
+    inventory = {row["file"]: row for row in read_csv(photos / "metadata.csv")}
+    expected = {}
+    for row in training_reviews(photos):
+        photo = inventory.get(row["file"])
+        if photo and photo["label_source"] == "user" and int(photo["pigeon_count"]) > 0:
+            expected[row["event_id"]] = row
+    metadata = read_csv(crops / "metadata.csv")
+    seen = set()
+    for row in metadata:
+        event_id = row.get("event_id", "")
+        if not event_id:
+            continue
+        reviewed = expected.get(event_id)
+        if (
+            reviewed is None
+            or event_id in seen
+            or row["reviewed"].lower() not in {"true", "1"}
+            or any(
+                row[key] != reviewed[key]
+                for key in ("file", "label", "image_id", "object_id", "image_sha256")
+            )
+        ):
+            raise ValueError(f"Training crop differs from its reviewed correction: {event_id}")
+        seen.add(event_id)
+    if seen != expected.keys():
+        raise ValueError("An eligible reviewed correction is missing from the training crops")
+    return {
+        "feedback_crops_verified": len(seen),
+        "crop_metadata_sha256": hashlib.sha256((crops / "metadata.csv").read_bytes()).hexdigest(),
+    }
+
+
+def resolve(events, photos, inventory, links=(), decisions=(), *, accept_user_corrections=False):
+    """Resolve each correction, then accept labels using the requested review policy."""
     photos = Path(photos)
     inventory = {row["file"]: row for row in inventory}
     by_image, telemetry, edits = defaultdict(list), defaultdict(list), defaultdict(list)
@@ -189,7 +227,10 @@ def resolve(events, photos, inventory, links=(), decisions=()):
             }
             result.update(status="ready_for_review", candidate=candidate)
             decision = approvals.get(feedback["event_id"], {})
-            if decision.get("decision") == "approved":
+            if accept_user_corrections and not decision:
+                result["status"] = "approved"
+                reviewed.append(candidate)
+            elif decision.get("decision") == "approved":
                 if decision.get("image_sha256") != actual_hash:
                     result["status"] = "review_checksum_mismatch"
                 else:
@@ -218,20 +259,85 @@ def resolve(events, photos, inventory, links=(), decisions=()):
     return sorted(resolutions, key=lambda r: r["event"]["event_id"]), reviewed
 
 
+@contextmanager
+def api_snapshot(container):
+    """Use SQLite backup inside the existing API, then read a private temporary copy."""
+    python = "/app/pigeon-api/.venv/bin/python"
+    backup = """
+import os, sqlite3, tempfile
+from contextlib import closing
+from pathlib import Path
+descriptor, name = tempfile.mkstemp(prefix='piaf-feedback-', suffix='.db')
+os.close(descriptor)
+try:
+    source = Path(os.environ.get('PIAF_DB_PATH', '/app/data/events.db')).resolve()
+    with closing(sqlite3.connect(source.as_uri() + '?mode=ro', uri=True)) as original:
+        with closing(sqlite3.connect(name)) as snapshot:
+            original.backup(snapshot)
+except BaseException:
+    Path(name).unlink(missing_ok=True)
+    raise
+print(name)
+"""
+    remote = subprocess.check_output(
+        ["docker", "exec", container, python, "-c", backup], text=True
+    ).strip()
+    try:
+        with TemporaryDirectory(prefix="piaf-feedback-") as temporary:
+            database = Path(temporary) / "events.db"
+            subprocess.run(
+                ["docker", "cp", f"{container}:{remote}", str(database)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
+            yield database
+    finally:
+        subprocess.run(
+            [
+                "docker",
+                "exec",
+                container,
+                python,
+                "-c",
+                "from pathlib import Path; import sys; Path(sys.argv[1]).unlink()",
+                remote,
+            ],
+            check=True,
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", type=Path, required=True, help="Private API SQLite snapshot")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--database", type=Path, help="Private API SQLite snapshot")
+    source.add_argument(
+        "--api-container", help="Existing API container to snapshot using SQLite backup"
+    )
     parser.add_argument("--photos", type=Path, default=ROOT / "data/raw/app")
     parser.add_argument("--links", type=Path, help="Verified historical image links CSV")
     parser.add_argument("--decisions", type=Path, help="event_id,image_sha256,decision CSV")
-    args = parser.parse_args()
-    resolutions, reviewed = resolve(
-        read_events(args.database),
-        args.photos,
-        read_csv(args.photos / "metadata.csv"),
-        read_csv(args.links) if args.links else (),
-        read_csv(args.decisions) if args.decisions else (),
+    parser.add_argument(
+        "--accept-user-corrections",
+        action="store_true",
+        help="Use identifiable user corrections as species labels after all identity/consent checks",
     )
+    parser.add_argument(
+        "--require-version", help="Fail unless a correction for this alerted model reaches training"
+    )
+    args = parser.parse_args()
+    with (
+        api_snapshot(args.api_container)
+        if args.api_container
+        else nullcontext(args.database) as database
+    ):
+        resolutions, reviewed = resolve(
+            read_events(database),
+            args.photos,
+            read_csv(args.photos / "metadata.csv"),
+            read_csv(args.links) if args.links else (),
+            read_csv(args.decisions) if args.decisions else (),
+            accept_user_corrections=args.accept_user_corrections,
+        )
     # Replace, never append: a changed correction or withdrawn consent removes stale training rows.
     report = args.photos / "feedback_resolution.json"
     report.write_text(json.dumps(resolutions, indent=2, allow_nan=False) + "\n", encoding="utf-8")
@@ -243,6 +349,14 @@ def main():
     for row in resolutions:
         counts[row["status"]] += 1
     print(json.dumps(dict(counts), sort_keys=True))
+    if args.require_version and not any(
+        row["status"] == "approved" and row["event"]["model_version"] == args.require_version
+        for row in resolutions
+    ):
+        parser.exit(
+            1,
+            f"No correction for model {args.require_version} could be matched to an eligible photo; see feedback_resolution.json\n",
+        )
 
 
 if __name__ == "__main__":

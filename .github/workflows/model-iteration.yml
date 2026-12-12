@@ -93,6 +93,7 @@ jobs:
           fi
           : "${PIAF_API:?}" "${PIAF_RELEASES:?}" "${PIAF_STATE:?}" "${PIAF_IMAGE:?}"
           if [[ "$PIAF_TARGET" == cloud ]]; then
+            : "${SUPABASE_URL:?Fresh consent inventory requires SUPABASE_URL}" "${SUPABASE_SERVICE_ROLE_KEY:?Fresh consent inventory requires SUPABASE_SERVICE_ROLE_KEY}"
             : "${PIAF_RELEASE_BUCKET:?}"
             pointer=$(cat "$PIAF_RELEASES/current.json")
           else
@@ -124,6 +125,16 @@ jobs:
           uv run --no-sync dvc pull data/raw/app outputs/detector/best.pt outputs/detector/model.json outputs/teacher
           if [[ -n "$SUPABASE_URL" && "$OBSERVED_VERSION" != 0.0.0-sim-training-* && "$OBSERVED_VERSION" != 0.0.0-sim-auto-* ]]; then
             uv run --no-sync dvc repro --force --single-item download_app_photos
+            uv run --no-sync dvc push download_app_photos
+          fi
+          if [[ "$PIAF_TARGET" == cloud ]]; then
+            review_options=(--accept-user-corrections)
+            if [[ "$OBSERVED_VERSION" != weekly-* && "$PIAF_FORCE" != true ]]; then
+              review_options+=(--require-version "$OBSERVED_VERSION")
+            fi
+            uv run --no-sync python src/scripts/resolve_app_feedback.py \
+              --api-container piaf-api "${review_options[@]}"
+            uv run --no-sync dvc commit --force download_app_photos
             uv run --no-sync dvc push download_app_photos
           fi
           if [[ "$OBSERVED_VERSION" == 0.0.0-sim-training-* || "$OBSERVED_VERSION" == 0.0.0-sim-auto-* ]]; then

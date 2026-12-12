@@ -7,6 +7,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -28,6 +29,67 @@ from pigeon_api.app import create_app
 
 
 class TrainingLotTests(unittest.TestCase):
+    def test_lot_uses_the_real_photo_importer_and_retains_feedback_identity(self):
+        from download_app_photos import sync
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            version = "0.0.0-sim-training-import"
+            build_lot(root / "lot", version=version)
+            with patch("download_app_photos.sync", wraps=sync) as importer:
+                install_lot(
+                    root / "lot",
+                    root / "imported",
+                    version=version,
+                    target="test",
+                    allow_fixtures=True,
+                )
+            importer.assert_called_once()
+            original = read_csv(root / "lot/photos/metadata.csv")
+            imported = read_csv(root / "imported/metadata.csv")
+            self.assertEqual(original, imported)
+            for row in imported:
+                self.assertEqual(digest(root / "imported" / row["file"]), row["image_sha256"])
+            self.assertEqual(
+                read_csv(root / "lot/photos/feedback_review.csv"),
+                read_csv(root / "imported/feedback_review.csv"),
+            )
+
+    def test_training_proof_rejects_a_wrong_species_or_wrong_bird_even_with_the_same_count(self):
+        from resolve_app_feedback import verify_feedback_crops
+
+        from training_lot import write_csv
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            version = "0.0.0-sim-training-crop-proof"
+            build_lot(root / "lot", version=version)
+            photos = root / "lot/photos"
+            crops = root / "crops"
+            crops.mkdir()
+            reviewed = read_csv(photos / "feedback_review.csv")
+            rows = [
+                {**row, "reviewed": "True", "crop": f"{index}.jpg"}
+                for index, row in enumerate(reviewed)
+            ]
+            columns = list(rows[0])
+            write_csv(crops / "metadata.csv", columns, rows)
+            self.assertEqual(verify_feedback_crops(photos, crops)["feedback_crops_verified"], 30)
+            for key, value in (
+                ("label", "other"),
+                ("object_id", "another-bird"),
+                ("image_id", "another-photo"),
+                ("reviewed", "False"),
+            ):
+                with self.subTest(field=key):
+                    changed = [{**rows[0], key: value}, *rows[1:]]
+                    write_csv(crops / "metadata.csv", columns, changed)
+                    with self.assertRaisesRegex(ValueError, "differs from its reviewed correction"):
+                        verify_feedback_crops(photos, crops)
+            write_csv(crops / "metadata.csv", columns, rows[1:])
+            with self.assertRaisesRegex(ValueError, "missing from the training crops"):
+                verify_feedback_crops(photos, crops)
+
     def test_source_inventory_controls_which_reviewed_photos_can_enter_a_lot(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

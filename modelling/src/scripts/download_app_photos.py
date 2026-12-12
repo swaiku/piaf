@@ -18,7 +18,6 @@ import sys
 from pathlib import Path
 
 import requests
-from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "data" / "raw" / "app"
@@ -102,6 +101,8 @@ def sync(session, url, out_dir):
 
 
 def main():
+    from dotenv import load_dotenv
+
     load_dotenv(ROOT / ".env")
     url = os.environ.get("SUPABASE_URL", "").rstrip("/")
     key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")

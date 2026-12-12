@@ -80,7 +80,10 @@ The workflow selects 30 distinct iNaturalist training crops with existing specie
 labels. It excludes the validation fold, frozen test images and exact crop duplicates
 of held-out images. Each crop becomes a simulated photo with a full-image bird box.
 Six initial predictions deliberately disagree with the existing species labels.
-`training_lot.py` creates the linked telemetry, feedback and approvals automatically.
+`training_lot.py` sends the linked telemetry and feedback through the real API handlers
+in a local API instance. A local storage server supplies the same sample fields and JPEG
+download endpoints as Supabase. Installation runs `download_app_photos.sync`, then resolves
+the imported corrections with the same identity and consent checks as the real workflow.
 `simulation-source.json` records the original crop names and SHA-256 hashes.
 These are reused training images. This scenario exercises actual retraining and
 publication checks, and provides no evidence of improvement from new mobile corrections.
@@ -108,6 +111,22 @@ GitHub prepares the photos, trains, compares the candidate and applies the exist
 promotion criteria. The simulator checks the executed steps and the evidence artifact
 before displaying success. A rejected candidate can complete the test with the
 previous model still served. Test iterations run sequentially to protect their shared baseline.
+
+The cloud workflow refreshes the consent inventory from Supabase, makes a consistent SQLite
+backup of the existing API's events and resolves user corrections automatically. A correction
+supplies the human species label. Its photo, bird, checksum, dimensions, consent and latest edit
+must all match. An alert-triggered run fails before training if no correction for the alerted
+model can be resolved. The weekly run can still train on other eligible photos.
+
+For both input sources, `label_app_photos` checks that every eligible correction keeps its
+species, photo ID, bird ID and JPEG checksum in crop metadata. Its report records
+`feedback_crops_verified`. The simulation evidence requires this count to match the lot's bird
+count, alongside the existing DVC input, student training count and served-version checks.
+
+A successful simulation establishes that the shared server pipeline handles these input
+contracts. A phone-to-Supabase trial is still needed to establish that the separate app sends
+the expected JPEG, identifiers, checksum and upright dimensions. The producer requirements
+are listed in [mobile photo identity](../../docs/mobile-app.md#photo-identity-for-retraining).
 
 ## Configure a consented photo lot
 

@@ -87,6 +87,13 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
             n_train_app == app["crops_kept"] == student["n_train_app"],
             "The student's training crop count differs from the app dataset report",
         )
+        simulator_lot = folder / "simulator-lot.json"
+        if simulator_lot.exists():
+            lot = read(simulator_lot)
+            require(
+                app.get("feedback_crops_verified") == lot["birds"],
+                "The simulated corrections did not all reach verified training crops",
+            )
     settings = trained["params"]["params.yaml"]
 
     def at_commit(path):

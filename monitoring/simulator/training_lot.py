@@ -15,8 +15,11 @@ import sys
 from collections import defaultdict
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from os import environ
 from pathlib import Path
+from threading import Thread
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 from uuid import NAMESPACE_URL, uuid5
 
@@ -233,18 +236,24 @@ def build_lot(
             json.dumps({"events": events}, indent=2), encoding="utf-8"
         )
     # Use the same reconciliation code as the API, including offline feedback-first delivery.
-    from pigeon_api.store import Store
+    from fastapi.testclient import TestClient
+    from pigeon_api.app import create_app
 
-    store = Store(output / "events.db")
-    store.initialize()
-    store.ingest("feedback", feedback)
-    store.ingest("telemetry", telemetry)
+    app = create_app(db_path=output / "events.db", api_key="simulation-import")
+    with TestClient(app) as client:
+        for kind, events in (("feedback", feedback), ("telemetry", telemetry)):
+            response = client.post(
+                f"/{kind}", json={"events": events}, headers={"X-API-Key": "simulation-import"}
+            )
+            response.raise_for_status()
+            if any(row["status"] != "accepted" for row in response.json()["results"]):
+                raise ValueError("The API rejected a simulated event")
     # Export a closed, self-contained snapshot: no volatile WAL/shared-memory files in the ZIP.
-    with closing(sqlite3.connect(store.path)) as db:
+    with closing(sqlite3.connect(app.state.store.path)) as db:
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         db.execute("PRAGMA journal_mode=DELETE")
     resolutions, approved = resolve(
-        read_events(output / "events.db"), photos, inventory, decisions=decisions
+        read_events(output / "events.db"), photos, inventory, accept_user_corrections=True
     )
     if len(approved) != total or any(row["status"] != "approved" for row in resolutions):
         raise ValueError("The simulator lot did not resolve every reviewed bird")
@@ -274,6 +283,60 @@ def build_lot(
     }
     (output / "lot.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
+
+
+def import_photos(lot, destination, inventory):
+    """Serve the simulated storage locally, then run the real Supabase photo importer."""
+    import requests
+    from download_app_photos import sync
+
+    samples = [
+        {
+            "id": Path(row["file"]).stem,
+            "dataset_path": row["file"],
+            **{key: row[key] for key in PHOTO_COLUMNS if key != "file"},
+        }
+        for row in inventory
+    ]
+    files = {row["file"]: lot / "photos" / row["file"] for row in inventory}
+
+    class Storage(BaseHTTPRequestHandler):
+        def do_GET(self):
+            url = urlsplit(self.path)
+            if url.path == "/rest/v1/training_samples":
+                query = parse_qs(url.query)
+                offset, limit = int(query["offset"][0]), int(query["limit"][0])
+                content = json.dumps(samples[offset : offset + limit]).encode()
+                content_type = "application/json"
+            elif url.path.startswith("/storage/v1/object/dataset/"):
+                filename = url.path.removeprefix("/storage/v1/object/dataset/")
+                if filename not in files:
+                    self.send_error(404)
+                    return
+                content = files[filename].read_bytes()
+                content_type = "image/jpeg"
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+        def log_message(self, *_):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Storage) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            with requests.Session() as session:
+                session.trust_env = False
+                sync(session, f"http://127.0.0.1:{server.server_port}", destination)
+        finally:
+            server.shutdown()
+            worker.join()
 
 
 def install_lot(lot, destination, *, version, target, allow_fixtures=False):
@@ -306,14 +369,20 @@ def install_lot(lot, destination, *, version, target, allow_fixtures=False):
         read_events(lot / "events.db"),
         lot / "photos",
         inventory,
-        decisions=read_csv(lot / "decisions.csv"),
+        accept_user_corrections=True,
     )
     if len(approved) != manifest["birds"] or any(r["status"] != "approved" for r in resolutions):
         raise ValueError("Simulator lot has unresolved corrections")
     destination.mkdir(parents=True, exist_ok=False)
-    for row in inventory:
-        shutil.copyfile(lot / "photos" / row["file"], destination / row["file"])
-    write_csv(destination / "metadata.csv", PHOTO_COLUMNS, inventory)
+    import_photos(lot, destination, inventory)
+    resolutions, approved = resolve(
+        read_events(lot / "events.db"),
+        destination,
+        read_csv(destination / "metadata.csv"),
+        accept_user_corrections=True,
+    )
+    if len(approved) != manifest["birds"] or any(r["status"] != "approved" for r in resolutions):
+        raise ValueError("Imported simulator photos did not resolve through the mobile pipeline")
     write_csv(destination / "feedback_review.csv", REVIEW_COLUMNS, approved)
     (destination / "feedback_resolution.json").write_text(
         json.dumps(resolutions, indent=2), encoding="utf-8"

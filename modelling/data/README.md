@@ -56,13 +56,15 @@ install_id,image_id,file,image_sha256
 
 Use the original app/storage records to establish the link; a similar timestamp or a visually similar bird is not proof. `file` is the downloaded `<sample id>.jpg`; `image_sha256` is the lowercase SHA-256 of its exact bytes. Pass `--links /private/historical-links.csv` when resolving. Rerun against the same snapshot after repairing a link: the original correction becomes available without reentering it. If the original records cannot identify the JPEG, the correction remains pending until that evidence is recovered.
 
-The species still needs review. Inspect each `ready_for_review` candidate's actual JPEG and bird box. Record the decision in a private CSV, binding it to the event and the checked JPEG:
+The model iteration workflow accepts the species corrected by the user after the resolver checks the photo identity, bird identity, JPEG checksum, image dimensions, consent and latest correction. It refreshes the Supabase inventory and reads a consistent backup of the existing API's SQLite database automatically. An alert-triggered run stops before training if none of the alerted model's corrections can be resolved. The simulator exercises the same importer and resolver policy using generated input records.
+
+The standalone CLI keeps explicit review as its default. Inspect each `ready_for_review` candidate's actual JPEG and bird box. Record the decision in a private CSV, binding it to the event and the checked JPEG:
 
 ```csv
 event_id,image_sha256,decision
 ```
 
-`decision` is `approved` or `pending`. Run again with `--decisions /private/feedback-decisions.csv` (and `--links` when needed). This replaces `raw/app/feedback_review.csv` with the currently approved, resolvable corrections. A changed hash, conflicting labels or a newer unapproved edit cannot reuse an old approval. Keep passing the decisions file on each refresh; omitting it produces no approved feedback rows. Use a fresh snapshot and rerun the resolver before preparing each training lot.
+`decision` is `approved` or `pending`. Run again with `--decisions /private/feedback-decisions.csv` (and `--links` when needed). This replaces `raw/app/feedback_review.csv` with the currently approved, resolvable corrections. A changed hash, conflicting labels or a newer unapproved edit cannot reuse an old approval. Keep passing the decisions file on each refresh. The standalone CLI can use the workflow's policy with `--accept-user-corrections`; explicit `pending` decisions still prevent acceptance. Use a fresh snapshot and rerun the resolver before preparing each training lot.
 
 `label_app_photos` automatically reads this generated review alongside the existing `curation/app_species_review.csv`. It rechecks the JPEG hashes before creating crops. Crop metadata carries `event_id`, `image_id`, `object_id` and `image_sha256` for feedback-derived crops. The downloaded inventory remains the authority for consent and moderation: a historical link cannot restore a removed photo. DVC tracks the generated files under the private `raw/app/` output, and reruns labelling when that data changes. Do not commit event snapshots, link files, decisions or generated feedback reports to Git.
 

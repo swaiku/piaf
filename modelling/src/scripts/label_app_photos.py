@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).parent))
 from crop_species import best_bird, pick_device, square_crop
-from resolve_app_feedback import training_reviews
+from resolve_app_feedback import training_reviews, verify_feedback_crops
 
 from utils.species import CLASSES
 
@@ -168,6 +168,7 @@ def main():
         # a typo, a withdrawn consent or a moderated photo: the review row trains nothing
         "reviewed_photos_unused": len(reviewed.keys() - set(meta["file"])),
         "crops_per_class": {c: int((crops["label"] == c).sum()) for c in CLASSES},
+        **verify_feedback_crops(RAW_DIR, OUT_DIR),
     }
     METRICS_JSON.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))

@@ -2,6 +2,7 @@ import copy
 import csv
 import hashlib
 import json
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
-from resolve_app_feedback import read_events, resolve, training_reviews
+from resolve_app_feedback import api_snapshot, read_events, resolve, training_reviews
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts/examples"
 
@@ -48,6 +49,68 @@ def test_recovers_exact_bird_and_preserves_species_review(tmp_path, batch):
     assert report[0]["status"] == "approved"
     assert rows[0]["label"] == "collared_dove"
     assert rows[0]["object_id"] == batch[1]["object_id"]
+
+
+def test_identified_user_correction_can_train_without_a_second_manual_review(tmp_path, batch):
+    report, rows = run(tmp_path, batch, accept_user_corrections=True)
+    assert report[0]["status"] == "approved"
+    assert rows[0]["label"] == "collared_dove"
+    pending = {**batch[3], "decision": "pending"}
+    report, rows = run(tmp_path, batch, decisions=[pending], accept_user_corrections=True)
+    assert report[0]["status"] == "ready_for_review"
+    assert not rows
+
+
+@pytest.mark.parametrize(
+    "field,value,status",
+    [
+        ("image_id", "", "pending_image_link"),
+        ("image_sha256", "0" * 64, "image_checksum_mismatch"),
+        ("label_source", "moderation", "photo_unavailable"),
+    ],
+)
+def test_automatic_acceptance_keeps_photo_identity_and_consent_checks(
+    tmp_path, batch, field, value, status
+):
+    batch[2][0][field] = value
+    report, rows = run(tmp_path, batch, accept_user_corrections=True)
+    assert report[0]["status"] == status
+    assert not rows
+
+
+def test_api_snapshot_includes_uncheckpointed_wal_events_and_removes_temporary_files(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "live.db"
+    original_run = subprocess.run
+    monkeypatch.setenv("PIAF_DB_PATH", str(source))
+
+    def backup(command, **kwargs):
+        result = original_run(
+            [sys.executable, "-c", command[5]], capture_output=True, text=True, check=True
+        )
+        return result.stdout
+
+    def docker(command, **kwargs):
+        if command[1] == "cp":
+            remote = command[2].split(":", 1)[1]
+            shutil.copyfile(remote, command[3])
+        else:
+            Path(command[-1]).unlink()
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "check_output", backup)
+    monkeypatch.setattr(subprocess, "run", docker)
+    with sqlite3.connect(source) as writer:
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("CREATE TABLE events (kind, payload)")
+        writer.execute("INSERT INTO events VALUES ('feedback', '{}')")
+        writer.commit()
+        with api_snapshot("piaf-api") as snapshot:
+            assert read_events(snapshot) == [("feedback", {})]
+            saved = snapshot
+        assert not saved.exists()
+        assert writer.execute("SELECT count(*) FROM events").fetchone()[0] == 1
 
 
 def test_pending_correction_can_be_recovered_later_without_reentering_it(tmp_path, batch):
@@ -228,6 +291,19 @@ def test_cli_exports_private_lineage_and_replaces_stale_approvals(tmp_path, batc
     subprocess.run(command, check=True)
     assert training_reviews(tmp_path) == []
     assert json.loads((tmp_path / "feedback_resolution.json").read_text())[0]["event"] == feedback
+    subprocess.run(
+        [*command, "--accept-user-corrections", "--require-version", feedback["model_version"]],
+        check=True,
+    )
+    assert training_reviews(tmp_path)[0]["event_id"] == feedback["event_id"]
+    missing = subprocess.run(
+        [*command, "--accept-user-corrections", "--require-version", "9.9.9"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert missing.returncode == 1
+    assert "No correction for model 9.9.9" in missing.stderr
 
 
 def test_changed_jpeg_fails_before_training(tmp_path, batch):
