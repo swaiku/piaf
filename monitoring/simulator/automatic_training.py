@@ -35,9 +35,8 @@ def configure(version, output):
     if not base.startswith("https://") or "\n" in base or "\r" in base:
         raise ValueError("The existing API manifest must use an HTTPS public URL")
     api = base + "/simulation"
-    public_host = base.split("/", 3)[2]
-    test_api = f"http://{public_host}:8000"
-    runner_api = test_api + "/simulation"
+    # The self-hosted runner reaches the API through the VM's loopback port mapping.
+    runner_api = "http://127.0.0.1:8000/simulation"
     simulation = "/app/data/simulation/releases"
     exists = subprocess.run(
         ["docker", "exec", container, "test", "-f", f"{simulation}/current.json"], check=False
