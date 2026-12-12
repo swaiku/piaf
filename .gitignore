@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .env
 /pigeon-api/data/
+/data/simulator-lots/
 .pytest_cache/
 .ruff_cache/
 /modelling/data/raw/

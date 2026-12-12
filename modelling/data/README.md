@@ -38,9 +38,37 @@ data/
 
 ## From a correction to a training crop
 
-Use the reconciled correction and its telemetry to identify the bird. A reviewer checks the species and verifies the link to the consented JPEG in `raw/app/metadata.csv` before adding a row to `curation/app_species_review.csv`. The two stores use different identifiers. If the match cannot be established, leave the correction out. Record the sample filename, the bird box as `xmin,ymin,xmax,ymax` normalized to that JPEG, and a classifier label (`feral_pigeon`, `wood_pigeon`, `collared_dove` or `other`). For a group photo, add one row per verified bird. Once a photo has reviewed boxes, its unreviewed birds are left out.
+The correction's `image_id` and `object_id` must identify the consented JPEG and the specific bird. `download_app_photos` preserves `install_id`, `image_id` and `image_sha256` from Supabase in `raw/app/metadata.csv`. The additive database migration and the separate app's required producer change are described in [mobile photo identity](../../docs/mobile-app.md#photo-identity-for-retraining).
 
-`label_app_photos` joins the review with the current consented photo inventory. Removed and moderated photos contribute no crops. Reviewed labels supply the student's hard targets, including when the teacher is uncertain. DVC hashes the crop dataset used in training. Validation and the frozen test sets stay on their existing sources. The CSV carries only the training sample filename, box and label. Keep source events and photos in their private stores.
+Prepare a private SQLite snapshot of the ingestion database with SQLite's backup command (do not copy a live WAL database's main file alone). From `modelling/`, resolve the stored corrections:
+
+```sh
+uv run python src/scripts/resolve_app_feedback.py --database /private/events-snapshot.db
+```
+
+This reads the snapshot without changing it. `raw/app/feedback_resolution.json` keeps **every correction**, its original event and its resolution status. A missing image link is `pending_image_link`, not a discarded correction. Pending telemetry, conflicting links, changed JPEGs and unverified dimensions have separate statuses. The resolver joins by installation and image, then selects the bird using `object_id` in the original telemetry. It checks the JPEG's SHA-256, upright dimensions and the original prediction before proposing its box and corrected species. Equal-time edits remain ambiguous; a newer correction supersedes an older one.
+
+For historical samples whose source identifiers were not copied, prepare a **private verified link file** with these columns:
+
+```csv
+install_id,image_id,file,image_sha256
+```
+
+Use the original app/storage records to establish the link; a similar timestamp or a visually similar bird is not proof. `file` is the downloaded `<sample id>.jpg`; `image_sha256` is the lowercase SHA-256 of its exact bytes. Pass `--links /private/historical-links.csv` when resolving. Rerun against the same snapshot after repairing a link: the original correction becomes available without reentering it. If the original records cannot identify the JPEG, the correction remains pending until that evidence is recovered.
+
+The species still needs review. Inspect each `ready_for_review` candidate's actual JPEG and bird box. Record the decision in a private CSV, binding it to the event and the checked JPEG:
+
+```csv
+event_id,image_sha256,decision
+```
+
+`decision` is `approved` or `pending`. Run again with `--decisions /private/feedback-decisions.csv` (and `--links` when needed). This replaces `raw/app/feedback_review.csv` with the currently approved, resolvable corrections. A changed hash, conflicting labels or a newer unapproved edit cannot reuse an old approval. Keep passing the decisions file on each refresh; omitting it produces no approved feedback rows. Use a fresh snapshot and rerun the resolver before preparing each training lot.
+
+`label_app_photos` automatically reads this generated review alongside the existing `curation/app_species_review.csv`. It rechecks the JPEG hashes before creating crops. Crop metadata carries `event_id`, `image_id`, `object_id` and `image_sha256` for feedback-derived crops. The downloaded inventory remains the authority for consent and moderation: a historical link cannot restore a removed photo. DVC tracks the generated files under the private `raw/app/` output, and reruns labelling when that data changes. Do not commit event snapshots, link files, decisions or generated feedback reports to Git.
+
+Legacy hand-reviewed boxes remain supported in `curation/app_species_review.csv`: sample filename, box as `xmin,ymin,xmax,ymax` normalized to the upright JPEG, and label (`feral_pigeon`, `wood_pigeon`, `collared_dove` or `other`). A legacy row conflicting with a resolved correction's species stops labelling with `Invalid or duplicate box in app species review`; resolve that specific disagreement before training. For a group photo, each verified bird gets its own row. Once a photo has reviewed boxes, its unreviewed birds are left out.
+
+`label_app_photos` joins the review with the current consented photo inventory. Removed and moderated photos contribute no crops. Reviewed labels supply the student's hard targets, including when the teacher is uncertain. DVC hashes the crop dataset used in training. Validation and the frozen test sets stay on their existing sources. The hand-written CSV carries only the training sample filename, box and label. Keep source events and photos in their private stores.
 
 ## RoverPi: what is really in it
 

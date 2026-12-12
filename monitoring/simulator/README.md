@@ -1,15 +1,85 @@
-# PIAF Prometheus simulator
+# PIAF simulator
 
-Start the [local monitoring stack](../README.md) from the repository root:
+The screen has three activity settings (users, hours, average photo interval), the existing
+collapsed advanced settings, and two actions:
 
-```powershell
-docker compose -f monitoring/docker-compose.local.yml up -d --build --wait
+| Action | Result |
+|---|---|
+| **Simuler l’activité** | Populate Prometheus and open the corresponding Grafana view. |
+| **Simuler les retours** | Send the selected number of evaluated birds and species corrections, then verify the expected alert and workflow. |
+
+Each simulation has its own title, parameter form and compact dated history. The latest three
+entries are shown initially; **Charger +** reveals three older entries at a time without deleting
+anything. Completed entries are closed by default; opening one shows the same verification steps
+and their recorded evidence. The run being followed stays open after completion in the current
+browser session; older runs
+remain closed by default.
+Activity receipts preserve the simulation parameters, exact Prometheus query, expected and observed counts,
+and raw response. Feedback entries preserve the client output, observed quality signal and, when
+validated, the workflow attempt, critical steps and artifact link. These receipts survive browser
+refreshes and new sessions; verified receipts are not replaced by a later connection failure.
+Activity verification reads back the exact simulation’s photo count from Prometheus. Feedback
+defaults to 30 evaluated birds and 6 corrections; 5/30 keeps the alert inactive, while 6/30 triggers
+it. Counts below 30 never trigger this alert.
+
+Only one local simulation runs at a time. Both submit buttons are disabled while it runs, and a
+SQLite transaction also rejects a competing submission from an older tab. The history entry is
+created before work starts, opens immediately and displays its current stage and progress.
+Execution runs outside the page's script, so refreshing or loading more history does not cancel
+it. Buttons become available again when local sending and verification finish; a downstream
+GitHub workflow can then continue independently. Restarting the simulator server itself marks
+unfinished jobs as interrupted instead of silently leaving them running or resending their events.
+
+`PIAF_REVIEW_HISTORY_DB` selects the SQLite history file. Docker stores it in the simulator's
+persistent volume. Existing feedback records are migrated without deletion. New runs are appended;
+older results are no longer pruned to the latest two. Prometheus retains its own metrics for its
+configured duration; the saved verification response remains in the history independently.
+
+Workflow results refresh automatically. A green workflow is insufficient: the simulator checks the exact
+run attempt, executed training/comparison, successful evidence and served-version verification,
+and an available evidence artifact. Skipped training, failed publication or missing evidence
+prevent validation. A rejected candidate is valid when the workflow verifies that the active
+model stayed unchanged. Workflow and evidence links are shown with the result; logs are collapsed.
+
+## Run locally
+
+```sh
+docker compose -p piaf-review -f monitoring/docker-compose.local.yml \
+  -f monitoring/docker-compose.review.yml up -d --build --wait api feedback-exporter prometheus simulator
 ```
 
-Open [the simulator](http://127.0.0.1:8501) to set the user count, the period (1–24 hours) and the average time between each user's photos. **Paramètres avancés** sets variations, latency, the abstention threshold and birds per photo. Click **Simuler dans Prometheus**, then **Voir cette simulation dans Grafana**. The default run simulates 40 users over 24 hours.
+Open [the review simulator](http://127.0.0.1:28501). The regular activity-only stack remains
+available through `monitoring/docker-compose.local.yml` at port 8501.
+The review stack starts Grafana with the simulator at [port 23000](http://127.0.0.1:23000),
+using the same Prometheus. `PIAF_REVIEW_GRAFANA_PORT` changes both the exposed port and the
+simulator's Grafana link. The regular activity-only stack keeps Grafana on port 3000.
+
+## Configure the full loop once
+
+- Supply a directory of consented, upright EXIF-free JPEGs and a CSV containing the selected number of **reviewed birds** (30 by default): `file,xmin,ymin,xmax,ymax,label`, normalized boxes, classifier labels.
+  Use `PIAF_SIMULATOR_SOURCE_DIR` and `PIAF_SIMULATOR_REVIEW_FILE` for Docker bind mounts.
+- The simulator receives `PIAF_SIMULATOR_PHOTOS`, `PIAF_SIMULATOR_REVIEW_CSV` and
+  `PIAF_SIMULATOR_LOTS`. The button prepares the linked lot for the selected scenario automatically before replay.
+  Without the reviewed lot, alert checks still run, but the screen explicitly blocks full-loop validation.
+- The runner must see the same generated lots at its `PIAF_SIMULATOR_LOTS` path. Configure that
+  directory in the GitHub `test` environment; use a shared host mount for simulator and runner.
+  The native Docker lot directory is `/var/lib/piaf-simulator/lots`; the cloud overlay uses
+  `/var/lib/piaf-review/lots`. A named Docker volume alone does not share files with a remote runner.
+- Connect Alertmanager/the dispatch webhook to the `test` workflow, and provide read access through
+  `PIAF_REVIEW_GITHUB_REPOSITORY` and `PIAF_REVIEW_GITHUB_TOKEN_FILE` or `PIAF_REVIEW_GITHUB_TOKEN`.
+  The workflow still needs its existing real baseline, DVC/MLflow access and test runner configuration.
+
+The simulator invents initial predictions and takes correction targets from the reviewed CSV.
+No manual correction-to-JPEG matching is required. Neither validation nor frozen test photos
+belong in these training lots. The real workflow checks new data, trains, evaluates and conditionally
+publishes to **test**. A refusal can preserve the active model. No training-force option is sent.
+
+`training_lot.py build/install/replay` remains available for CLI diagnosis. Drawn fixtures are
+restricted to plumbing checks and cannot train the bird model. JPEG hashes and event IDs travel
+with the lot; replay retries do not duplicate events.
 
 ## Tests
 
-```powershell
-docker compose -f monitoring/docker-compose.local.yml exec -T simulator python -m unittest discover -s monitoring/simulator
+```sh
+uv run --project monitoring/simulator --frozen --python 3.12 python -m unittest discover -s monitoring/simulator -v
 ```

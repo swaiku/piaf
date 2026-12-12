@@ -6,10 +6,15 @@ services:
       PIAF_REVIEW_GITHUB_REPOSITORY: ${PIAF_GITHUB_REPOSITORY:-swaiku/piaf}
       PIAF_REVIEW_GITHUB_TOKEN: ${PIAF_REVIEW_GITHUB_TOKEN:-}
       PIAF_REVIEW_HISTORY_DB: /var/lib/piaf-review/history.db
+      PIAF_SIMULATOR_LOTS: /var/lib/piaf-review/lots
+      PIAF_SIMULATOR_PHOTOS: /simulator-source
+      PIAF_SIMULATOR_REVIEW_CSV: /simulator-review.csv
     volumes:
       - ../../monitoring/alerts:/app/monitoring/alerts:ro
       - ../../contracts/examples:/app/contracts/examples:ro
       - simulator-review-history:/var/lib/piaf-review
+      - ${PIAF_SIMULATOR_SOURCE_DIR:-../../modelling/data/raw/app}:/simulator-source:ro
+      - ${PIAF_SIMULATOR_REVIEW_FILE:-../../modelling/data/curation/app_species_review.csv}:/simulator-review.csv:ro
     networks:
       - review
 

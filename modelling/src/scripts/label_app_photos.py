@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).parent))
 from crop_species import best_bird, pick_device, square_crop
+from resolve_app_feedback import training_reviews
 
 from utils.species import CLASSES
 
@@ -40,9 +41,15 @@ REVIEW_CSV = ROOT / "data" / "curation" / "app_species_review.csv"
 BOX_COLUMNS = ["xmin", "ymin", "xmax", "ymax"]
 
 
-def reviewed_boxes(path):
+def reviewed_boxes(path, feedback=()):
     """Read reviewed boxes, normalized to the consented JPEG's oriented dimensions."""
     reviews = pd.read_csv(path)
+    if feedback:
+        reviews = pd.concat([reviews, pd.DataFrame(feedback)], ignore_index=True)
+    reviews[BOX_COLUMNS] = reviews[BOX_COLUMNS].apply(pd.to_numeric, errors="coerce")
+    if feedback:
+        # The same verified box may already exist in the legacy hand-written review.
+        reviews = reviews.drop_duplicates(["file", *BOX_COLUMNS, "label"], keep="last")
     boxes = reviews[BOX_COLUMNS]
     valid = (
         boxes.ge(0).all(axis=1)
@@ -71,6 +78,10 @@ def teacher_logits(x, probes):
 
 
 def main():
+    if (RAW_DIR / "TEST_ONLY").exists():
+        raise ValueError(
+            "Drawn simulator fixtures cannot train the bird model; use reviewed real JPEGs"
+        )
     from train_teacher import features
     from ultralytics import YOLO
 
@@ -83,7 +94,7 @@ def main():
     shutil.rmtree(OUT_DIR, ignore_errors=True)  # a deleted photo (consent withdrawn) leaves no crop
     OUT_DIR.mkdir(parents=True)
     meta = pd.read_csv(RAW_DIR / "metadata.csv")
-    reviewed = reviewed_boxes(REVIEW_CSV)
+    reviewed = reviewed_boxes(REVIEW_CSV, training_reviews(RAW_DIR))
     # a photo hidden by moderation has a count of 0 and label_source `moderation`
     meta = meta[(meta["label_source"] == "user") & (meta["pigeon_count"] > 0)]
 
@@ -108,9 +119,27 @@ def main():
             square_crop(img, box, crop_cfg["margin"], crop_cfg["crop_size"]).save(
                 OUT_DIR / name, quality=92
             )
-            rows.append({"file": photo.file, "crop": name, "label": label})
+            provenance = {}
+            if photo.file in reviewed:
+                source = review.iloc[k]
+                provenance = {
+                    key: source.get(key, "")
+                    for key in ("event_id", "image_id", "object_id", "image_sha256")
+                }
+            rows.append({"file": photo.file, "crop": name, "label": label, **provenance})
 
-    crops = pd.DataFrame(rows, columns=["file", "crop", "label"])
+    crops = pd.DataFrame(
+        rows,
+        columns=[
+            "file",
+            "crop",
+            "label",
+            "event_id",
+            "image_id",
+            "object_id",
+            "image_sha256",
+        ],
+    )
     logits = np.zeros((0, len(CLASSES)), np.float32)
     if len(crops):
         probes = np.load(ROOT / "outputs" / "teacher" / "probes.npz")

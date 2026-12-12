@@ -2,6 +2,7 @@
 
 import json
 from collections import defaultdict
+from datetime import UTC, datetime
 from os import environ
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -14,10 +15,16 @@ def alertmanager_connected(prometheus):
 
 def github_json(repository, endpoint, token_file):
     headers = {"Accept": "application/vnd.github+json"}
-    token = Path(token_file).read_text().strip() if token_file else environ.get("PIAF_REVIEW_GITHUB_TOKEN")
+    token = (
+        Path(token_file).read_text().strip()
+        if token_file
+        else environ.get("PIAF_REVIEW_GITHUB_TOKEN")
+    )
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    request = Request(f"https://api.github.com/repos/{repository}/actions/{endpoint}", headers=headers)
+    request = Request(
+        f"https://api.github.com/repos/{repository}/actions/{endpoint}", headers=headers
+    )
     with urlopen(request, timeout=5) as response:
         return json.load(response)
 
@@ -27,7 +34,8 @@ def test_runs(repository, token_file=None):
     page = 1
     while True:
         result = github_json(
-            repository, f"workflows/model-iteration.yml/runs?event=workflow_dispatch&per_page=100&page={page}",
+            repository,
+            f"workflows/model-iteration.yml/runs?event=workflow_dispatch&per_page=100&page={page}",
             token_file,
         )
         for run in result["workflow_runs"]:
@@ -46,3 +54,44 @@ def evidence_url(repository, run, token_file=None):
         if artifact["name"] == name and not artifact["expired"]:
             return f"{run['html_url']}/artifacts/{artifact['id']}"
     return None
+
+
+def validate_workflow(repository, run, token_file=None, *, details=False):
+    """A green job alone is insufficient: this workflow continues after failed steps."""
+    if run["status"] != "completed" or run["conclusion"] != "success":
+        raise ValueError("Le workflow n’a pas terminé avec succès.")
+    result = github_json(
+        repository,
+        f"runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100",
+        token_file,
+    )
+    jobs = [job for job in result["jobs"] if job["name"] == "iterate"]
+    if len(jobs) != 1:
+        raise ValueError("Le job d’itération est absent ou ambigu.")
+    steps = {step["name"]: step["conclusion"] for step in jobs[0]["steps"]}
+    for name, message in (
+        (
+            "Train and compare",
+            "L’entraînement et la comparaison n’ont pas été exécutés avec succès.",
+        ),
+        (
+            "Record the API response after the decision",
+            "La preuve et la version servie n’ont pas été validées.",
+        ),
+    ):
+        if steps.get(name) != "success":
+            raise ValueError(message)
+    if steps.get("Publish, verify inference, restore on failure") not in {"success", "skipped"}:
+        raise ValueError("La publication a échoué. Vérifier le retour à la version précédente.")
+    proof = evidence_url(repository, run, token_file)
+    if not proof:
+        raise ValueError("L’artefact de preuve est absent ou expiré.")
+    if details:
+        return {
+            "proof": proof,
+            "publication": steps["Publish, verify inference, restore on failure"],
+            "checked_at": datetime.now(UTC).isoformat(),
+            "run": run,
+            "steps": steps,
+        }
+    return proof

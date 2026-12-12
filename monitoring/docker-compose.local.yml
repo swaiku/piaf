@@ -42,8 +42,12 @@ services:
       dockerfile: monitoring/simulator/Dockerfile
     depends_on:
       - prometheus
+      - grafana
     environment:
       PIAF_PROMETHEUS_URL: http://prometheus:9090
+      PIAF_REVIEW_HISTORY_DB: /var/lib/piaf-simulator/history.db
+    volumes:
+      - simulator-state:/var/lib/piaf-simulator
     ports:
       - "127.0.0.1:8501:8501"
 
@@ -71,3 +75,4 @@ configs:
 
 volumes:
   grafana-data:
+  simulator-state:

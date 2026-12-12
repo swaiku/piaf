@@ -47,6 +47,8 @@ jobs:
       PIAF_TORCH_EXTRA: ${{ vars.PIAF_TORCH_EXTRA || 'cpu' }}
       PIAF_RELEASE_BUCKET: ${{ vars.PIAF_RELEASE_BUCKET }}
       PIAF_TARGET: ${{ inputs.target || 'cloud' }}
+      # Test runner: directory shared with the photo simulator, one lot per observed version.
+      PIAF_SIMULATOR_LOTS: ${{ vars.PIAF_SIMULATOR_LOTS }}
       PIAF_FORCE: ${{ inputs.force && 'true' || 'false' }}
       # cloud only: the consented app photos are fetched at every run (stage download_app_photos)
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -102,6 +104,22 @@ jobs:
           if [[ -n "$SUPABASE_URL" ]]; then
             uv run --no-sync dvc repro --force --single-item download_app_photos
             uv run --no-sync dvc push download_app_photos
+          fi
+          if [[ "$OBSERVED_VERSION" == 0.0.0-sim-training-* ]]; then
+            [[ "$PIAF_TARGET" == test ]] || { echo "Simulator lots require target=test"; exit 1; }
+            [[ "$OBSERVED_VERSION" =~ ^0\.0\.0-sim-training-[A-Za-z0-9-]+$ ]] || exit 1
+            : "${PIAF_SIMULATOR_LOTS:?Configure the shared simulator lot directory on the runner}"
+            uv run --no-sync python ../monitoring/simulator/training_lot.py install \
+              "$PIAF_SIMULATOR_LOTS/$OBSERVED_VERSION" "$PIAF_OUTPUT/app-input" \
+              --version "$OBSERVED_VERSION" --target test
+            uv run --no-sync python - "$PIAF_OUTPUT/app-input" <<'PY'
+          import shutil, sys
+          shutil.copytree(sys.argv[1], "data/raw/app", dirs_exist_ok=True)
+          PY
+            # Record the imported snapshot before a later dvc pull; this does not force training.
+            uv run --no-sync dvc commit --force download_app_photos
+            uv run --no-sync dvc push download_app_photos
+            cp "$PIAF_SIMULATOR_LOTS/$OBSERVED_VERSION/lot.json" "$PIAF_OUTPUT/simulator-lot.json"
           fi
           # A committed species review can change the crops even without a Supabase refresh.
           uv run --no-sync dvc repro --single-item label_app_photos
