@@ -48,8 +48,6 @@ jobs:
       PIAF_TORCH_EXTRA: ${{ vars.PIAF_TORCH_EXTRA || 'cpu' }}
       PIAF_RELEASE_BUCKET: ${{ vars.PIAF_RELEASE_BUCKET }}
       PIAF_TARGET: ${{ inputs.target || 'cloud' }}
-      # Test runner: directory shared with the photo simulator, one lot per observed version.
-      PIAF_SIMULATOR_LOTS: ${{ vars.PIAF_SIMULATOR_LOTS }}
       PIAF_FORCE: ${{ inputs.force && 'true' || 'false' }}
       # cloud only: the consented app photos are fetched at every run (stage download_app_photos)
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -82,6 +80,9 @@ jobs:
         run: |
           python3 monitoring/simulator/automatic_training.py configure \
             --version "$OBSERVED_VERSION" --output "$PIAF_OUTPUT"
+          while IFS='=' read -r key value; do
+            case "$key" in PIAF_*) echo "$key=$value" >> "$GITHUB_ENV" ;; esac
+          done < "$PIAF_OUTPUT/vm-config.env"
       # Continue to collect evidence; the final step fails on execution errors.
       # A completed comparison that refuses promotion remains a successful run.
       - name: Prepare DVC and find the active release
@@ -118,8 +119,8 @@ jobs:
               --version "$OBSERVED_VERSION" --output "$PIAF_OUTPUT" --modelling . --valid-fold "$valid_fold" \
               > "$PIAF_OUTPUT/automatic-input.json"
             export PIAF_IMAGE="$PIAF_OUTPUT/automatic-source/0.jpg"
-            export PIAF_SIMULATOR_LOTS="$PIAF_OUTPUT"
             echo "PIAF_IMAGE=$PIAF_IMAGE" >> "$GITHUB_ENV"
+            echo "PIAF_SIMULATOR_LOTS=$PIAF_OUTPUT" >> "$GITHUB_ENV"
           fi
           test -f "$PIAF_IMAGE"
           uv run --no-sync dvc pull data/raw/app outputs/detector/best.pt outputs/detector/model.json outputs/teacher
@@ -130,7 +131,7 @@ jobs:
           if [[ "$OBSERVED_VERSION" == 0.0.0-sim-training-* || "$OBSERVED_VERSION" == 0.0.0-sim-auto-* ]]; then
             [[ "$PIAF_TARGET" == test ]] || { echo "Simulator lots require target=test"; exit 1; }
             [[ "$OBSERVED_VERSION" =~ ^0\.0\.0-sim-(training|auto)-[A-Za-z0-9-]+$ ]] || exit 1
-            : "${PIAF_SIMULATOR_LOTS:?Configure the shared simulator lot directory on the runner}"
+            : "${PIAF_SIMULATOR_LOTS:?Automatic simulation must prepare its lot in this run's output directory}"
             uv run --no-sync python ../monitoring/simulator/training_lot.py install \
               "$PIAF_SIMULATOR_LOTS/$OBSERVED_VERSION" "$PIAF_OUTPUT/app-input" \
               --version "$OBSERVED_VERSION" --target test

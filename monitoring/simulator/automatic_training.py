@@ -35,6 +35,9 @@ def configure(version, output):
     if not base.startswith("https://") or "\n" in base or "\r" in base:
         raise ValueError("The existing API manifest must use an HTTPS public URL")
     api = base + "/simulation"
+    public_host = base.split("/", 3)[2]
+    test_api = f"http://{public_host}:8000"
+    runner_api = test_api + "/simulation"
     simulation = "/app/data/simulation/releases"
     exists = subprocess.run(
         ["docker", "exec", container, "test", "-f", f"{simulation}/current.json"], check=False
@@ -73,9 +76,9 @@ def configure(version, output):
     releases = Path(output) / "active-releases"
     releases.mkdir(parents=True)
     docker("cp", f"{container}:{simulation}/{selected}", str(releases / selected))
-    return {
+    config = {
         "PIAF_API": api,
-        "PIAF_VERIFY_API": "http://127.0.0.1:8000/simulation",
+        "PIAF_VERIFY_API": runner_api,
         "PIAF_CONTAINER": container,
         "PIAF_RELEASES": str(releases),
         "PIAF_STATE": "/srv/piaf/runner/simulation-iterations",
@@ -83,6 +86,10 @@ def configure(version, output):
         "PIAF_FORCE": "false",
         "PIAF_IMAGE": str(Path(output) / "automatic-source/0.jpg"),
     }
+    Path(output, "vm-config.env").write_text(
+        "".join(f"{key}={value}\n" for key, value in config.items()), encoding="utf-8"
+    )
+    return config
 
 
 def prepare(modelling, output, version, valid_fold):
