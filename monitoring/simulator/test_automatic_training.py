@@ -16,6 +16,25 @@ VERSION = "0.0.0-sim-auto-1-1-" + "a" * 32
 
 
 class AutomaticTrainingTests(unittest.TestCase):
+    def test_alert_versions_prepare_a_representative_training_cohort(self):
+        self.assertEqual(scenario("0.0.0-review-degraded-" + "a" * 32), (30, 6))
+        with self.assertRaises(ValueError):
+            scenario("0.0.0-review-../../photos")
+
+    def test_review_alert_configures_the_existing_vm_api(self):
+        pointer = json.dumps({"version": "0.3.1"})
+        manifest = json.dumps(
+            {"files": [{"url": "https://example.org/api/releases/0.3.1/model.tflite"}]}
+        )
+        with (
+            TemporaryDirectory() as directory,
+            patch("automatic_training.docker", side_effect=[pointer, manifest, pointer, ""]),
+            patch("automatic_training.subprocess.run", return_value=MagicMock(returncode=0)),
+        ):
+            values = configure("0.0.0-review-degraded-" + "a" * 32, directory)
+        self.assertEqual(values["PIAF_CONTAINER"], "piaf-api")
+        self.assertEqual(values["PIAF_API"], "https://example.org/api/simulation")
+
     def test_first_run_cleans_root_owned_staging_after_install_failure(self):
         pointer = json.dumps({"version": "0.3.1"})
         manifest = json.dumps(

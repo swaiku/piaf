@@ -162,15 +162,10 @@ def show_replays(database):
             passed
             and result
             and result["alert"]
+            and not checked
             and (
-                not result["training_ready"]
-                or (
-                    not checked
-                    and (
-                        not GITHUB_REPOSITORY
-                        or not (GITHUB_TOKEN_FILE or environ.get("PIAF_REVIEW_GITHUB_TOKEN"))
-                    )
-                )
+                not GITHUB_REPOSITORY
+                or not (GITHUB_TOKEN_FILE or environ.get("PIAF_REVIEW_GITHUB_TOKEN"))
             )
         ):
             state = "⚠️ Bloqué"
@@ -242,7 +237,7 @@ def show_replays(database):
                     )
                     icon, run, proof = "⏳", None, None
                     if not result["training_ready"]:
-                        training = "Bloqué : lot photo revu manquant"
+                        training = "Préparation automatique des photos par le workflow"
                     if checked:
                         run = checked["run"]
                     elif not GITHUB_REPOSITORY:
@@ -276,7 +271,7 @@ def show_replays(database):
                     if checked:
                         proof = checked["proof"]
                         workflow, icon = "Vérifié : 1 workflow", "✅"
-                        training = "Exécuté et vérifié" if result["training_ready"] else training
+                        training = "Exécuté et vérifié"
                         publication = (
                             "Publiée en test"
                             if checked["publication"] == "success"
@@ -287,11 +282,7 @@ def show_replays(database):
                     verification_row(
                         "Réentraînement",
                         training,
-                        "✅"
-                        if proof and result["training_ready"]
-                        else "⚠️"
-                        if not result["training_ready"]
-                        else "⏳",
+                        "✅" if proof else "⏳",
                     )
                     verification_row("Publication", publication, "✅" if proof else "⬜")
                     verification_row("Version servie", served, "✅" if proof else "⬜")

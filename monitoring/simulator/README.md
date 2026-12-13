@@ -71,6 +71,15 @@ simulator's Grafana link. The regular activity-only stack keeps Grafana on port 
 
 ## Automatic retraining on the VM
 
+**Simuler les retours** sends feedback. When the volume and disagreement threshold
+fires the alert, Alertmanager dispatches the test workflow automatically; no second
+button is needed. For `0.0.0-review-*`, the workflow prepares a representative lot
+of 30 already-labelled training photos with 6 simulated corrections. It preserves
+the alert version to correlate the workflow and evidence with simulator history.
+These photos are reused training data, not the original synthetic feedback photos.
+Both paths configure the existing `piaf-api` and isolated `/simulation` store,
+instead of using legacy `piaf-model-test-api-1` environment values.
+
 The **Simuler un réentraînement** button starts `model-iteration.yml` on `develop`,
 with `target=test` and `force=false`. It uses the GitHub token already mounted in
 the VM simulator. GitHub prepares the dataset and trains the student automatically.

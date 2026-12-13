@@ -11,6 +11,10 @@ VERSION = re.compile(r"0\.0\.0-sim-auto-([1-9][0-9]?|100)-([0-9]{1,3})-[a-f0-9]{
 
 
 def scenario(version):
+    # Alert-driven feedback has no uploaded photos. Reuse a labelled training
+    # cohort to exercise retraining, keeping the alert version for correlation.
+    if re.fullmatch(r"0\.0\.0-review-[A-Za-z0-9-]+", version):
+        return 30, 6
     match = VERSION.fullmatch(version)
     if match is None:
         raise ValueError("Invalid automatic simulation version")
