@@ -11,6 +11,7 @@ on:
       - 'pigeon-api/src/pigeon_api/store.py'
       - 'modelling/src/scripts/resolve_app_feedback.py'
       - '.github/workflows/monitoring.yml'
+      - '.github/workflows/model-iteration.yml'
   push:
     branches: [develop, main]
     paths:
@@ -20,6 +21,7 @@ on:
       - 'pigeon-api/src/pigeon_api/store.py'
       - 'modelling/src/scripts/resolve_app_feedback.py'
       - '.github/workflows/monitoring.yml'
+      - '.github/workflows/model-iteration.yml'
 
 permissions:
   contents: read
@@ -32,6 +34,20 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.11.21'
+      - name: Check model iteration Bash syntax
+        run: |
+          uv run --no-project --python 3.12 --with pyyaml python - <<'PY'
+          import pathlib
+          import subprocess
+          import yaml
+
+          workflow = yaml.safe_load(pathlib.Path('.github/workflows/model-iteration.yml').read_text())
+          for job in workflow['jobs'].values():
+              for step in job['steps']:
+                  if 'run' in step:
+                      print(f"Checking {step.get('name', 'unnamed step')}", flush=True)
+                      subprocess.run(['bash', '-n'], input=step['run'], text=True, check=True)
+          PY
       - name: Test the feedback exporter and the review CLI
         run: uv run --no-project --python 3.12 python -m unittest discover -s monitoring/alerts -v
       - name: Check and test the review rules
