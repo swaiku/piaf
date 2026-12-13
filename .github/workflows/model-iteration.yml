@@ -133,7 +133,7 @@ jobs:
           if [[ "$OBSERVED_VERSION" == 0.0.0-sim-training-* || "$OBSERVED_VERSION" == 0.0.0-sim-auto-* || "$OBSERVED_VERSION" == 0.0.0-review-* ]]; then
             [[ "$PIAF_TARGET" == test ]] || { echo "Simulator lots require target=test"; exit 1; }
             [[ "$OBSERVED_VERSION" =~ ^0\.0\.0-(sim-(training|auto)|review)-[A-Za-z0-9-]+$ ]] || exit 1
-            : "${PIAF_SIMULATOR_LOTS:?Automatic simulation must prepare its lot in this run's output directory}"
+            : "${PIAF_SIMULATOR_LOTS:?Automatic simulation must prepare its lot in the current run output directory}"
             uv run --no-sync python ../monitoring/simulator/training_lot.py install \
               "$PIAF_SIMULATOR_LOTS/$OBSERVED_VERSION" "$PIAF_OUTPUT/app-input" \
               --version "$OBSERVED_VERSION" --target test
