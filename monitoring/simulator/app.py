@@ -282,9 +282,7 @@ def show_replays(database):
                     verification_row(
                         "Réentraînement",
                         training,
-                        "✅"
-                        if proof
-                        else "⏳",
+                        "✅" if proof else "⏳",
                     )
                     verification_row("Publication", publication, "✅" if proof else "⬜")
                     verification_row("Version servie", served, "✅" if proof else "⬜")
