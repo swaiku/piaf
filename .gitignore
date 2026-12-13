@@ -3,6 +3,10 @@ __pycache__/
 *.pyc
 .env
 /pigeon-api/data/
+/data/simulator-lots/
+/data/test-tmp/
+/data/pytest-review/
+/data/*-check.log
 .pytest_cache/
 .ruff_cache/
 /modelling/data/raw/
@@ -17,6 +21,7 @@ __pycache__/
 # MLflow (SQLite backend and local artifacts)
 mlflow.db
 mlruns/
+*.before-simulator-*.bak
 
 # Marimo session cache
 __marimo__/

@@ -102,7 +102,13 @@ class ViewTeacher:
         t = lambda v: torch.as_tensor(np.asarray(v, dtype=np.float32), device=device)
         self.w, self.b, self.feat_mean = t(w), t(b), t(feat_mean)
         index = {f: i for i, f in enumerate(ids)}
-        self.rows_probe = torch.tensor([index[f] for f in row_folds], device=device)
+        # App crops were unseen by every probe. Average the affine maps for their augmented views.
+        index[-1] = len(ids)
+        self.w = torch.cat((self.w, self.w.mean(dim=0, keepdim=True)))
+        self.b = torch.cat((self.b, self.b.mean(dim=0, keepdim=True)))
+        self.rows_probe = torch.tensor(
+            [index[f] for f in row_folds], device=device, dtype=torch.long
+        )
         cfg = timm.get_pretrained_cfg(student)
         self.s_mean, self.s_std = t(cfg.mean)[:, None, None], t(cfg.std)[:, None, None]
         self.i_mean, self.i_std = t(IMAGENET[0])[:, None, None], t(IMAGENET[1])[:, None, None]

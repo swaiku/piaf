@@ -27,7 +27,8 @@ permissions:
   id-token: write # Workload Identity Federation for the GPU VM launcher
 
 concurrency:
-  group: piaf-model-${{ inputs.target || 'cloud' }}-${{ inputs.observed_version || 'weekly' }}
+  # All iterations share the runner workspace and its mutable DVC lock.
+  group: piaf-model-iteration
   cancel-in-progress: false
 
 jobs:
@@ -48,6 +49,7 @@ jobs:
       PIAF_RELEASE_BUCKET: ${{ vars.PIAF_RELEASE_BUCKET }}
       PIAF_TARGET: ${{ inputs.target || 'cloud' }}
       PIAF_FORCE: ${{ inputs.force && 'true' || 'false' }}
+      PIAF_SIMULATOR_LOTS: ${{ vars.PIAF_SIMULATOR_LOTS }}
       # cloud only: the consented app photos are fetched at every run (stage download_app_photos)
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -73,22 +75,34 @@ jobs:
           printf 'PIAF_OUTPUT=%s\n' "$output" >> "$GITHUB_ENV"
           mkdir -p "$output"
           git show HEAD:modelling/dvc.lock > "$output/input.lock"
-      # A refused or failed candidate is an outcome, not a broken pipeline: every step below may
-      # fail, the run stays green, and the last step reports what happened.
+      - name: Configure the automatic VM simulation
+        if: inputs.target == 'test' && startsWith(inputs.observed_version, '0.0.0-sim-auto-')
+        shell: bash
+        run: |
+          python3 monitoring/simulator/automatic_training.py configure \
+            --version "$OBSERVED_VERSION" --output "$PIAF_OUTPUT"
+          while IFS='=' read -r key value; do
+            case "$key" in PIAF_*) echo "$key=$value" >> "$GITHUB_ENV" ;; esac
+          done < "$PIAF_OUTPUT/vm-config.env"
+      # Continue to collect evidence; the final step fails on execution errors.
+      # A completed comparison that refuses promotion remains a successful run.
       - name: Prepare DVC and find the active release
         id: prepare
         continue-on-error: true
         shell: bash
         run: |
+          if [[ "$OBSERVED_VERSION" == 0.0.0-review-* || "$OBSERVED_VERSION" == 0.0.0-sim* ]]; then
+            [[ "$PIAF_TARGET" == test ]] || { echo "Simulated feedback requires target=test"; exit 1; }
+          fi
           : "${PIAF_API:?}" "${PIAF_RELEASES:?}" "${PIAF_STATE:?}" "${PIAF_IMAGE:?}"
           if [[ "$PIAF_TARGET" == cloud ]]; then
             : "${PIAF_RELEASE_BUCKET:?}"
             pointer=$(cat "$PIAF_RELEASES/current.json")
           else
             : "${PIAF_CONTAINER:?}" "${PIAF_VERIFY_API:?}"
-            pointer=$(docker exec "$PIAF_CONTAINER" cat /app/data/releases/current.json)
+            [[ "$PIAF_API" == */simulation && "$PIAF_VERIFY_API" == */simulation ]] || { echo "Test publication requires the simulation API path"; exit 1; }
+            pointer=$(docker exec "$PIAF_CONTAINER" cat /app/data/simulation/releases/current.json)
           fi
-          test -f "$PIAF_IMAGE"
           active=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' <<< "$pointer")
           active_dir="$PIAF_RELEASES/$active"
           if [[ -f "$active_dir/TEST_ONLY" ]]; then
@@ -98,14 +112,49 @@ jobs:
           mkdir -p "$PIAF_STATE"
           cd modelling
           uv sync --frozen --extra "$PIAF_TORCH_EXTRA"
-          if [[ -n "$SUPABASE_URL" ]]; then
-            # New consented app photos, labelled by the committed detector and teacher. Only these
-            # two stages may differ from the commit's lock; the run records the lock it used.
-            uv run --no-sync dvc pull data/raw/app outputs/detector/best.pt outputs/detector/model.json outputs/teacher
+          if [[ "$OBSERVED_VERSION" == 0.0.0-sim-auto-* ]]; then
+            uv run --no-sync dvc pull data/interim/inat_crops data/processed/species/split.csv
+            valid_fold=$(uv run --no-sync python -c 'import yaml; print(yaml.safe_load(open("params.yaml"))["classifier"]["valid_fold"])')
+            uv sync --project ../monitoring/simulator --frozen --python 3.12
+            uv run --project ../monitoring/simulator --no-sync python ../monitoring/simulator/automatic_training.py prepare \
+              --version "$OBSERVED_VERSION" --output "$PIAF_OUTPUT" --modelling . --valid-fold "$valid_fold" \
+              > "$PIAF_OUTPUT/automatic-input.json"
+            export PIAF_IMAGE="$PIAF_OUTPUT/automatic-source/0.jpg"
+            export PIAF_SIMULATOR_LOTS="$PIAF_OUTPUT"
+            echo "PIAF_IMAGE=$PIAF_IMAGE" >> "$GITHUB_ENV"
+            echo "PIAF_SIMULATOR_LOTS=$PIAF_OUTPUT" >> "$GITHUB_ENV"
+          fi
+          test -f "$PIAF_IMAGE"
+          uv run --no-sync dvc pull data/raw/app outputs/detector/best.pt outputs/detector/model.json outputs/teacher
+          if [[ -n "$SUPABASE_URL" && "$OBSERVED_VERSION" != 0.0.0-sim-training-* && "$OBSERVED_VERSION" != 0.0.0-sim-auto-* ]]; then
             uv run --no-sync dvc repro --force --single-item download_app_photos
-            uv run --no-sync dvc repro --single-item label_app_photos
-            uv run --no-sync dvc push download_app_photos label_app_photos
-            cp dvc.lock "$PIAF_OUTPUT/input.lock"
+            uv run --no-sync dvc push download_app_photos
+          fi
+          if [[ "$OBSERVED_VERSION" == 0.0.0-sim-training-* || "$OBSERVED_VERSION" == 0.0.0-sim-auto-* ]]; then
+            [[ "$PIAF_TARGET" == test ]] || { echo "Simulator lots require target=test"; exit 1; }
+            [[ "$OBSERVED_VERSION" =~ ^0\.0\.0-sim-(training|auto)-[A-Za-z0-9-]+$ ]] || exit 1
+            : "${PIAF_SIMULATOR_LOTS:?Automatic simulation must prepare its lot in this run's output directory}"
+            uv run --no-sync python ../monitoring/simulator/training_lot.py install \
+              "$PIAF_SIMULATOR_LOTS/$OBSERVED_VERSION" "$PIAF_OUTPUT/app-input" \
+              --version "$OBSERVED_VERSION" --target test
+            uv run --no-sync python - "$PIAF_OUTPUT/app-input" <<'PY'
+          import shutil, sys
+          # Replace the restored dataset: stale real photos/reports are not part of this lot.
+          shutil.rmtree("data/raw/app")
+          shutil.copytree(sys.argv[1], "data/raw/app")
+          PY
+            # Record the imported snapshot before a later dvc pull; this does not force training.
+            uv run --no-sync dvc commit --force download_app_photos
+            uv run --no-sync dvc push download_app_photos
+            cp "$PIAF_SIMULATOR_LOTS/$OBSERVED_VERSION/lot.json" "$PIAF_OUTPUT/simulator-lot.json"
+          fi
+          # A committed species review can change the crops even without a Supabase refresh.
+          uv run --no-sync dvc repro --single-item label_app_photos
+          uv run --no-sync dvc push label_app_photos
+          cp dvc.lock "$PIAF_OUTPUT/input.lock"
+          cp metrics/label_app_photos.json "$PIAF_OUTPUT/app-data.json"
+          if [[ -f "$active_dir/lineage.json" ]]; then
+            cp "$active_dir/lineage.json" "$PIAF_OUTPUT/active-lineage.json"
           fi
           # Same training data as the active release: retraining, comparing and publishing gain nothing.
           if [[ "$PIAF_FORCE" != true ]] &&
@@ -126,6 +175,11 @@ jobs:
           printf 'PIAF_ACTIVE=%s\n' "$active_dir" >> "$GITHUB_ENV"
           api="$PIAF_API"
           if [[ "$PIAF_TARGET" == test ]]; then api="$PIAF_VERIFY_API"; fi
+          if [[ "$PIAF_TARGET" == test ]]; then
+            normal="${PIAF_VERIFY_API%/simulation}/models/latest?app_version=0.3.0"
+            printf 'PIAF_NORMAL_LATEST=%s\n' "$normal" >> "$GITHUB_ENV"
+            curl --fail --silent --show-error --max-time 30 "$normal" -o "$PIAF_OUTPUT/normal-api-before.json"
+          fi
           endpoint="${api%/}/models/latest?app_version=0.3.0"
           printf 'PIAF_LATEST=%s\n' "$endpoint" >> "$GITHUB_ENV"
           curl --fail --silent --show-error --max-time 30 "$endpoint" -o "$PIAF_OUTPUT/api-before.json"
@@ -133,7 +187,7 @@ jobs:
           if [[ "$PIAF_TARGET" == cloud ]]; then
             gcloud storage ls "$PIAF_RELEASE_BUCKET/releases/" | awk -F/ '{print $(NF-1)}' > "$PIAF_OUTPUT/taken.txt"
           else
-            docker exec "$PIAF_CONTAINER" ls /app/data/releases > "$PIAF_OUTPUT/taken.txt"
+            docker exec "$PIAF_CONTAINER" ls /app/data/simulation/releases > "$PIAF_OUTPUT/taken.txt"
           fi
           PYTHONPATH="$GITHUB_WORKSPACE/monitoring/alerts" python3 - "$active_dir/manifest.json" "$active" <<'PY'
           import os, sys
@@ -153,6 +207,7 @@ jobs:
           keys = ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT",
                   "OBSERVED_VERSION", "PIAF_TARGET", "PIAF_TORCH_EXTRA")
           run = {key.lower(): os.environ[key] for key in keys}
+          run["forced"] = os.environ["PIAF_FORCE"] == "true"
           run["taken_versions"] = (output / "taken.txt").read_text().split()
           run["candidate"] = candidate_version(active, run["taken_versions"])
           write(output / "run.json", run)
@@ -177,6 +232,7 @@ jobs:
           fi
           test -f "$PIAF_OUTPUT/comparison.json" || exit 1
           cp dvc.lock "$PIAF_OUTPUT/comparison.lock"
+          cp metrics/train_student_distill.json "$PIAF_OUTPUT/student-training.json"
           decision=$(uv run --no-sync python ../monitoring/alerts/verify_model_evidence.py "$PIAF_OUTPUT" --comparison)
           if [[ "$decision" == approved && "$result" == 0 ]]; then
             echo 'publish=true' >> "$GITHUB_OUTPUT"
@@ -210,7 +266,19 @@ jobs:
         run: |
           printf '%s\n' "$PUBLICATION_OUTCOME" > "$PIAF_OUTPUT/publication.txt"
           curl --fail --silent --show-error --max-time 30 "$PIAF_LATEST" -o "$PIAF_OUTPUT/api-after.json"
+          if [[ "$PIAF_TARGET" == test ]]; then
+            curl --fail --silent --show-error --max-time 30 "$PIAF_NORMAL_LATEST" -o "$PIAF_OUTPUT/normal-api-after.json"
+          fi
           uv run --no-sync python ../monitoring/alerts/verify_model_evidence.py "$PIAF_OUTPUT"
+      - name: Verify the normal API stayed unchanged
+        id: isolation
+        if: always() && inputs.target == 'test' && env.PIAF_NORMAL_LATEST != ''
+        continue-on-error: true
+        working-directory: modelling
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --max-time 30 "$PIAF_NORMAL_LATEST" -o "$PIAF_OUTPUT/normal-api-after.json"
+          uv run --no-sync python ../monitoring/alerts/verify_model_evidence.py "$PIAF_OUTPUT" --isolation
       - name: Report the outcome
         if: always()
         shell: bash
@@ -220,6 +288,7 @@ jobs:
           ALREADY: ${{ steps.validate.outputs.already_compared }}
           PUBLISH: ${{ steps.publish.outcome }}
           RECORD: ${{ steps.record.outcome }}
+          ISOLATION: ${{ steps.isolation.outcome }}
         run: |
           if [[ "$PREPARE" != success ]]; then
             outcome="error: could not prepare DVC or read the active release"
@@ -237,12 +306,14 @@ jobs:
             outcome="error: publishing $CANDIDATE failed, the previous release was restored"
           fi
           if [[ "$RECORD" == failure ]]; then outcome="$outcome (evidence check failed)"; fi
+          if [[ "$ISOLATION" == failure ]]; then outcome="error: normal API isolation check failed"; fi
           echo "outcome=$outcome"
           echo "**Outcome:** $outcome" >> "$GITHUB_STEP_SUMMARY"
           if [[ -n "${PIAF_OUTPUT:-}" ]]; then printf '%s\n' "$outcome" > "$PIAF_OUTPUT/outcome.txt"; fi
           # anything other than published, skipped or a gate decision deserves a look at the logs
           if [[ "$outcome" == error:* || "$outcome" == *"could not"* || "$outcome" == *"check failed)" ]]; then
-            echo "::warning title=Model iteration::$outcome. See the failed step's log."
+            echo "::error title=Model iteration::$outcome. See the failed step's log."
+            exit 1
           fi
       - uses: actions/upload-artifact@v4
         if: always() && env.PIAF_OUTPUT != ''

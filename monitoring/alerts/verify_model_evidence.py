@@ -8,7 +8,6 @@ from functools import reduce
 from operator import getitem
 from pathlib import Path
 
-import yaml
 from model_iteration import (
     ROOT,
     candidate_version,
@@ -34,7 +33,16 @@ def hashes(stage, entries):
     return {item["path"]: item["md5"] for item in stage[entries]}
 
 
+def verify_isolation(folder):
+    before = read(folder / "normal-api-before.json")
+    after = read(folder / "normal-api-after.json")
+    require(before == after, "The normal API release changed during simulation")
+    return f"normal API unchanged ({after['version']})"
+
+
 def verify(folder, *, comparison_only=False, distillation_only=False):
+    import yaml
+
     run = read(folder / "run.json")
     proof = read(folder / "distillation.json")
     version = run["candidate"]
@@ -50,10 +58,8 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
         == (run["observed_version"], version),
         "Iteration versions differ from the run inputs",
     )
-    require(
-        proof["mlflow_run_id"] == read(folder / "model.json")["run_id"],
-        "MLflow run IDs differ",
-    )
+    student = read(folder / "model.json")
+    require(proof["mlflow_run_id"] == student["run_id"], "MLflow run IDs differ")
     require(digest(folder / "model.pt") == proof["checkpoint_sha256"], "Wrong weights")
     initial = (folder / "input.lock").read_bytes()
     committed = yaml.safe_load(
@@ -80,6 +86,22 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
         "data/interim/app_crops",
     ):
         require(actual_inputs[path] == locked_inputs[path], f"Unlocked input: {path}")
+    training_counts = folder / "student-training.json"
+    n_train_app = None
+    if training_counts.exists():
+        app = read(folder / "app-data.json")
+        n_train_app = read(training_counts)["n_train_app"]
+        require(
+            n_train_app == app["crops_kept"] == student["n_train_app"],
+            "The student's training crop count differs from the app dataset report",
+        )
+        simulator_lot = folder / "simulator-lot.json"
+        if simulator_lot.exists():
+            lot = read(simulator_lot)
+            require(
+                app.get("feedback_crops_verified") == lot["birds"],
+                "The simulated corrections did not all reach verified training crops",
+            )
     settings = trained["params"]["params.yaml"]
 
     def at_commit(path):
@@ -100,6 +122,11 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
     candidate = folder / version
     manifest = read(candidate / "manifest.json")
     lineage = read(candidate / "lineage.json")
+    if n_train_app is not None:
+        require(
+            lineage.get("n_train_app") == n_train_app,
+            "Wrong app crop count in release lineage",
+        )
     require(
         {k: training[k] for k in proof} == proof, "Training and distillation differ"
     )
@@ -176,6 +203,8 @@ def verify(folder, *, comparison_only=False, distillation_only=False):
         return decision
 
     publication = (folder / "publication.txt").read_text().strip()
+    if run["piaf_target"] == "test":
+        verify_isolation(folder)
     after = read(folder / "api-after.json")
     if passed:
         require(publication in ("success", "failure"), "Missing publication outcome")
@@ -193,9 +222,12 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--comparison", action="store_true")
     mode.add_argument("--distillation", action="store_true")
+    mode.add_argument("--isolation", action="store_true")
     args = parser.parse_args()
     print(
-        verify(
+        verify_isolation(args.folder)
+        if args.isolation
+        else verify(
             args.folder,
             comparison_only=args.comparison,
             distillation_only=args.distillation,

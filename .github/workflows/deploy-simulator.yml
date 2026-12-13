@@ -1,0 +1,28 @@
+name: Deploy the VM simulator
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'monitoring/simulator/**'
+      - 'infra/cloud/deploy-simulator.py'
+      - '.github/workflows/deploy-simulator.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: piaf-simulator-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: [self-hosted, linux, piaf-model]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update the simulator with the VM's existing credentials
+        shell: bash
+        run: |
+          python3 infra/cloud/deploy-simulator.py

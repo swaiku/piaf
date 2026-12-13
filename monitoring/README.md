@@ -134,9 +134,21 @@ Vérifié sur `piaf-platform` avec deux rejeux dégradés distincts. L’approba
 
 Ce test utilise les fichiers factices déjà prévus par PIAF. Il vérifie le téléchargement, la taille et le SHA-256 (l’empreinte du contenu) et restaure le pointeur précédent si ce contrôle échoue. La prédiction sur un modèle entraîné appartient au parcours cible du tableau.
 
+### Prouver l’itération 4 sur de nouvelles données
+
+Pendant le développement, utiliser le simulateur sur la pile `piaf-model-test` pour rejouer les corrections. Les UUID de ce rejeu sont fictifs. Pour le jeu d’entraînement, préparer avec P1 un lot distinct de photos consenties et de [corrections vérifiées](../modelling/data/README.md#from-a-correction-to-a-training-crop) dans le checkout que le runner de test exécutera. `resolve_app_feedback.py` relie les corrections aux JPEG par les identifiants conservés à l’envoi, contrôle le fichier et retrouve l’oiseau dans la télémétrie. Les anciennes correspondances doivent être récupérées dans les données source. Chaque correction non résolue reste dans le rapport avec sa raison ; la vérification de l’espèce reste humaine. L’application mobile doit encore enregistrer les nouveaux champs lors de l’envoi (voir la procédure liée).
+
+Sur la même référence de test, rejouer une première fois avec le jeu déjà utilisé par l’actif, dont le lignage indique le nombre de crops de l’app utilisés (`n_train_app`). Le scénario 5/30 ne doit créer aucun run. Celui à 6/30 doit créer un run qui indique `skipped: no new training data`. Un ancien modèle avec des crops dans le verrou mais sans preuve de leur utilisation doit d’abord être réentraîné. Puis rejouer avec le lot revu, une nouvelle version de rejeu et `force=false`. Conserver le lien du run et vérifier dans ses artefacts :
+
+- `run.json` identifie le rejeu et confirme `forced: false`. `input.lock` et `active-lineage.json` montrent des empreintes différentes pour `data/interim/app_crops`. `distillation.lock` reprend la nouvelle empreinte.
+- `app-data.json` compte les crops revus. `student-training.json` indique combien de crops de l’app ont rejoint l’entraînement. `comparison.json` donne la décision et les mesures du candidat et de l’actif sur les mêmes entrées d’évaluation.
+- `outcome.txt` et `api-after.json` confirment la publication et la version servie si le candidat passe. Si le candidat est refusé, garder le résultat et l’actif comme référence.
+
+En production, les corrections viennent de l’app. La mémoire et la classe d’appareil (`device_class`) restent des limites de la télémétrie.
+
 ### Exécuter l’itération DVC et publier un vrai candidat
 
-Le [script d’itération](alerts/model_iteration.py) vérifie avant la distillation que la référence utilise les mêmes entrées d’évaluation que le checkout DVC. Les corrections reçues déclenchent le calcul sur ces données. Le rapport exige un macro-F1 au moins égal et une erreur de comptage et une taille au plus égales à celles de la référence. La latence du candidat (médiane de 10 inférences LiteRT, pire de 3 mesures sur la photo de contrôle) doit rester sous 2 secondes. Celle de l’actif figure dans le rapport à titre indicatif.
+Le [script d’itération](alerts/model_iteration.py) vérifie avant la distillation que la référence utilise les mêmes entrées d’évaluation que le checkout DVC. Le rapport exige un macro-F1 au moins égal et une erreur de comptage et une taille au plus égales à celles de la référence. La latence du candidat (médiane de 10 inférences LiteRT, pire de 3 mesures sur la photo de contrôle) doit rester sous 2 secondes. Celle de l’actif figure dans le rapport à titre indicatif.
 
 **Local.** Une fois le rejeu dégradé reçu, lance la commande suivante depuis `modelling/` avec l’environnement `uv` et le cache DVC prêts. Donne le dossier du modèle actif avec son `benchmark.json` et une photo de contrôle. Pour une version active issue du même export, la commande `benchmark "$ACTIVE"` produit ce fichier après avoir vérifié que les fichiers exportés correspondent à la version active.
 
@@ -200,7 +212,7 @@ docker exec "$container" rm -r -- "$stage"
 
 Ouvre un tunnel avec `gcloud compute ssh piaf-platform --project=piaf-hesso-machledata --zone=europe-west6-a --ssh-flag="-L 38501:127.0.0.1:38501"`. Dans le [simulateur de test](http://127.0.0.1:38501/), clique sur **Rejouer les retours P4**. Le résultat affiche les versions créées et l’état de l’alerte pour les deux scénarios. Pour exécuter le même rejeu en terminal sur la VM, utilise `python3 monitoring/alerts/verify_review.py --api-url http://127.0.0.1:28000 --prometheus-url http://127.0.0.1:39090`.
 
-Pour suivre Actions depuis le simulateur sur un dépôt privé, fournis au serveur Streamlit `PIAF_REVIEW_GITHUB_TOKEN` avec un jeton ayant uniquement le droit de lire Actions sur ce dépôt. Le serveur peut aussi lire ce jeton depuis un fichier monté avec `PIAF_REVIEW_GITHUB_TOKEN_FILE`. La carte du scénario à 6/30 actualise l’état du run et affiche l’artefact de la tentative lorsqu’il est disponible.
+Pour suivre Actions depuis le simulateur sur un dépôt privé, fournis au serveur Streamlit `PIAF_REVIEW_GITHUB_TOKEN` avec le droit de lire Actions sur ce dépôt. Le bouton **Simuler un réentraînement** exige aussi le droit de déclencher un workflow (`Actions: write` pour un jeton finement limité). Le serveur peut aussi lire ce jeton depuis un fichier monté avec `PIAF_REVIEW_GITHUB_TOKEN_FILE`. La carte du scénario à 6/30 actualise l’état du run et affiche l’artefact de la tentative lorsqu’il est disponible.
 
 Pour vérifier le déclenchement côté webhook, lis sa base d’envois après la notification Alertmanager. Tu dois retrouver une ligne `test` pour la version `degraded` et aucune pour la version `normal` imprimées par le rejeu.
 

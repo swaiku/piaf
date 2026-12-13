@@ -215,12 +215,16 @@ def has_new_training_data(release):
     lineage = release / "lineage.json"
     if not lineage.exists():
         return True  # unknown origin: train rather than skip
-    trained_on = read(lineage)["dvc"]
+    previous = read(lineage)
+    trained_on = previous["dvc"]
     locked = locked_outputs()
-    return any(
+    if any(
         trained_on.get(stage, {}).get(path) != locked[stage][path]
         for stage, path in TRAINING_DATA.items()
-    )
+    ):
+        return True
+    app_crops = read(MODELLING / "metrics" / "label_app_photos.json")["crops_kept"]
+    return (previous.get("n_train_app") or 0) != app_crops
 
 
 def require_compatible_baseline(folder):
@@ -387,7 +391,11 @@ def publish(candidate, report, api, container, image, verify_api=None, bucket=No
     if not container:
         raise ValueError("Set the API container when publishing directly")
     staging = f"/app/data/.p4-{uuid4().hex}"
-    root = "/app/data/releases"
+    root = (
+        "/app/data/simulation/releases"
+        if api.rstrip("/").endswith("/simulation")
+        else "/app/data/releases"
+    )
 
     def admin(*args):
         subprocess.run(

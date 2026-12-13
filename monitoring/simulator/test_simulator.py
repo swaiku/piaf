@@ -1,11 +1,14 @@
 """Contract, linking, reproducibility and local UI checks."""
 
+import json
+import time
 import unittest
+from concurrent.futures import Future
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
+from threading import Event
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -13,17 +16,18 @@ from streamlit.testing.v1 import AppTest
 
 from engine import PROFILES, Config, generate, validators
 from history import History, HistorySettings
+from run_history import activities, initialize, replays, save_activity, save_replay
 
 
 class GeneratorTests(unittest.TestCase):
     def test_all_contracts_and_links_across_profiles(self):
         for profile in PROFILES:
             with self.subTest(profile=profile):
-                bundle = generate(
-                    Config(count=80, feedback_rate=1, profile=profile)
-                )
+                bundle = generate(Config(count=80, feedback_rate=1, profile=profile))
                 self.assertEqual(len(bundle.telemetry), 80)
-                self.assertEqual({event["platform"] for event in bundle.telemetry}, {"android", "ios"})
+                self.assertEqual(
+                    {event["platform"] for event in bundle.telemetry}, {"android", "ios"}
+                )
                 birds = {}
                 identifiers = set()
                 for event in bundle.telemetry:
@@ -92,124 +96,272 @@ class GeneratorTests(unittest.TestCase):
                 generate(replace(Config(), **change))
 
 
-class InterfaceTests(unittest.TestCase):
-    def test_review_links_only_the_actions_run_for_the_degraded_version(self):
-        run = {"id": 16, "run_attempt": 1, "status": "completed", "conclusion": "success",
-               "html_url": "https://github.com/swaiku/piaf/actions/runs/16"}
-        artifact = f"{run['html_url']}/artifacts/42"
-        output = "normal | model_version=0.0.0-normal\ndegraded | model_version=0.0.0-degraded\nPASS"
-        with (
-            TemporaryDirectory() as directory,
-            patch.dict("os.environ", {
-                "PIAF_REVIEW_API_URL": "http://api:8000",
-                "PIAF_PROMETHEUS_URL": "http://prometheus:9090",
-                "PIAF_REVIEW_HISTORY_DB": str(Path(directory) / "history.db"),
-                "PIAF_REVIEW_GITHUB_REPOSITORY": "swaiku/piaf",
-                "PIAF_REVIEW_GITHUB_TOKEN": "test-read-token",
-            }),
-            patch("subprocess.run", return_value=CompletedProcess([], 0, stdout=output)),
-            patch("review_runs.alertmanager_connected", return_value=True),
-            patch("review_runs.test_runs", return_value={
-                "P4 · cloud · 0.0.0-degraded": [{**run, "html_url": "https://example.org/wrong"}],
-                "P4 · test · 0.0.0-degraded": [run],
-            }),
-            patch("review_runs.evidence_url", return_value=artifact),
-        ):
-            path = str(Path(__file__).with_name("app.py"))
-            app = AppTest.from_file(path).run()
-            app.button[1].click().run()
-            reopened = AppTest.from_file(path).run()
-        self.assertFalse(reopened.exception)
-        self.assertTrue(any("5/30 : 0" in block.value and "6/30 : 1" in block.value for block in reopened.markdown))
-        self.assertIn("verify_model_evidence.py", reopened.code[0].value)
-        self.assertEqual(
-            [button.proto.url for button in reopened.get("link_button")][-2:],
-            [run["html_url"], artifact],
+def inline_submit(function, *args):
+    future = Future()
+    future.set_result(function(*args))
+    return future
+
+
+def feedback_reply(*, version="0.0.0-feedback", alert=False, training_ready=False):
+    def reply(_api, _prometheus, _database, _name, corrections, *, objects, log, **_):
+        log(f"feedback: {objects} accepted")
+        log(
+            "simulation_result="
+            + json.dumps(
+                {
+                    "version": version,
+                    "objects": objects,
+                    "corrections": corrections,
+                    "alert": alert,
+                    "training_ready": training_ready,
+                }
+            )
         )
 
-    def test_review_button_replays_feedback_against_the_test_api(self):
+    return reply
+
+
+def environment(directory, **overrides):
+    return patch.dict(
+        "os.environ",
+        {
+            "PIAF_REVIEW_API_URL": "http://api:8000",
+            "PIAF_PROMETHEUS_URL": "http://prometheus:9090",
+            "PIAF_REVIEW_GITHUB_REPOSITORY": "",
+            "PIAF_REVIEW_HISTORY_DB": str(Path(directory) / "history.db"),
+            **overrides,
+        },
+    )
+
+
+def open_app():
+    return AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
+
+
+class InterfaceTests(unittest.TestCase):
+    def test_training_button_dispatches_without_a_photo_csv_or_an_alert_replay(self):
         with (
             TemporaryDirectory() as directory,
-            patch.dict("os.environ", {
-                "PIAF_REVIEW_API_URL": "http://api:8000",
-                "PIAF_PROMETHEUS_URL": "http://prometheus:9090",
-                "PIAF_REVIEW_HISTORY_DB": str(Path(directory) / "history.db"),
-            }),
-            patch("subprocess.run", side_effect=[
-                CompletedProcess([], 0, stdout="premier"),
-                CompletedProcess([], 1, stdout="deuxième"),
-                CompletedProcess([], 0, stdout="troisième"),
-            ]) as replay,
+            environment(directory, PIAF_REVIEW_GITHUB_REPOSITORY="owner/repo"),
+            patch("review_runs.dispatch_training", return_value="automatic-version") as dispatch,
+            patch("review_runs.test_runs", return_value={}),
+            patch("simulation_jobs.start_feedback") as feedback,
         ):
-            app = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
-            for _ in range(3):
-                app.button[1].click().run()
-            reopened = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
-            self.assertFalse(reopened.exception)
-            self.assertIn("Rejeu réussi", reopened.success[0].value)
-            self.assertIn("Rejeu échoué", reopened.error[0].value)
-            self.assertFalse(reopened.code)
-            for checkbox in reopened.checkbox:
-                checkbox.check()
-            reopened.run()
-            self.assertEqual([code.value for code in reopened.code], ["troisième", "deuxième"])
-            self.assertEqual(replay.call_count, 3)
-        command = replay.call_args.args[0]
-        self.assertEqual(Path(command[1]).name, "verify_review.py")
-        self.assertEqual(command[2:], [
-            "--api-url", "http://api:8000", "--prometheus-url", "http://prometheus:9090",
-        ])
-
-    def test_single_button_uses_the_settings_and_opens_the_run_in_grafana(self):
-        end = datetime(2026, 11, 23, 12, tzinfo=UTC)
-        start = end - timedelta(hours=6)
-        history = History("history-test", start, end, 43)
-        with patch("history.load_demo_history", return_value=history) as load:
-            app = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
+            app = open_app()
+            app.button[2].click().run()
             self.assertFalse(app.exception)
-            self.assertEqual([button.label for button in app.button], ["Simuler dans Prometheus"])
+            dispatch.assert_called_once()
+            feedback.assert_not_called()
+            self.assertTrue(any("Demande acceptée" in item.value for item in app.info))
+
+    def test_layout_keeps_the_parameters_and_simulation_actions(self):
+        with TemporaryDirectory() as directory, environment(directory):
+            app = open_app()
+            self.assertFalse(app.exception)
+            self.assertEqual(
+                [b.label for b in app.button],
+                ["Simuler l’activité", "Simuler les retours", "Simuler un réentraînement"],
+            )
             self.assertEqual(app.number_input(key="users").value, 40)
             self.assertEqual(app.number_input(key="hours").value, 24)
-            load.assert_not_called()
+            self.assertEqual(app.number_input(key="feedback-objects").value, 30)
+            self.assertTrue(all(not b.proto.disabled for b in app.button))
 
-            values = {
-                "users": 17,
-                "hours": 6,
-                "gap": 90,
-                "gap_variation": 25,
-                "latency": 230,
-                "latency_variation": 20,
-                "threshold": 80,
-                "threshold_variation": 10,
-                "birds": 2.0,
-                "birds_variation": 30,
-            }
-            for key, value in values.items():
+    def test_activity_settings_and_saved_proof_survive_refresh(self):
+        end = datetime(2026, 11, 23, 12, tzinfo=UTC)
+        history = History("history-test", end - timedelta(hours=6), end, 43)
+        proof = {
+            "observed_photos": 43,
+            "expected_photos": 43,
+            "query": "test-query",
+            "response": {"status": "success"},
+        }
+        with (
+            TemporaryDirectory() as directory,
+            environment(directory),
+            patch("simulation_jobs.runner.executor.submit", side_effect=inline_submit),
+            patch("history.load_demo_history", return_value=history) as load,
+            patch("history.verify_history", return_value=proof) as verify,
+        ):
+            app = open_app()
+            for key, value in {"users": 17, "hours": 6, "gap": 90}.items():
                 app.number_input(key=key).set_value(value)
             app.button[0].click().run()
             self.assertFalse(app.exception)
-            load.assert_called_once_with(HistorySettings(
-                users=17, hours=6, average_gap_minutes=90, gap_variation=0.25,
-                model=replace(
-                    HistorySettings().model,
-                    average_latency_ms=230, latency_variation=0.2,
-                    average_abstention_threshold=0.8, abstention_variation=0.1,
-                    average_birds=2, bird_count_variation=0.3,
-                ),
-            ))
-            self.assertIn("43 photos", app.success[0].value)
-            self.assertIn("6 h", app.success[0].value)
-            link = urlsplit(app.get("link_button")[0].proto.url)
-            self.assertEqual(link.path, "/d/piaf-model-usage")
-            self.assertEqual(
-                parse_qs(link.query),
-                {
-                    "from": [str(int(start.timestamp() * 1000))],
-                    "to": [str(int(end.timestamp() * 1000))],
-                    "var-job": ["piaf-simulator"],
-                    "var-simulation": [history.instance],
-                },
+            self.assertTrue(
+                any("43 photos" in e.proto.label and e.proto.expanded for e in app.expander)
             )
+            settings = load.call_args.args[0]
+            self.assertEqual(
+                (settings.users, settings.hours, settings.average_gap_minutes), (17, 6, 90)
+            )
+            self.assertTrue(callable(load.call_args.kwargs["progress"]))
+            reopened = open_app()
+            self.assertFalse(reopened.exception)
+            self.assertTrue(any("43/43 photos retrouvées" in b.value for b in reopened.markdown))
+            self.assertIn("test-query", reopened.json[0].value)
+            self.assertTrue(all(not e.proto.expanded for e in reopened.expander))
+            load.assert_called_once()
+            verify.assert_called_once_with(history, details=True)
+            link = urlsplit(reopened.get("link_button")[0].proto.url)
+            self.assertEqual(parse_qs(link.query)["var-simulation"], [history.instance])
+
+    def test_feedback_parameters_drive_the_send_and_inactive_alert_is_expected(self):
+        with (
+            TemporaryDirectory() as directory,
+            environment(directory),
+            patch("simulation_jobs.runner.executor.submit", side_effect=inline_submit),
+            patch("simulation_jobs.verify", side_effect=feedback_reply()) as verify,
+        ):
+            app = open_app()
+            app.number_input(key="feedback-corrections").set_value(5)
+            app.button[1].click().run()
+            self.assertFalse(app.exception)
+            self.assertTrue(
+                any("30 retours" in e.proto.label and e.proto.expanded for e in app.expander)
+            )
+            self.assertEqual(verify.call_args.args[4], 5)
+            self.assertEqual(verify.call_args.kwargs["objects"], 30)
+            self.assertTrue(any("30/30" in b.value for b in app.markdown))
+            self.assertTrue(any("Inactive comme attendu" in b.value for b in app.markdown))
+            self.assertTrue(any("Non attendu pour ce scénario" in b.value for b in app.markdown))
+
+    def test_workflow_receipt_uses_the_matching_test_run_and_survives_refresh(self):
+        run = {
+            "id": 16,
+            "run_attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/owner/repo/actions/runs/16",
+        }
+        proof_url = run["html_url"] + "/artifacts/42"
+        with (
+            TemporaryDirectory() as directory,
+            environment(
+                directory,
+                PIAF_REVIEW_GITHUB_REPOSITORY="owner/repo",
+                PIAF_REVIEW_GITHUB_TOKEN="test-read-token",
+            ),
+            patch("simulation_jobs.runner.executor.submit", side_effect=inline_submit),
+            patch(
+                "simulation_jobs.verify",
+                side_effect=feedback_reply(
+                    version="0.0.0-degraded", alert=True, training_ready=True
+                ),
+            ),
+            patch(
+                "review_runs.test_runs",
+                return_value={
+                    "P4 · test · 0.0.0-degraded": [run],
+                    "P4 · cloud · 0.0.0-degraded": [
+                        {**run, "html_url": "https://example.org/wrong"}
+                    ],
+                },
+            ),
+            patch(
+                "review_runs.validate_workflow",
+                return_value={"proof": proof_url, "publication": "success", "run": run},
+            ) as validate,
+        ):
+            app = open_app()
+            app.button[1].click().run()
+            reopened = open_app()
+            self.assertFalse(reopened.exception)
+            self.assertTrue(any("Exécuté et vérifié" in b.value for b in reopened.markdown))
+            self.assertEqual(
+                [b.proto.url for b in reopened.get("link_button")][-2:],
+                [run["html_url"], proof_url],
+            )
+            validate.assert_called_once()
+
+    def test_invalid_correction_count_does_not_start_a_job(self):
+        with (
+            TemporaryDirectory() as directory,
+            environment(directory),
+            patch("simulation_jobs.start_feedback") as start,
+        ):
+            app = open_app()
+            app.number_input(key="feedback-objects").set_value(5)
+            app.button[1].click().run()
+            start.assert_not_called()
+            self.assertIn("ne peut pas dépasser", app.error[0].value)
+
+    def test_history_shows_three_then_loads_three_more_without_deleting(self):
+        with TemporaryDirectory() as directory, environment(directory):
+            database = Path(directory) / "history.db"
+            initialize(database)
+            end = datetime(2026, 12, 1, tzinfo=UTC)
+            for index in range(5):
+                save_activity(
+                    database,
+                    History(f"history-{index}", end, end, index + 1),
+                    HistorySettings(),
+                    {"observed_photos": index + 1},
+                )
+                save_replay(
+                    database,
+                    True,
+                    "simulation_result="
+                    + json.dumps(
+                        {
+                            "version": f"0.0.0-{index}",
+                            "objects": 30,
+                            "corrections": 5,
+                            "alert": False,
+                            "training_ready": False,
+                        }
+                    ),
+                )
+            app = open_app()
+            count = lambda word: sum(word in e.proto.label for e in app.expander)
+            self.assertEqual((count("photos"), count("retours")), (3, 3))
+            app.button(key="load-more-activity").click().run()
+            app.button(key="load-more-feedback").click().run()
+            self.assertFalse(app.exception)
+            self.assertEqual((count("photos"), count("retours")), (5, 5))
+            self.assertEqual((len(activities(database)), len(replays(database))), (5, 5))
+            reopened = open_app()
+            self.assertEqual(sum("retours" in e.proto.label for e in reopened.expander), 3)
+
+    def test_running_feedback_is_visible_and_disables_both_actions_across_refresh(self):
+        entered, release = Event(), Event()
+        reply = feedback_reply()
+
+        def blocked_verify(*args, progress, **kwargs):
+            progress("Vérification en cours", 70)
+            entered.set()
+            if not release.wait(20):
+                raise RuntimeError("test release timed out")
+            reply(*args, **kwargs)
+
+        with (
+            TemporaryDirectory() as directory,
+            environment(directory),
+            patch("simulation_jobs.verify", side_effect=blocked_verify) as verify,
+        ):
+            database = Path(directory) / "history.db"
+            try:
+                app = open_app()
+                app.number_input(key="feedback-corrections").set_value(5)
+                app.button[1].click().run()
+                self.assertTrue(entered.wait(2))
+                reopened = open_app()
+                self.assertFalse(reopened.exception)
+                self.assertTrue(all(b.proto.disabled for b in reopened.button))
+                self.assertTrue(
+                    any("En cours" in e.proto.label and e.proto.expanded for e in reopened.expander)
+                )
+                self.assertTrue(reopened.get("progress"))
+                self.assertEqual(len(replays(database)), 1)
+                verify.assert_called_once()
+            finally:
+                release.set()
+                deadline = time.monotonic() + 3
+                while replays(database)[0]["status"] == "running" and time.monotonic() < deadline:
+                    time.sleep(0.01)
+            finished = open_app()
+            self.assertTrue(all(not b.proto.disabled for b in finished.button))
+            self.assertEqual(replays(database)[0]["status"], "completed")
 
 
 if __name__ == "__main__":

@@ -13,6 +13,8 @@ from urllib.request import Request, urlopen
 
 
 def dispatch(database, version, repository, target, ref, token):
+    if version.startswith(("0.0.0-review-", "0.0.0-sim")):
+        target = "test"
     with closing(sqlite3.connect(database, timeout=30)) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
         connection.execute(
@@ -71,7 +73,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         if versions and not self.server.github["token"]:
-            self.log_error("GitHub dispatch credential missing for %s", ", ".join(sorted(versions)))
+            self.log_error(
+                "GitHub dispatch credential missing for %s", ", ".join(sorted(versions))
+            )
             self.send_error(503, "GitHub dispatch credential missing")
             return
         try:

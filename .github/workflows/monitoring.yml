@@ -9,6 +9,7 @@ on:
       - 'monitoring/docker-compose*.yml'
       # The feedback exporter reads the events table created by the API store.
       - 'pigeon-api/src/pigeon_api/store.py'
+      - 'modelling/src/scripts/resolve_app_feedback.py'
       - '.github/workflows/monitoring.yml'
   push:
     branches: [develop, main]
@@ -17,6 +18,7 @@ on:
       - 'monitoring/simulator/**'
       - 'monitoring/docker-compose*.yml'
       - 'pigeon-api/src/pigeon_api/store.py'
+      - 'modelling/src/scripts/resolve_app_feedback.py'
       - '.github/workflows/monitoring.yml'
 
 permissions:

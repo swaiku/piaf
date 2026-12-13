@@ -149,6 +149,8 @@ def lineage(cfg, files):
         "git_dirty": bool(git("status", "--porcelain", "--", *code)),
         "shipped": {role: f"{EXPORTS[role][1]}_{cfg['variants'][role]}.tflite" for role in files},
         "dvc": {s: {o["path"]: o["md5"] for o in locked[s]["outs"]} for s in TRACED},
+        # Older releases recorded the app crop hash even when the model did not use those crops.
+        "n_train_app": classifier.get("n_train_app"),
         "mlflow": {
             "detector_run_id": detector["mlflow_run_id"],
             "classifier_run_id": classifier["run_id"],

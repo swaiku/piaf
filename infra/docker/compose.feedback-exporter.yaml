@@ -9,6 +9,7 @@ services:
     command: [python, /app/feedback_exporter.py, /data/events.db, "9100"]
     volumes:
       - ../../monitoring/alerts/feedback_exporter.py:/app/feedback_exporter.py:ro
+      - ../../pigeon-api/src/pigeon_api:/app/pigeon_api:ro
       - type: bind
         source: /srv/piaf/api
         target: /data

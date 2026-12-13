@@ -1,4 +1,5 @@
 import numpy as np
+import torch
 from train_teacher import teacher_logits
 
 
@@ -32,3 +33,21 @@ def test_oof_probes_give_the_logits_of_the_probe_fitted_without_the_fold():
         held = fold == f
         expected = probe(1.0).fit(x[~held], y[~held]).decision_function(x[held])
         assert np.allclose(x[held] @ w[i].T + b[i], expected, atol=1e-4)
+
+
+def test_feature_distillation_keeps_the_original_probe_and_averages_for_app_crops():
+    from types import SimpleNamespace
+
+    from train_teacher import ViewTeacher
+
+    probes = (np.array([1, 2]), [[[2.0]], [[6.0]]], [[1.0], [3.0]], [1.0])
+
+    def dino(pixel_values):
+        return SimpleNamespace(pooler_output=torch.full((len(pixel_values), 1), 2.0))
+
+    teacher = ViewTeacher(
+        dino, probes, [1, -1], "tf_efficientnet_lite0.in1k", "cpu", with_features=True
+    )
+    logits, features = teacher(torch.zeros(2, 3, 2, 2), torch.tensor([0, 1]))
+    assert logits.tolist() == [[5.0], [10.0]]
+    assert features.tolist() == [[1.0], [1.0]]
