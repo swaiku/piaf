@@ -139,6 +139,11 @@ def open_app():
 
 
 class InterfaceTests(unittest.TestCase):
+    def setUp(self):
+        evidence = patch("review_runs.workflow_evidence", return_value=None)
+        evidence.start()
+        self.addCleanup(evidence.stop)
+
     def test_training_button_dispatches_without_a_photo_csv_or_an_alert_replay(self):
         with (
             TemporaryDirectory() as directory,
@@ -337,6 +342,53 @@ class InterfaceTests(unittest.TestCase):
             messages = [item.value for item in app.markdown]
             self.assertTrue(any("Non vérifié : le workflow a échoué" in m for m in messages))
             self.assertFalse(any("Préparation automatique des photos" in m for m in messages))
+            snapshot = {
+                "observed_version": "failed-version",
+                "candidate": "0.3.2",
+                "trained": True,
+                "n_train_app": 30,
+                "comparison": None,
+                "publication": "failure",
+                "served": "0.3.1",
+                "retained": True,
+                "proof": "https://example.org/evidence",
+            }
+            metrics = {
+                "macro_f1": 0.8166,
+                "count_mae": 0.1042,
+                "size_bytes": 12066256,
+                "latency_ms": 89,
+            }
+            snapshot["comparison"] = {
+                "active": metrics,
+                "candidate": {**metrics, "macro_f1": 0.8168, "latency_ms": 126},
+                "checks": dict.fromkeys(metrics, True),
+                "passed": True,
+            }
+            run["conclusion"] = "failure"
+            with patch("review_runs.workflow_evidence", return_value=snapshot):
+                app.run()
+            messages = [item.value for item in app.markdown]
+            self.assertTrue(any("Confirmé — candidat 0.3.2" in m for m in messages))
+            self.assertTrue(any("Candidat 0.3.2 accepté" in m for m in messages))
+            self.assertTrue(any("Échec — modèle actif conservé" in m for m in messages))
+            self.assertTrue(any("0.3.1 · conservée" in m for m in messages))
+            self.assertEqual([row["id"] for row in replays(database)], [1])
+            self.assertIsNone(replays(database)[0]["verification"])
+            self.assertFalse(
+                next(
+                    e for e in app.expander if e.proto.label == "Comparaison du candidat"
+                ).proto.expanded
+            )
+            self.assertIn("0.8168", app.table[0].value["Candidat"].tolist())
+            snapshot["comparison"]["passed"] = False
+            snapshot["comparison"]["checks"]["macro_f1"] = False
+            snapshot["publication"] = "skipped"
+            with patch("review_runs.workflow_evidence", return_value=snapshot):
+                app.run()
+            messages = [item.value for item in app.markdown]
+            self.assertTrue(any("Candidat 0.3.2 refusé" in m for m in messages))
+            self.assertTrue(any("Non effectuée : candidat refusé" in m for m in messages))
             details.assert_not_called()
             expander = next(e for e in app.expander if e.proto.label == "Détails de l’échec")
             self.assertFalse(expander.proto.expanded)

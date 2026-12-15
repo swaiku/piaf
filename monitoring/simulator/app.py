@@ -18,6 +18,7 @@ from review_runs import (
     dispatch_training,
     test_runs,
     validate_workflow,
+    workflow_evidence,
     workflow_failure,
 )
 from run_history import (
@@ -61,6 +62,63 @@ def training_options(objects=30):
 
 def verification_row(label, value, icon="⬜"):
     st.markdown(f"{icon} **{label}** — {value}")
+
+
+def show_model_evidence(evidence):
+    candidate = evidence["candidate"]
+    training = f"Confirmé — candidat {candidate}"
+    if evidence["n_train_app"] is not None:
+        training += f" · {evidence['n_train_app']} exemples de l’app utilisés"
+    verification_row(
+        "Réentraînement",
+        training if evidence["trained"] else "Preuve absente",
+        "✅" if evidence["trained"] else "⬜",
+    )
+    comparison = evidence["comparison"]
+    decision = comparison["passed"] if comparison else None
+    verification_row(
+        "Décision de publication",
+        f"Candidat {candidate} {'accepté' if decision else 'refusé'}"
+        if decision is not None
+        else "Non évaluée",
+        "✅" if decision else "🟠" if decision is False else "⬜",
+    )
+    publication = evidence["publication"]
+    labels = {
+        "success": ("Publiée en test", "✅"),
+        "failure": ("Échec — modèle actif conservé" if evidence["retained"] else "Échec", "❌"),
+        "skipped": (
+            "Non effectuée : candidat refusé" if decision is False else "Non effectuée",
+            "➖",
+        ),
+        "inconsistent": ("Non confirmée : la version servie ne correspond pas au candidat", "❌"),
+    }
+    text, icon = labels.get(publication, ("Non vérifiée", "⬜"))
+    verification_row("Publication", text, icon)
+    version = evidence["served"]
+    verification_row(
+        "Version servie en fin de workflow",
+        f"{version}{' · conservée' if evidence['retained'] else ''}" if version else "Non vérifiée",
+        "✅" if version else "⬜",
+    )
+    if comparison:
+        with st.expander("Comparaison du candidat", expanded=False):
+            rows = []
+            for key, label, divisor, digits in (
+                ("macro_f1", "Macro-F1", 1, 4),
+                ("count_mae", "Erreur de comptage", 1, 4),
+                ("size_bytes", "Taille (Mo)", 1e6, 2),
+                ("latency_ms", "Latence sur le runner (ms)", 1, 1),
+            ):
+                rows.append(
+                    {
+                        "Critère": label,
+                        "Actif": f"{comparison['active'][key] / divisor:.{digits}f}",
+                        "Candidat": f"{comparison['candidate'][key] / divisor:.{digits}f}",
+                        "Résultat": "✅" if comparison["checks"][key] else "🟠",
+                    }
+                )
+            st.table(rows)
 
 
 def show_activities(database):
@@ -292,13 +350,33 @@ def show_replays(database):
                         )
                         publication = "Non vérifiée : consulter le workflow"
                     verification_row("Workflow", workflow, icon)
-                    verification_row(
-                        "Réentraînement",
-                        training,
-                        "✅" if proof else "❌" if training.startswith("Non vérifié") else "⏳",
-                    )
-                    verification_row("Publication", publication, "✅" if proof else "⬜")
-                    verification_row("Version servie", served, "✅" if proof else "⬜")
+                    evidence = None
+                    if run and run["status"] == "completed":
+                        try:
+                            evidence = workflow_evidence(
+                                GITHUB_REPOSITORY, run["id"], run["run_attempt"], GITHUB_TOKEN_FILE
+                            )
+                            if evidence and evidence["observed_version"] != result["version"]:
+                                raise ValueError("Les preuves correspondent à un autre rejeu.")
+                        except (OSError, ValueError, KeyError) as error:
+                            evidence = None
+                            st.caption(f"Résultats détaillés indisponibles : {error}")
+                    if evidence:
+                        show_model_evidence(evidence)
+                    else:
+                        verification_row(
+                            "Réentraînement",
+                            training,
+                            "✅" if proof else "❌" if training.startswith("Non vérifié") else "⏳",
+                        )
+                        verification_row(
+                            "Décision de publication",
+                            "Preuve indisponible"
+                            if run and run["status"] == "completed"
+                            else "En attente",
+                        )
+                        verification_row("Publication", publication, "✅" if proof else "⬜")
+                        verification_row("Version servie", served, "✅" if proof else "⬜")
                     if run:
                         st.link_button(f"Voir le workflow · #{record['id']}", run["html_url"])
                         if run["status"] == "completed" and not checked:
@@ -326,6 +404,8 @@ def show_replays(database):
                                         st.caption(failure["warning"])
                     if proof:
                         st.link_button(f"Voir la preuve · #{record['id']}", proof)
+                    elif evidence:
+                        st.link_button(f"Voir les preuves · #{record['id']}", evidence["proof"])
             st.markdown("**Preuves enregistrées**")
             st.json({"résultat_envoi": result, "vérification_workflow": checked}, expanded=1)
             if output:

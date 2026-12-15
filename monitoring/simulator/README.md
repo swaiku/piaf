@@ -165,6 +165,9 @@ with the lot; replay retries do not duplicate events.
 
 En cas d’échec, ouvrir **Détails de l’échec**, puis **Charger les détails GitHub**
 pour voir les liens des étapes concernées et un court extrait des erreurs.
+Dans la même entrée d’historique, les preuves du run confirment séparément l’entraînement,
+la décision, la publication et la version servie à la fin du workflow. Une publication
+échouée ne masque pas un entraînement réussi. Le tableau de comparaison reste replié.
 
 ```sh
 uv run --project monitoring/simulator --frozen --python 3.12 python -m unittest discover -s monitoring/simulator -v
