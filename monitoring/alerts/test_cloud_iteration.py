@@ -7,6 +7,7 @@ from urllib.error import URLError
 
 from dispatch_webhook import dispatch
 from model_iteration import (
+    MODEL_SIZE_BUDGET_BYTES,
     candidate_version,
     claim,
     comparison_checks,
@@ -23,7 +24,7 @@ from model_iteration import (
 
 
 class CloudIterationTest(TestCase):
-    def test_comparison_accepts_any_latency_under_two_seconds(self):
+    def test_runner_smoke_check_is_below_two_seconds(self):
         active = {
             "evaluation_inputs": {"test": "same"},
             "macro_f1": 0.75,
@@ -36,7 +37,7 @@ class CloudIterationTest(TestCase):
         )
         for field, value in (
             ("latency_ms", 2000.0),
-            ("size_bytes", 1001),
+            ("size_bytes", MODEL_SIZE_BUDGET_BYTES + 1),
             ("macro_f1", 0.74),
             ("count_mae", 0.21),
         ):
@@ -46,6 +47,25 @@ class CloudIterationTest(TestCase):
                 )
         different = {**active, "evaluation_inputs": {"test": "different"}}
         self.assertFalse(comparison_checks(different, active)["same_evaluation_inputs"])
+
+    def test_larger_candidate_can_fit_the_mobile_size_budget(self):
+        active = {
+            "evaluation_inputs": {"test": "same"},
+            "macro_f1": 0.75,
+            "count_mae": 0.2,
+            "size_bytes": 12_000_000,
+            "latency_ms": 20.0,
+        }
+        for size in (12_000_001, MODEL_SIZE_BUDGET_BYTES):
+            with self.subTest(size=size):
+                candidate = {**active, "macro_f1": 0.76, "size_bytes": size}
+                self.assertTrue(all(comparison_checks(candidate, active).values()))
+        oversized = {
+            **active,
+            "macro_f1": 0.76,
+            "size_bytes": MODEL_SIZE_BUDGET_BYTES + 1,
+        }
+        self.assertFalse(comparison_checks(oversized, active)["size_bytes"])
 
     def test_stale_baseline_is_rejected_before_distillation(self):
         with (

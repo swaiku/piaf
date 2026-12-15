@@ -163,6 +163,9 @@ with the lot; replay retries do not duplicate events.
 
 ## Tests
 
+En cas d’échec, ouvrir **Détails de l’échec**, puis **Charger les détails GitHub**
+pour voir les liens des étapes concernées et un court extrait des erreurs.
+
 ```sh
 uv run --project monitoring/simulator --frozen --python 3.12 python -m unittest discover -s monitoring/simulator -v
 ```

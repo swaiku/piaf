@@ -17,6 +17,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELLING = ROOT / "modelling"
+MODEL_SIZE_BUDGET_BYTES = 20_000_000  # detector + classifier, decimal MB
 LATENCY_BUDGET_MS = (
     2000  # a photo must be answered within 2 s; size and F1 guard the model itself
 )
@@ -309,7 +310,7 @@ def comparison_checks(new, old):
         "same_evaluation_inputs": new["evaluation_inputs"] == old["evaluation_inputs"],
         "macro_f1": new["macro_f1"] >= old["macro_f1"],
         "count_mae": new["count_mae"] <= old["count_mae"],
-        "size_bytes": new["size_bytes"] <= old["size_bytes"],
+        "size_bytes": new["size_bytes"] <= MODEL_SIZE_BUDGET_BYTES,
         "latency_ms": new["latency_ms"] < LATENCY_BUDGET_MS,
     }
 

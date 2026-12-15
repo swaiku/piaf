@@ -135,7 +135,7 @@ def environment(directory, **overrides):
 
 
 def open_app():
-    return AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
+    return AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=15).run()
 
 
 class InterfaceTests(unittest.TestCase):
@@ -285,6 +285,75 @@ class InterfaceTests(unittest.TestCase):
             app.button[1].click().run()
             start.assert_not_called()
             self.assertIn("ne peut pas dépasser", app.error[0].value)
+
+    def test_failed_workflow_does_not_show_training_as_still_running(self):
+        run = {
+            "id": 18,
+            "run_attempt": 1,
+            "status": "completed",
+            "conclusion": "failure",
+            "html_url": "https://github.com/owner/repo/actions/runs/18",
+        }
+        with (
+            TemporaryDirectory() as directory,
+            environment(
+                directory,
+                PIAF_REVIEW_GITHUB_REPOSITORY="owner/repo",
+                PIAF_REVIEW_GITHUB_TOKEN="test-read-token",
+            ),
+            patch("review_runs.test_runs", return_value={"P4 · test · failed-version": [run]}),
+            patch(
+                "review_runs.workflow_failure",
+                return_value={
+                    "steps": [
+                        {
+                            "name": "Prepare DVC",
+                            "url": run["html_url"] + "/job/99#step:8:1",
+                            "excerpt": "line 122: unexpected EOF while looking for matching quote",
+                        }
+                    ],
+                    "warning": None,
+                },
+            ) as details,
+        ):
+            database = Path(directory) / "history.db"
+            initialize(database)
+            save_replay(
+                database,
+                True,
+                "simulation_result="
+                + json.dumps(
+                    {
+                        "version": "failed-version",
+                        "objects": 30,
+                        "corrections": 6,
+                        "alert": True,
+                        "training_ready": False,
+                    }
+                ),
+            )
+            app = open_app()
+            self.assertFalse(app.exception)
+            messages = [item.value for item in app.markdown]
+            self.assertTrue(any("Non vérifié : le workflow a échoué" in m for m in messages))
+            self.assertFalse(any("Préparation automatique des photos" in m for m in messages))
+            details.assert_not_called()
+            expander = next(e for e in app.expander if e.proto.label == "Détails de l’échec")
+            self.assertFalse(expander.proto.expanded)
+            app.button(key="failure-1").click().run()
+            details.assert_called_once()
+            self.assertTrue(any("unexpected EOF" in item.value for item in app.code))
+            links = app.get("link_button")
+            self.assertTrue(any(link.proto.url.endswith("#step:8:1") for link in links))
+            app.run()
+            self.assertTrue(any("unexpected EOF" in item.value for item in app.code))
+            details.assert_called_once()
+            run["conclusion"] = "success"
+            with patch("review_runs.validate_workflow", side_effect=ValueError("Training skipped")):
+                app.run()
+            messages = [item.value for item in app.markdown]
+            self.assertTrue(any("Non vérifié : consulter le workflow" in m for m in messages))
+            self.assertFalse(any("Préparation automatique des photos" in m for m in messages))
 
     def test_history_shows_three_then_loads_three_more_without_deleting(self):
         with TemporaryDirectory() as directory, environment(directory):

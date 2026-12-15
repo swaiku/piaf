@@ -13,7 +13,13 @@ from urllib.parse import urlencode
 import streamlit as st
 
 from history import MAX_HISTORY_HOURS, MAX_USERS, HistorySettings
-from review_runs import alertmanager_connected, dispatch_training, test_runs, validate_workflow
+from review_runs import (
+    alertmanager_connected,
+    dispatch_training,
+    test_runs,
+    validate_workflow,
+    workflow_failure,
+)
 from run_history import (
     SimulationBusyError,
     activities,
@@ -278,16 +284,46 @@ def show_replays(database):
                             else "Refusée : modèle actif conservé"
                         )
                         served = "Contrôlée par le workflow"
+                    elif run and run["status"] == "completed":
+                        training = (
+                            "Non vérifié : le workflow a échoué"
+                            if run["conclusion"] != "success"
+                            else "Non vérifié : consulter le workflow"
+                        )
+                        publication = "Non vérifiée : consulter le workflow"
                     verification_row("Workflow", workflow, icon)
                     verification_row(
                         "Réentraînement",
                         training,
-                        "✅" if proof else "⏳",
+                        "✅" if proof else "❌" if training.startswith("Non vérifié") else "⏳",
                     )
                     verification_row("Publication", publication, "✅" if proof else "⬜")
                     verification_row("Version servie", served, "✅" if proof else "⬜")
                     if run:
                         st.link_button(f"Voir le workflow · #{record['id']}", run["html_url"])
+                        if run["status"] == "completed" and not checked:
+                            with st.expander("Détails de l’échec", expanded=False):
+                                details_key = f"failure-details-{run['id']}-{run['run_attempt']}"
+                                if st.button(
+                                    "Charger les détails GitHub", key=f"failure-{record['id']}"
+                                ):
+                                    try:
+                                        st.session_state[details_key] = workflow_failure(
+                                            GITHUB_REPOSITORY, run, GITHUB_TOKEN_FILE
+                                        )
+                                    except (OSError, ValueError, KeyError) as error:
+                                        st.caption(f"Détails GitHub indisponibles : {error}")
+                                if failure := st.session_state.get(details_key):
+                                    for step in failure["steps"]:
+                                        st.markdown(f"**Étape en échec : {step['name']}**")
+                                        st.link_button(
+                                            f"Ouvrir le journal · {step['name']} · #{record['id']}",
+                                            step["url"],
+                                        )
+                                        if step["excerpt"]:
+                                            st.code(step["excerpt"], language="text")
+                                    if failure["warning"]:
+                                        st.caption(failure["warning"])
                     if proof:
                         st.link_button(f"Voir la preuve · #{record['id']}", proof)
             st.markdown("**Preuves enregistrées**")
