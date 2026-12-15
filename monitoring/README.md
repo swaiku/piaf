@@ -18,6 +18,7 @@ docker compose -f monitoring/docker-compose.local.yml up -d --build --wait
 - [Grafana dashboards](http://127.0.0.1:3000/dashboards)
 - [Prometheus](http://127.0.0.1:9090)
 - [API health](http://127.0.0.1:8000/health)
+- [Model Quality](http://127.0.0.1:3000/d/piaf-retraining-signal)
 
 ## Test with 24 hours of simulated metrics
 
@@ -148,7 +149,7 @@ En production, les corrections viennent de l’app. La mémoire et la classe d�
 
 ### Exécuter l’itération DVC et publier un vrai candidat
 
-Le [script d’itération](alerts/model_iteration.py) vérifie avant la distillation que la référence utilise les mêmes entrées d’évaluation que le checkout DVC. Le rapport exige un macro-F1 au moins égal et une erreur de comptage et une taille au plus égales à celles de la référence. La latence du candidat (médiane de 10 inférences LiteRT, pire de 3 mesures sur la photo de contrôle) doit rester sous 2 secondes. Celle de l’actif figure dans le rapport à titre indicatif.
+Le [script d’itération](alerts/model_iteration.py) vérifie avant la distillation que la référence utilise les mêmes entrées d’évaluation que le checkout DVC. Le rapport exige un macro-F1 au moins égal et une erreur de comptage au plus égale à celle de la référence. Le détecteur et le classifieur doivent totaliser au plus 20 MB (20 000 000 octets). Le temps LiteRT du candidat (médiane de dix exécutions, pire de trois mesures sur la photo de contrôle) doit rester sous deux secondes sur le runner. Cette mesure exclut la préparation de l’image et l’affichage ; elle ne valide pas l’objectif de deux secondes sur téléphone. Le temps de l’actif reste indicatif.
 
 **Local.** Une fois le rejeu dégradé reçu, lance la commande suivante depuis `modelling/` avec l’environnement `uv` et le cache DVC prêts. Donne le dossier du modèle actif avec son `benchmark.json` et une photo de contrôle. Pour une version active issue du même export, la commande `benchmark "$ACTIVE"` produit ce fichier après avoir vérifié que les fichiers exportés correspondent à la version active.
 

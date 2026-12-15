@@ -17,9 +17,10 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[2]
 MODELLING = ROOT / "modelling"
-LATENCY_BUDGET_MS = (
-    2000  # a photo must be answered within 2 s; size and F1 guard the model itself
-)
+# Combined detector and classifier budget, in decimal MB.
+MODEL_SIZE_BUDGET_BYTES = 20_000_000
+# LiteRT timing on the runner; excludes mobile preprocessing and display.
+RUNNER_LATENCY_LIMIT_MS = 2000
 
 
 def read(path):
@@ -293,7 +294,20 @@ def compare(candidate, active, image, report):
         versions[name] = metrics
     checks = comparison_checks(versions["candidate"], versions["active"])
     passed = all(checks.values())
-    write(report, {**versions, "checks": checks, "passed": passed})
+    write(
+        report,
+        {
+            **versions,
+            "checks": checks,
+            "passed": passed,
+            "measurement_context": {
+                "size_budget_bytes": MODEL_SIZE_BUDGET_BYTES,
+                "latency_scope": "runner_litert_invocations",
+                "runner_latency_limit_ms": RUNNER_LATENCY_LIMIT_MS,
+                "phone_photo_to_result_verified": False,
+            },
+        },
+    )
     print(f"report={report} passed={str(passed).lower()}", flush=True)
     return passed
 
@@ -309,8 +323,8 @@ def comparison_checks(new, old):
         "same_evaluation_inputs": new["evaluation_inputs"] == old["evaluation_inputs"],
         "macro_f1": new["macro_f1"] >= old["macro_f1"],
         "count_mae": new["count_mae"] <= old["count_mae"],
-        "size_bytes": new["size_bytes"] <= old["size_bytes"],
-        "latency_ms": new["latency_ms"] < LATENCY_BUDGET_MS,
+        "size_bytes": new["size_bytes"] <= MODEL_SIZE_BUDGET_BYTES,
+        "latency_ms": new["latency_ms"] < RUNNER_LATENCY_LIMIT_MS,
     }
 
 
