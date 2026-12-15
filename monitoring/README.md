@@ -18,6 +18,7 @@ docker compose -f monitoring/docker-compose.local.yml up -d --build --wait
 - [Grafana dashboards](http://127.0.0.1:3000/dashboards)
 - [Prometheus](http://127.0.0.1:9090)
 - [API health](http://127.0.0.1:8000/health)
+- [Model Quality](http://127.0.0.1:3000/d/piaf-retraining-signal)
 
 ## Test with 24 hours of simulated metrics
 
