@@ -16,6 +16,7 @@ from history import MAX_HISTORY_HOURS, MAX_USERS, HistorySettings
 from review_runs import (
     alertmanager_connected,
     dispatch_training,
+    require_idle_training,
     test_runs,
     validate_workflow,
     workflow_evidence,
@@ -64,7 +65,7 @@ def verification_row(label, value, icon="⬜"):
     st.markdown(f"{icon} **{label}** — {value}")
 
 
-def show_model_evidence(evidence):
+def show_model_evidence(evidence, *, verified=False):
     candidate = evidence["candidate"]
     training = f"Confirmé — candidat {candidate}"
     if evidence["n_train_app"] is not None:
@@ -75,7 +76,9 @@ def show_model_evidence(evidence):
         "✅" if evidence["trained"] else "⬜",
     )
     comparison = evidence["comparison"]
-    decision = comparison["passed"] if comparison else None
+    decision = (
+        comparison["passed"] if comparison and evidence.get("decision_confirmed", True) else None
+    )
     verification_row(
         "Décision de publication",
         f"Candidat {candidate} {'accepté' if decision else 'refusé'}"
@@ -84,6 +87,24 @@ def show_model_evidence(evidence):
         "✅" if decision else "🟠" if decision is False else "⬜",
     )
     publication = evidence["publication"]
+    if verified and evidence["trained"] and publication == "success" and decision is True:
+        st.success(f"Résultat de cet essai : VALIDÉ ET PUBLIÉ — {candidate}")
+    elif (
+        verified
+        and evidence["trained"]
+        and publication == "skipped"
+        and decision is False
+        and evidence["retained"]
+    ):
+        st.success("Résultat de cet essai : VALIDÉ — candidat refusé, modèle actif conservé")
+    elif publication in {"failure", "inconsistent"}:
+        st.error("Résultat de cet essai : ÉCHEC DE PUBLICATION")
+        if evidence["trained"]:
+            st.caption(
+                "Les poids entraînés sont conservés dans les preuves : une reprise de la publication peut éviter un nouvel entraînement GPU."
+            )
+    else:
+        st.warning("Résultat de cet essai : validation complète non confirmée")
     labels = {
         "success": ("Publiée en test", "✅"),
         "failure": ("Échec — modèle actif conservé" if evidence["retained"] else "Échec", "❌"),
@@ -362,7 +383,7 @@ def show_replays(database):
                             evidence = None
                             st.caption(f"Résultats détaillés indisponibles : {error}")
                     if evidence:
-                        show_model_evidence(evidence)
+                        show_model_evidence(evidence, verified=bool(checked))
                     else:
                         verification_row(
                             "Réentraînement",
@@ -541,6 +562,8 @@ if review_api:
         replay = False
     if replay:
         try:
+            if GITHUB_REPOSITORY and objects >= 30 and corrections * 5 >= objects:
+                require_idle_training(GITHUB_REPOSITORY, GITHUB_TOKEN_FILE)
             run_id, _ = start_feedback(
                 DATABASE,
                 review_api,
@@ -551,6 +574,8 @@ if review_api:
             )
         except SimulationBusyError as error:
             st.warning(str(error))
+        except (OSError, ValueError) as error:
+            st.error(f"Lancement refusé : {error}")
         else:
             st.session_state.focused_simulation = ("feedback", run_id)
             st.rerun()
@@ -565,6 +590,7 @@ if review_api:
         try:
             if not GITHUB_REPOSITORY:
                 raise ValueError("Le dépôt GitHub n’est pas configuré sur la VM.")
+            require_idle_training(GITHUB_REPOSITORY, GITHUB_TOKEN_FILE)
             st.session_state.automatic_training = dispatch_training(
                 GITHUB_REPOSITORY, GITHUB_TOKEN_FILE
             )

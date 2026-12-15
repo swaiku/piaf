@@ -15,6 +15,7 @@ from model_iteration import (
     export_candidate,
     has_new_training_data,
     predict,
+    preflight,
     publish,
     publish_through_bucket,
     record_training,
@@ -24,6 +25,54 @@ from model_iteration import (
 
 
 class CloudIterationTest(TestCase):
+    def test_preflight_rejects_the_old_api_before_any_gpu_work(self):
+        with (
+            patch(
+                "model_iteration.subprocess.check_output",
+                return_value="--root --source --version",
+            ),
+            patch("model_iteration.distill") as gpu,
+            patch("model_iteration.verify") as verify,
+            self.assertRaisesRegex(ValueError, "outdated"),
+        ):
+            preflight(
+                Path("active"),
+                "https://example.org/api/simulation",
+                "api",
+                Path("photo.jpg"),
+                "http://localhost/simulation",
+            )
+        gpu.assert_not_called()
+        verify.assert_not_called()
+
+    def test_preflight_checks_baseline_permissions_and_real_inference(self):
+        manifest = {"version": "0.3.2"}
+        with (
+            patch(
+                "model_iteration.subprocess.check_output",
+                return_value="--expected-active --restore",
+            ),
+            patch("model_iteration.subprocess.run") as command,
+            patch("model_iteration.read", return_value=manifest),
+            patch("model_iteration.latest", return_value=manifest),
+            patch("model_iteration.require_compatible_baseline") as compatible,
+            patch("model_iteration.verify") as verify,
+            patch("model_iteration.distill") as gpu,
+        ):
+            preflight(
+                Path("active"),
+                "https://example.org/api/simulation",
+                "api",
+                Path("photo.jpg"),
+                "http://localhost/simulation",
+            )
+        compatible.assert_called_once_with(Path("active"))
+        self.assertIn("TemporaryDirectory", command.call_args.args[0][-1])
+        verify.assert_called_once_with(
+            "http://localhost/simulation", "0.3.2", Path("photo.jpg")
+        )
+        gpu.assert_not_called()
+
     def test_runner_smoke_check_is_below_two_seconds(self):
         active = {
             "evaluation_inputs": {"test": "same"},

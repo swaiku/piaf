@@ -346,6 +346,45 @@ def verify(api, version, image):
         )
 
 
+def preflight(active, api, container, image, verify_api):
+    """Check the test deployment before spending anything on GPU training."""
+    if not api.rstrip("/").endswith("/simulation") or not verify_api.rstrip(
+        "/"
+    ).endswith("/simulation"):
+        raise ValueError("Preflight requires the simulation API paths")
+    help_text = subprocess.check_output(
+        [
+            "docker",
+            "exec",
+            container,
+            "/app/pigeon-api/.venv/bin/python",
+            "-m",
+            "pigeon_api.release_admin",
+            "--help",
+        ],
+        text=True,
+    )
+    if any(option not in help_text for option in ("--expected-active", "--restore")):
+        raise ValueError("The deployed API is outdated: update it before GPU training")
+    manifest = read(active / "manifest.json")
+    if latest(verify_api) != manifest:
+        raise ValueError("The API release differs from the local baseline")
+    require_compatible_baseline(active)
+    subprocess.run(
+        [
+            "docker",
+            "exec",
+            container,
+            "/app/pigeon-api/.venv/bin/python",
+            "-c",
+            "from tempfile import TemporaryDirectory\nwith TemporaryDirectory(dir='/app/data/simulation/releases'): pass",
+        ],
+        check=True,
+    )
+    verify(verify_api, manifest["version"], image)
+    print("preflight=passed gpu_started=false", flush=True)
+
+
 @contextmanager
 def claim(database, version, *, require_review):
     # Use a separate SQLite file so feedback reviews stay writable during training.
@@ -534,6 +573,12 @@ if __name__ == "__main__":
     smoke.add_argument("api")
     smoke.add_argument("version")
     smoke.add_argument("image", type=Path)
+    readiness = commands.add_parser("preflight")
+    readiness.add_argument("active", type=Path)
+    readiness.add_argument("api")
+    readiness.add_argument("container")
+    readiness.add_argument("image", type=Path)
+    readiness.add_argument("verify_api")
     iteration = commands.add_parser("run")
     iteration.add_argument("observed_version")
     iteration.add_argument("candidate_version")
@@ -565,6 +610,8 @@ if __name__ == "__main__":
         print(f"new_data={str(has_new_training_data(args.release)).lower()}")
     elif args.command == "verify":
         verify(args.api, args.version, args.image)
+    elif args.command == "preflight":
+        preflight(args.active, args.api, args.container, args.image, args.verify_api)
     elif args.command == "run":
         if not args.cloud:
             from review_request import check_review

@@ -8,10 +8,25 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from zipfile import ZipFile
 
-from review_runs import validate_workflow, workflow_evidence, workflow_failure
+from review_runs import (
+    require_idle_training,
+    validate_workflow,
+    workflow_evidence,
+    workflow_failure,
+)
 
 
 class WorkflowValidationTests(unittest.TestCase):
+    def test_another_gpu_launch_is_blocked_while_a_workflow_is_pending(self):
+        for status in ("queued", "in_progress", "waiting"):
+            with (
+                patch("review_runs.test_runs", return_value={"run": [{"status": status}]}),
+                self.assertRaisesRegex(ValueError, "déjà"),
+            ):
+                require_idle_training("owner/repo")
+        with patch("review_runs.test_runs", return_value={"run": [{"status": "completed"}]}):
+            require_idle_training("owner/repo")
+
     def setUp(self):
         self.run = {"id": 42, "run_attempt": 2, "status": "completed", "conclusion": "success"}
         self.steps = [

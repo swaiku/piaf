@@ -12,6 +12,8 @@ on:
       - 'modelling/src/scripts/resolve_app_feedback.py'
       - '.github/workflows/monitoring.yml'
       - '.github/workflows/model-iteration.yml'
+      - 'infra/cloud/train-on-gpu.sh'
+      - 'infra/cloud/trainer-startup.sh'
   push:
     branches: [develop, main]
     paths:
@@ -22,6 +24,8 @@ on:
       - 'modelling/src/scripts/resolve_app_feedback.py'
       - '.github/workflows/monitoring.yml'
       - '.github/workflows/model-iteration.yml'
+      - 'infra/cloud/train-on-gpu.sh'
+      - 'infra/cloud/trainer-startup.sh'
 
 permissions:
   contents: read
@@ -47,6 +51,8 @@ jobs:
                   if 'run' in step:
                       print(f"Checking {step.get('name', 'unnamed step')}", flush=True)
                       subprocess.run(['bash', '-n'], input=step['run'], text=True, check=True)
+          for path in ('infra/cloud/train-on-gpu.sh', 'infra/cloud/trainer-startup.sh'):
+              subprocess.run(['bash', '-n', path], check=True)
           PY
       - name: Test the feedback exporter and the review CLI
         run: uv run --no-project --python 3.12 python -m unittest discover -s monitoring/alerts -v

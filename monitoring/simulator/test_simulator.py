@@ -406,6 +406,42 @@ class InterfaceTests(unittest.TestCase):
             messages = [item.value for item in app.markdown]
             self.assertTrue(any("Non vérifié : consulter le workflow" in m for m in messages))
             self.assertFalse(any("Préparation automatique des photos" in m for m in messages))
+            for publication, passed, retained, verdict in (
+                ("skipped", False, True, "VALIDÉ — candidat refusé"),
+                ("success", True, False, "VALIDÉ ET PUBLIÉ"),
+            ):
+                snapshot["publication"] = publication
+                snapshot["retained"] = retained
+                snapshot["comparison"]["passed"] = passed
+                snapshot["comparison"]["checks"]["macro_f1"] = passed
+                snapshot["served"] = "0.3.1" if retained else "0.3.2"
+                receipt = {"run": run, "proof": snapshot["proof"], "publication": publication}
+                with (
+                    patch("review_runs.workflow_evidence", return_value=snapshot),
+                    patch("review_runs.validate_workflow", return_value=receipt),
+                    patch("run_history.save_verification"),
+                ):
+                    app.run()
+                self.assertFalse(app.exception)
+                self.assertTrue(any(verdict in item.value for item in app.success))
+            self.assertEqual([row["id"] for row in replays(database)], [1])
+
+    def test_pending_workflow_blocks_the_alert_before_sending_feedback(self):
+        with (
+            TemporaryDirectory() as directory,
+            environment(
+                directory,
+                PIAF_REVIEW_GITHUB_REPOSITORY="owner/repo",
+                PIAF_REVIEW_GITHUB_TOKEN="test-token",
+            ),
+            patch("review_runs.test_runs", return_value={"queued": [{"status": "queued"}]}),
+            patch("simulation_jobs.start_feedback") as send,
+        ):
+            app = open_app()
+            app.button[1].click().run()
+            self.assertFalse(app.exception)
+            send.assert_not_called()
+            self.assertTrue(any("Aucun nouveau lancement" in item.value for item in app.error))
 
     def test_history_shows_three_then_loads_three_more_without_deleting(self):
         with TemporaryDirectory() as directory, environment(directory):

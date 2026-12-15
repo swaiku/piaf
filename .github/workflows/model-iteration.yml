@@ -1,5 +1,5 @@
 name: PIAF model iteration
-run-name: P4 · ${{ inputs.target || 'cloud' }} · ${{ inputs.observed_version || 'weekly' }}
+run-name: P4 · ${{ inputs.target || 'cloud' }} · ${{ inputs.preflight_only && 'contrôle sans GPU · ' || '' }}${{ inputs.observed_version || 'weekly' }}
 
 on:
   # Weekly retraining on the default branch; the promotion gate still decides.
@@ -21,6 +21,11 @@ on:
         required: false
         type: boolean
         default: false
+      preflight_only:
+        description: Verify preparation and deployment without starting GPU training
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,6 +40,7 @@ jobs:
   iterate:
     if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, piaf-model]
+    timeout-minutes: ${{ inputs.target == 'test' && 45 || 360 }}
     environment: ${{ inputs.target || 'cloud' }}
     env:
       # A scheduled run has no alert: its own key, so the next week's run is not "already compared".
@@ -46,9 +52,11 @@ jobs:
       PIAF_STATE: ${{ vars.PIAF_ITERATION_STATE_DIR }}
       PIAF_IMAGE: ${{ vars.PIAF_SMOKE_IMAGE }}
       PIAF_TORCH_EXTRA: ${{ vars.PIAF_TORCH_EXTRA || 'cpu' }}
+      PIAF_TRAINER_MAX_DURATION: ${{ vars.PIAF_TRAINER_MAX_DURATION || (inputs.target == 'test' && '30m' || '3h') }}
       PIAF_RELEASE_BUCKET: ${{ vars.PIAF_RELEASE_BUCKET }}
       PIAF_TARGET: ${{ inputs.target || 'cloud' }}
       PIAF_FORCE: ${{ inputs.force && 'true' || 'false' }}
+      PIAF_PREFLIGHT_ONLY: ${{ inputs.preflight_only && 'true' || 'false' }}
       PIAF_SIMULATOR_LOTS: ${{ vars.PIAF_SIMULATOR_LOTS }}
       # cloud only: the consented app photos are fetched at every run (stage download_app_photos)
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -91,6 +99,9 @@ jobs:
         continue-on-error: true
         shell: bash
         run: |
+          if [[ "$PIAF_PREFLIGHT_ONLY" == true && "$PIAF_TARGET" != test ]]; then
+            echo "Preflight-only mode is restricted to target=test"; exit 1
+          fi
           if [[ "$OBSERVED_VERSION" == 0.0.0-review-* || "$OBSERVED_VERSION" == 0.0.0-sim* ]]; then
             [[ "$PIAF_TARGET" == test ]] || { echo "Simulated feedback requires target=test"; exit 1; }
           fi
@@ -157,7 +168,7 @@ jobs:
             cp "$active_dir/lineage.json" "$PIAF_OUTPUT/active-lineage.json"
           fi
           # Same training data as the active release: retraining, comparing and publishing gain nothing.
-          if [[ "$PIAF_FORCE" != true ]] &&
+          if [[ "$PIAF_FORCE" != true && "$PIAF_PREFLIGHT_ONLY" != true ]] &&
             [[ $(uv run --no-sync python ../monitoring/alerts/model_iteration.py has-new-data "$active_dir") == new_data=false ]]; then
             echo 'PIAF_SKIP=true' >> "$GITHUB_ENV"
             echo "No new training data since $active: nothing retrained, compared or published." >> "$GITHUB_STEP_SUMMARY"
@@ -208,15 +219,20 @@ jobs:
                   "OBSERVED_VERSION", "PIAF_TARGET", "PIAF_TORCH_EXTRA")
           run = {key.lower(): os.environ[key] for key in keys}
           run["forced"] = os.environ["PIAF_FORCE"] == "true"
+          run["preflight_only"] = os.environ["PIAF_PREFLIGHT_ONLY"] == "true"
           run["taken_versions"] = (output / "taken.txt").read_text().split()
           run["candidate"] = candidate_version(active, run["taken_versions"])
           write(output / "run.json", run)
           with open(os.environ["GITHUB_ENV"], "a") as env:
               print(f"CANDIDATE={run['candidate']}", file=env)
           PY
+          if [[ "$PIAF_TARGET" == test ]]; then
+            uv run --no-sync python ../monitoring/alerts/model_iteration.py preflight \
+              "$active_dir" "$PIAF_API" "$PIAF_CONTAINER" "$PIAF_IMAGE" "$PIAF_VERIFY_API"
+          fi
       - name: Train and compare
         id: validate
-        if: steps.prepare.outcome == 'success' && env.PIAF_SKIP != 'true'
+        if: steps.prepare.outcome == 'success' && env.PIAF_SKIP != 'true' && !inputs.preflight_only
         continue-on-error: true
         working-directory: modelling
         shell: bash
@@ -292,6 +308,8 @@ jobs:
         run: |
           if [[ "$PREPARE" != success ]]; then
             outcome="error: could not prepare DVC or read the active release"
+          elif [[ "$PIAF_PREFLIGHT_ONLY" == true ]]; then
+            outcome="preflight passed: deployment verified, no GPU training started"
           elif [[ "${PIAF_SKIP:-}" == true ]]; then
             outcome="skipped: no new training data since the active release"
           elif [[ "$VALIDATE" != success ]]; then
@@ -308,8 +326,8 @@ jobs:
           if [[ "$RECORD" == failure ]]; then outcome="$outcome (evidence check failed)"; fi
           if [[ "$ISOLATION" == failure ]]; then outcome="error: normal API isolation check failed"; fi
           echo "outcome=$outcome"
-          echo "**Outcome:** $outcome" >> "$GITHUB_STEP_SUMMARY"
           if [[ -n "${PIAF_OUTPUT:-}" ]]; then printf '%s\n' "$outcome" > "$PIAF_OUTPUT/outcome.txt"; fi
+          if [[ -n "${PIAF_OUTPUT:-}" ]]; then python3 monitoring/alerts/iteration_summary.py "$PIAF_OUTPUT"; fi
           # anything other than published, skipped or a gate decision deserves a look at the logs
           if [[ "$outcome" == error:* || "$outcome" == *"could not"* || "$outcome" == *"check failed)" ]]; then
             echo "::error title=Model iteration::$outcome. See the failed step's log."

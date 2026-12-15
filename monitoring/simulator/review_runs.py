@@ -64,13 +64,13 @@ def github_json(repository, endpoint, token_file):
         return json.load(response)
 
 
-def test_runs(repository, token_file=None):
+def test_runs(repository, token_file=None, *, event="workflow_dispatch"):
     matches = defaultdict(list)
     page = 1
     while True:
         result = github_json(
             repository,
-            f"workflows/model-iteration.yml/runs?event=workflow_dispatch&per_page=100&page={page}",
+            f"workflows/model-iteration.yml/runs?{f'event={event}&' if event else ''}per_page=100&page={page}",
             token_file,
         )
         for run in result["workflow_runs"]:
@@ -80,6 +80,15 @@ def test_runs(repository, token_file=None):
         if not result["workflow_runs"]:
             raise ValueError("GitHub did not return the complete run list")
         page += 1
+
+
+def require_idle_training(repository, token_file=None):
+    """Reject another launch while a model iteration is queued or running."""
+    for runs in test_runs(repository, token_file, event=None).values():
+        if any(run["status"] != "completed" for run in runs):
+            raise ValueError(
+                "Un workflow modèle est déjà en attente ou en cours. Aucun nouveau lancement envoyé."
+            )
 
 
 def evidence_url(repository, run, token_file=None):
@@ -155,6 +164,7 @@ def workflow_evidence(repository, run_id, attempt, token_file=None):
                 if not trained:
                     raise ValueError("Le checkpoint ne correspond pas à la preuve d’entraînement.")
             comparison = read("comparison.json")
+            stages = read("steps.json")
             if comparison:
                 checks = comparison["checks"]
                 if (
@@ -184,6 +194,7 @@ def workflow_evidence(repository, run_id, attempt, token_file=None):
                 "trained": trained,
                 "n_train_app": counts.get("n_train_app") if trained else None,
                 "comparison": comparison,
+                "decision_confirmed": not stages or stages.get("VALIDATE") == "success",
                 "publication": publication,
                 "served": after.get("version") if after else None,
                 "retained": bool(after and before and after == before),

@@ -168,6 +168,9 @@ pour voir les liens des étapes concernées et un court extrait des erreurs.
 Dans la même entrée d’historique, les preuves du run confirment séparément l’entraînement,
 la décision, la publication et la version servie à la fin du workflow. Une publication
 échouée ne masque pas un entraînement réussi. Le tableau de comparaison reste replié.
+Le cadre **Résultat de cet essai** indique si le candidat a été validé et publié,
+refusé avec conservation de l’actif, ou si une erreur empêche la validation complète.
+Un nouveau lancement est refusé si GitHub signale une itération en attente ou en cours.
 
 ```sh
 uv run --project monitoring/simulator --frozen --python 3.12 python -m unittest discover -s monitoring/simulator -v

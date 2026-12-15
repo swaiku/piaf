@@ -151,6 +151,15 @@ En production, les corrections viennent de l’app. La mémoire et la classe d�
 
 ### Exécuter l’itération DVC et publier un vrai candidat
 
+Dans GitHub Actions, ouvrir le run puis son résumé : **Résultat** distingue la validation
+du candidat, sa publication et la version servie. Les mesures apparaissent dans le tableau
+de comparaison ; l’archive `model-evidence-<run>-<tentative>` conserve les preuves.
+Le mode manuel `preflight_only=true`, réservé à `target=test`, vérifie la préparation,
+la compatibilité de l’API, le téléchargement et l’inférence de l’actif sans démarrer de GPU.
+Pour les tests, la VM GPU est limitée à 30 minutes par défaut et le job à 45 minutes.
+`PIAF_TRAINER_MAX_DURATION` peut préciser la durée autorisée dans l’environnement GitHub.
+Ces contrôles nécessitent la version du workflow qui les contient sur la ref exécutée.
+
 Le [script d’itération](alerts/model_iteration.py) vérifie avant la distillation que la référence utilise les mêmes entrées d’évaluation que le checkout DVC. Le rapport exige un macro-F1 au moins égal et une erreur de comptage au plus égale à celle de la référence. Le détecteur et le classifieur doivent totaliser au plus 20 Mo (20 000 000 octets). La latence du candidat (médiane de 10 inférences LiteRT, pire de 3 mesures sur la photo de contrôle) doit rester sous 2 secondes. Celle de l’actif figure dans le rapport à titre indicatif.
 
 **Local.** Une fois le rejeu dégradé reçu, lance la commande suivante depuis `modelling/` avec l’environnement `uv` et le cache DVC prêts. Donne le dossier du modèle actif avec son `benchmark.json` et une photo de contrôle. Pour une version active issue du même export, la commande `benchmark "$ACTIVE"` produit ce fichier après avoir vérifié que les fichiers exportés correspondent à la version active.
