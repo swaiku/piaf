@@ -289,6 +289,7 @@ class InterfaceTests(unittest.TestCase):
     def test_failed_workflow_does_not_show_training_as_still_running(self):
         run = {
             "id": 18,
+            "run_attempt": 1,
             "status": "completed",
             "conclusion": "failure",
             "html_url": "https://github.com/owner/repo/actions/runs/18",
@@ -344,6 +345,15 @@ class InterfaceTests(unittest.TestCase):
             self.assertTrue(any("unexpected EOF" in item.value for item in app.code))
             links = app.get("link_button")
             self.assertTrue(any(link.proto.url.endswith("#step:8:1") for link in links))
+            app.run()
+            self.assertTrue(any("unexpected EOF" in item.value for item in app.code))
+            details.assert_called_once()
+            run["conclusion"] = "success"
+            with patch("review_runs.validate_workflow", side_effect=ValueError("Training skipped")):
+                app.run()
+            messages = [item.value for item in app.markdown]
+            self.assertTrue(any("Non vérifié : consulter le workflow" in m for m in messages))
+            self.assertFalse(any("Préparation automatique des photos" in m for m in messages))
 
     def test_history_shows_three_then_loads_three_more_without_deleting(self):
         with TemporaryDirectory() as directory, environment(directory):
