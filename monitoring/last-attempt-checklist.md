@@ -83,6 +83,8 @@ dans `develop`, ref réellement exécutée par le webhook. Aucune fusion n’a �
 - [x] Manque de capacité confirmé : seule situation autorisant l’autre zone.
 - [x] Nettoyage prévu dans les deux zones possibles, y compris après interruption du script.
 - [x] Tests de ces trois chemins avec commandes cloud factices : aucune VM créée.
+- [x] Fins de ligne LF imposées aux scripts Bash par `.gitattributes`.
+- [x] Archive Git produite sous Windows vérifiée et exécutée sur Linux : 39 tests réussis.
 - [x] Plafond demandé pour les tests : 30 minutes de VM GPU par défaut, configurable.
 - [x] Délai maximal du job de test : 45 minutes.
 - [x] Résumé GitHub : entraînement, décision, publication, version servie et comparaison.
