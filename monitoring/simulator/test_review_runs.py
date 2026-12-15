@@ -101,6 +101,7 @@ class WorkflowFailureTests(unittest.TestCase):
                 (
                     "2026-12-15T14:13:25Z ENVIRONMENT_VARIABLE=do-not-display\n"
                     "2026-12-15T14:13:25Z script.sh: line 122: unexpected EOF while looking for matching quote\n"
+                    "2026-12-15T14:13:25Z requests.exceptions.ConnectionError: Failed to connect\n"
                     "2026-12-15T14:13:25Z ##[error]Process completed with exit code 2.\n"
                 ),
             )
@@ -117,6 +118,7 @@ class WorkflowFailureTests(unittest.TestCase):
         self.assertEqual(first["name"], "Prepare DVC")
         self.assertTrue(first["url"].endswith("/job/99#step:8:1"))
         self.assertIn("unexpected EOF", first["excerpt"])
+        self.assertIn("requests.exceptions.ConnectionError: Failed to connect", first["excerpt"])
         self.assertNotIn("ENVIRONMENT_VARIABLE", first["excerpt"])
 
     def test_missing_log_permission_keeps_the_failed_step_link(self):

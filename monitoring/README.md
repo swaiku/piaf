@@ -136,7 +136,9 @@ Ce test utilise les fichiers factices déjà prévus par PIAF. Il vérifie le t�
 
 ### Prouver l’itération 4 sur de nouvelles données
 
-Pendant le développement, utiliser le simulateur sur la pile `piaf-model-test` pour rejouer les corrections. Les UUID de ce rejeu sont fictifs. Pour le jeu d’entraînement, préparer avec P1 un lot distinct de photos consenties et de [corrections vérifiées](../modelling/data/README.md#from-a-correction-to-a-training-crop) dans le checkout que le runner de test exécutera. `resolve_app_feedback.py` relie les corrections aux JPEG par les identifiants conservés à l’envoi, contrôle le fichier et retrouve l’oiseau dans la télémétrie. Les anciennes correspondances doivent être récupérées dans les données source. Chaque correction non résolue reste dans le rapport avec sa raison ; la vérification de l’espèce reste humaine. L’application mobile doit encore enregistrer les nouveaux champs lors de l’envoi (voir la procédure liée).
+Le workflow automatique du simulateur remplace les photos de l’app dans son checkout de test par un lot de 30 photos d’entraînement existantes. Chaque nouvelle simulation crée de nouveaux identifiants et peut donc relancer l’entraînement sur les mêmes images. Ce parcours vérifie l’exécution, pas l’apprentissage de nouvelles photos mobiles ni le saut « pas de nouvelles données ».
+
+Pour vérifier ces deux derniers points, utiliser la commande locale `model_iteration.py run` ci-dessous, sans déclencher le workflow automatique qui remplacerait le lot. Préparer avec P1 des photos consenties et des [corrections vérifiées](../modelling/data/README.md#from-a-correction-to-a-training-crop). `resolve_app_feedback.py` relie les corrections aux JPEG par les identifiants conservés à l’envoi, contrôle le fichier et retrouve l’oiseau dans la télémétrie. Chaque correction non résolue reste dans le rapport avec sa raison ; la vérification de l’espèce reste humaine.
 
 Sur la même référence de test, rejouer une première fois avec le jeu déjà utilisé par l’actif, dont le lignage indique le nombre de crops de l’app utilisés (`n_train_app`). Le scénario 5/30 ne doit créer aucun run. Celui à 6/30 doit créer un run qui indique `skipped: no new training data`. Un ancien modèle avec des crops dans le verrou mais sans preuve de leur utilisation doit d’abord être réentraîné. Puis rejouer avec le lot revu, une nouvelle version de rejeu et `force=false`. Conserver le lien du run et vérifier dans ses artefacts :
 
@@ -173,12 +175,12 @@ La sortie `model_version=<candidat> inference_ms=<durée>` confirme que les vrai
 
 **Cloud sans app et cloud avec app.** L’overlay [de notification](docker-compose.alert-dispatch.yml) branche Prometheus sur Alertmanager puis sur le webhook. Le webhook lit son secret et son jeton GitHub depuis des fichiers. Le secret partagé doit être lisible par l’utilisateur 65534 d’Alertmanager. Le jeton GitHub doit pouvoir déclencher le workflow [PIAF model iteration](../.github/workflows/model-iteration.yml) dans le dépôt. Le workflow ignore les versions déjà prises en charge et publie après un rapport valide.
 
-GitHub enregistre `.github/workflows/model-iteration.yml` quand le fichier arrive sur la branche par défaut. Le flux de livraison passe par `develop`, puis par une release vers `main`. Une fois le workflow enregistré, la ref de dispatch détermine le code exécuté. Le workflow n’accepte que `develop` et `main` ; l’exemple déclenche `main` avec `target=test`.
+GitHub enregistre `.github/workflows/model-iteration.yml` quand le fichier arrive sur la branche par défaut. Le flux de livraison passe par `develop`, puis par une release vers `main`. Une fois le workflow enregistré, la ref de dispatch détermine le code exécuté. Le workflow n’accepte que `develop` et `main` ; l’exemple déclenche `develop` avec `target=test`.
 
 Démarre le projet de test sur l’hôte du runner. L’overlay `model-test` partage le dossier des releases entre le runner et l’API et désactive les paquets factices. `PIAF_ALERT_TOKEN_FILE` et `PIAF_GITHUB_TOKEN_FILE` contiennent les chemins absolus des fichiers de secrets. Le jeton du webhook a besoin de `Actions: write`.
 
 ```bash
-export PIAF_DISPATCH_TARGET=test PIAF_DISPATCH_REF=main
+export PIAF_DISPATCH_TARGET=test PIAF_DISPATCH_REF=develop
 export PIAF_REVIEW_API_PORT=28000 PIAF_REVIEW_PROMETHEUS_PORT=39090 PIAF_REVIEW_SIMULATOR_PORT=38501
 export PIAF_RELEASES_DIR=/srv/piaf-model-test/releases
 sudo install -d -o 10001 -g 10001 -m 0755 "$PIAF_RELEASES_DIR"

@@ -112,7 +112,7 @@ def failure_logs(repository, run_id, attempt, token_file=None):
             selected = []
             for line in lines:
                 # Do not display the command/environment dump at the top of each step.
-                if re.search(r"##\[error\]|unexpected EOF|^[^ ]+ (?:\w*Error|\w*Exception):", line):
+                if re.search(r"##\[error\]|unexpected EOF|^[^ ]+ [\w.]*(?:Error|Exception):", line):
                     line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", line)
                     line = re.sub(r"^\S+\s+", "", line).replace("##[error]", "")
                     selected.append(line[:1500])
