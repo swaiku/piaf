@@ -6,7 +6,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from zipfile import ZipFile
 
-from review_runs import failure_logs, validate_workflow, workflow_failure
+from review_runs import validate_workflow, workflow_failure
 
 
 class WorkflowValidationTests(unittest.TestCase):
@@ -83,7 +83,6 @@ class WorkflowValidationTests(unittest.TestCase):
 
 class WorkflowFailureTests(unittest.TestCase):
     def setUp(self):
-        failure_logs.cache_clear()
         self.run = {"id": 42, "run_attempt": 2}
         self.job = {
             "name": "iterate",
@@ -128,5 +127,5 @@ class WorkflowFailureTests(unittest.TestCase):
             ),
         ):
             result = workflow_failure("owner/repo", self.run)
-        self.assertIn("Actions: read", result["warning"])
+        self.assertIn("403", result["warning"])
         self.assertTrue(result["steps"][0]["url"].endswith("#step:13:1"))

@@ -7,7 +7,7 @@
   ],
   "timezone": "utc",
   "schemaVersion": 41,
-  "version": 11,
+  "version": 9,
   "editable": false,
   "refresh": "30s",
   "time": {
@@ -33,12 +33,6 @@
       "title": "API Health & Ingestion",
       "type": "link",
       "url": "/d/piaf-api-health-ingestion",
-      "keepTime": true
-    },
-    {
-      "title": "Model Quality",
-      "type": "link",
-      "url": "/d/piaf-retraining-signal",
       "keepTime": true
     }
   ],

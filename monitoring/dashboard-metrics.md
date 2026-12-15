@@ -43,15 +43,6 @@ Count distinct birds whose latest correction differs from the original class, di
 | HTTP latency | Histogram estimate of p95 response time. | Route | HTTP duration histogram |
 | HTTP server errors | Rate of HTTP 5xx responses. | Route, HTTP status | HTTP response counter |
 
-## Dashboard - Model Quality
-
-| Metric | Calculation | Group by | Required inputs |
-| --- | --- | --- | --- |
-| Corrections | Birds marked `disagree` ÷ all evaluated birds over the last seven days. | Model version, scrape target | Matched telemetry and feedback |
-| Evaluated birds | Birds with a matched prediction and feedback over the last seven days. | Model version, scrape target | Matched telemetry and feedback |
-| Retraining threshold | Reached when at least 30 birds are evaluated and at least 20% disagree. | Model version, scrape target | `piaf:feedback_review_decision` |
-| Prometheus alert | Active when `PiafModelFeedbackReview` is firing. | Model version, scrape target | Prometheus `ALERTS` |
-
 ## Shared rules
 
 - **Counting.** Each simulated photo updates the simulator metrics. The API updates the same metric families only for newly accepted telemetry after the database commit. Ratios use the same window and filters, with no value for a zero denominator.

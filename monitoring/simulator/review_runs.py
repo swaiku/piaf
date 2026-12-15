@@ -4,7 +4,6 @@ import json
 import re
 from collections import defaultdict
 from datetime import UTC, datetime
-from functools import lru_cache
 from io import BytesIO
 from os import environ
 from pathlib import Path
@@ -87,7 +86,6 @@ def evidence_url(repository, run, token_file=None):
     return None
 
 
-@lru_cache(maxsize=32)
 def failure_logs(repository, run_id, attempt, token_file=None):
     """Keep only error lines from the exact attempt, including continued failures."""
     headers = {"Accept": "application/vnd.github+json"}
@@ -137,11 +135,7 @@ def workflow_failure(repository, run, token_file=None):
         errors = failure_logs(repository, run["id"], run["run_attempt"], token_file)
     except (OSError, ValueError, BadZipFile) as error:
         errors = {}
-        warning = (
-            "Extrait indisponible : les journaux GitHub sont inaccessibles, expirés ou trop volumineux. "
-            "Pour un dépôt privé, le jeton de la VM doit avoir le droit Actions: read. "
-            f"Détail : {error}"
-        )
+        warning = f"Extrait du journal indisponible : {error}"
     failures = []
     for step in job["steps"]:
         number = step["number"]
@@ -153,7 +147,7 @@ def workflow_failure(repository, run, token_file=None):
                     "excerpt": errors.get(number),
                 }
             )
-    return {"steps": failures, "warning": warning, "job_url": job["html_url"]}
+    return {"steps": failures, "warning": warning}
 
 
 def validate_workflow(repository, run, token_file=None, *, details=False):

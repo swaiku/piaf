@@ -1,10 +1,9 @@
 # P4 — monitoring sur Google Cloud
 
-La VM `piaf-platform` héberge l’API P3, Prometheus et Grafana. Les cinq dashboards couvrent l’usage, la latence, les prédictions, la qualité et la santé de l’API. Le simulateur crée des données de démonstration dans Prometheus ; elles ne représentent pas du trafic réel.
+État au 25 novembre 2026 : la VM `piaf-platform` héberge l'API P3, Prometheus et Grafana. Les derniers commits P4 ajoutent quatre dashboards (usage du modèle, performance de l'inférence, qualité des prédictions, santé et ingestion de l'API) ainsi qu'un simulateur de métriques. Le simulateur crée des données de démonstration dans Prometheus ; elles ne représentent pas du trafic réel.
 
 ## Liens utiles
 
-- [Model Quality](https://34.65.231.87/d/piaf-retraining-signal) : corrections et alerte de réentraînement.
 - Ouvrir Grafana sur `https://<GRAFANA_DOMAIN>/` et vérifier l’API sur `https://<GRAFANA_DOMAIN>/api/health`. Lire [la configuration de l’hôte](../infra/cloud/README.md#p4-monitoring-deployment).
 - [VM de la plateforme](https://console.cloud.google.com/compute/instances?project=piaf-hesso-machledata)
 - [Dernier commit des dashboards P4](https://github.com/swaiku/piaf/commit/91fb289)
