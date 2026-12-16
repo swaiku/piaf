@@ -4,10 +4,11 @@ import hashlib
 import json
 import os
 import sys
+from html import escape
 from pathlib import Path
 
 
-def summary(folder, stages):
+def build_report(folder, stages):
     def read(name):
         path = folder / name
         return json.loads(path.read_text()) if path.exists() else {}
@@ -73,27 +74,24 @@ def summary(folder, stages):
     publication_icon = (
         "✅" if published or refused else "❌" if publication == "failure" else "⬜"
     )
-    lines = [
-        f"# Résultat : {result}",
-        "",
-        f"**Candidat :** {run.get('candidate', 'non créé')}",
-        "",
-        "| Étape | Résultat |",
-        "| --- | --- |",
-        f"| Entraînement | {'✅ Confirmé — checkpoint vérifié' if trained else '⬜ Non confirmé'} |",
-        f"| Décision du candidat | {decision_icon} **{decision_text}** |",
-        f"| Publication | {publication_icon} {publication_labels.get(publication, 'NON CONFIRMÉE')}{' — actif conservé' if refused else ''} |",
-        f"| Version servie à la fin du workflow | {'✅' if after and stages.get('RECORD') == 'success' else '⬜'} {after.get('version', 'non vérifiée')} |",
-        "",
+    rows = [
+        (
+            "Entraînement",
+            "✅ Confirmé — checkpoint vérifié" if trained else "⬜ Non confirmé",
+        ),
+        ("Décision du candidat", f"{decision_icon} {decision_text}"),
+        (
+            "Publication",
+            f"{publication_icon} {publication_labels.get(publication, 'NON CONFIRMÉE')}{' — actif conservé' if refused else ''}",
+        ),
+        (
+            "Version servie à la fin du workflow",
+            f"{'✅' if after and stages.get('RECORD') == 'success' else '⬜'} {after.get('version', 'non vérifiée')}",
+        ),
     ]
+    checks = []
     if comparison:
         limits = comparison.get("limits", {})
-        lines += [
-            "## Comparaison",
-            "",
-            "| Critère | Condition | Actif | Candidat | Résultat |",
-            "| --- | --- | ---: | ---: | --- |",
-        ]
         for key, label, divisor, digits in (
             ("macro_f1", "Macro-F1", 1, 4),
             ("count_mae", "Erreur de comptage", 1, 4),
@@ -106,21 +104,117 @@ def summary(folder, stages):
                 condition = f"{'≤' if key == 'size_bytes' else '<'} {limits[key] / divisor:.{digits}f}"
             else:
                 condition = "Limite non enregistrée dans cet ancien rapport"
-            lines.append(
-                f"| {label} | {condition} | {comparison['active'][key] / divisor:.{digits}f} | {comparison['candidate'][key] / divisor:.{digits}f} | {'✅ Respectée' if comparison['checks'][key] else '❌ Non respectée'} |"
+            checks.append(
+                (
+                    label,
+                    condition,
+                    f"{comparison['active'][key] / divisor:.{digits}f}",
+                    f"{comparison['candidate'][key] / divisor:.{digits}f}",
+                    "✅ Respectée" if comparison["checks"][key] else "❌ Non respectée",
+                )
             )
         same = comparison["checks"].get("same_evaluation_inputs")
-        lines.append(
-            f"| Données d’évaluation | Identiques pour les deux modèles | — | — | {'✅ Respectée' if same else '❌ Non respectée'} |"
+        checks.append(
+            (
+                "Données d’évaluation",
+                "Identiques pour les deux modèles",
+                "—",
+                "—",
+                "✅ Respectée" if same else "❌ Non respectée",
+            )
         )
     outcome = folder / "outcome.txt"
-    if outcome.exists():
-        lines += ["", "**Détail d’exécution :** " + outcome.read_text().strip()]
-    lines += [
+    run_id = run.get("github_run_id", os.environ.get("GITHUB_RUN_ID", "?"))
+    attempt = run.get("github_run_attempt", os.environ.get("GITHUB_RUN_ATTEMPT", "?"))
+    repository = run.get("github_repository", os.environ.get("GITHUB_REPOSITORY"))
+    return {
+        "result": result,
+        "candidate": run.get("candidate", "non créé"),
+        "active": before.get("version", "non vérifiée"),
+        "stages": rows,
+        "checks": checks,
+        "refusal": [
+            f"{row[0]} : {row[3]} (condition : {row[1]})."
+            for row in checks
+            if decision is False and row[-1].startswith("❌")
+        ],
+        "outcome": outcome.read_text().strip() if outcome.exists() else "",
+        "evidence": f"model-evidence-{run_id}-{attempt}",
+        "run_url": f"https://github.com/{repository}/actions/runs/{run_id}/attempts/{attempt}"
+        if repository
+        else "",
+    }
+
+
+def summary(report):
+    lines = [
+        f"# Résultat : {report['result']}",
         "",
-        f"**Preuves :** section Artifacts de ce run, archive `model-evidence-{run.get('github_run_id', os.environ.get('GITHUB_RUN_ID', '?'))}-{run.get('github_run_attempt', os.environ.get('GITHUB_RUN_ATTEMPT', '?'))}`.",
+        f"**Candidat :** {report['candidate']} — **Référence :** {report['active']}",
+        "",
+    ]
+    if report["refusal"]:
+        lines += ["## Pourquoi le candidat est refusé", ""]
+        lines += [f"- {reason}" for reason in report["refusal"]] + [""]
+    for heading, headers, rows in (
+        ("Étapes", ("Étape", "Résultat"), report["stages"]),
+        (
+            "Comparaison",
+            ("Critère", "Condition", "Actif", "Candidat", "Résultat"),
+            report["checks"],
+        ),
+    ):
+        if rows:
+            lines += [f"## {heading}", "", "| " + " | ".join(headers) + " |"]
+            lines += ["| " + " | ".join("---" for _ in headers) + " |"]
+            lines += ["| " + " | ".join(row) + " |" for row in rows] + [""]
+    if report["outcome"]:
+        lines += ["**Détail d’exécution :** " + report["outcome"], ""]
+    lines += [
+        f"**Preuves :** section Artifacts de ce run, archive `{report['evidence']}`.",
     ]
     return "\n".join(lines) + "\n"
+
+
+def html_report(report):
+    title = "Résultat : " + report["result"]
+    lines = [
+        '<!doctype html><html lang="fr"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f"<title>{escape(title)}</title></head><body><main>",
+        f"<h1>{escape(title)}</h1><p>Candidat : <strong>{escape(report['candidate'])}</strong></p>",
+        f"<p>Référence : {escape(report['active'])}</p>",
+    ]
+    if report["refusal"]:
+        lines += ["<h2>Pourquoi le candidat est refusé</h2><ul>"]
+        lines += [f"<li>{escape(reason)}</li>" for reason in report["refusal"]] + [
+            "</ul>"
+        ]
+    for heading, headers, rows in (
+        ("Étapes", ("Étape", "Résultat"), report["stages"]),
+        (
+            "Comparaison",
+            ("Critère", "Condition", "Actif", "Candidat", "Résultat"),
+            report["checks"],
+        ),
+    ):
+        if rows:
+            lines += [f"<h2>{heading}</h2><table><thead><tr>"]
+            lines += [f'<th scope="col">{escape(header)}</th>' for header in headers]
+            lines += ["</tr></thead><tbody>"]
+            lines += [
+                "<tr>" + "".join(f"<td>{escape(cell)}</td>" for cell in row) + "</tr>"
+                for row in rows
+            ]
+            lines += ["</tbody></table>"]
+    if report["outcome"]:
+        lines += [f"<p>Détail d’exécution : {escape(report['outcome'])}</p>"]
+    lines += [f"<p>Preuves complètes : <code>{escape(report['evidence'])}</code>.</p>"]
+    if report["run_url"]:
+        lines += [
+            f'<p><a href="{escape(report["run_url"], quote=True)}">Workflow GitHub</a></p>'
+        ]
+    return "\n".join(lines + ["</main></body></html>"]) + "\n"
 
 
 if __name__ == "__main__":
@@ -130,7 +224,10 @@ if __name__ == "__main__":
         for key in ("PREPARE", "VALIDATE", "PUBLISH", "RECORD", "ISOLATION")
     }
     (folder / "steps.json").write_text(json.dumps(stages, indent=2) + "\n")
-    text = summary(folder, stages)
-    (folder / "summary.md").write_text(text)
+    report = build_report(folder, stages)
+    text = summary(report)
+    (folder / "summary.md").write_text(text, encoding="utf-8")
+    (folder / "decision.html").write_text(html_report(report), encoding="utf-8")
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
         output.write(text)
+    print(text)

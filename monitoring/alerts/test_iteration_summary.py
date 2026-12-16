@@ -4,11 +4,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from iteration_summary import summary
+from iteration_summary import build_report, html_report, summary
 
 
 class IterationSummaryTest(TestCase):
-    def render(self, passed, publication):
+    def render(self, passed, publication, renderer=summary):
         with TemporaryDirectory() as temporary:
             folder = Path(temporary)
             (folder / "model.pt").write_bytes(b"trained")
@@ -48,21 +48,23 @@ class IterationSummaryTest(TestCase):
                 path = folder / name
                 path.parent.mkdir(exist_ok=True)
                 path.write_text(json.dumps(value))
-            return summary(
-                folder,
-                {
-                    "PREPARE": "success",
-                    "VALIDATE": "success",
-                    "PUBLISH": publication,
-                    "RECORD": "success",
-                    "ISOLATION": "success",
-                },
+            return renderer(
+                build_report(
+                    folder,
+                    {
+                        "PREPARE": "success",
+                        "VALIDATE": "success",
+                        "PUBLISH": publication,
+                        "RECORD": "success",
+                        "ISOLATION": "success",
+                    },
+                )
             )
 
     def test_accepted_and_published_are_visible_without_downloading_an_artifact(self):
         text = self.render(True, "success")
         self.assertIn("# Résultat : VALIDÉ ET PUBLIÉ", text)
-        self.assertIn("**ACCEPTÉ**", text)
+        self.assertIn("ACCEPTÉ", text)
         self.assertIn("Macro-F1", text)
         self.assertIn("≤ 20.00", text)
         self.assertIn("< 2000.0", text)
@@ -72,22 +74,55 @@ class IterationSummaryTest(TestCase):
     def test_refusal_with_retained_active_model_is_a_valid_result(self):
         text = self.render(False, "skipped")
         self.assertIn("VALIDÉ — CANDIDAT REFUSÉ, ACTIF CONSERVÉ", text)
-        self.assertIn("**REFUSÉ**", text)
+        self.assertIn("REFUSÉ", text)
         self.assertIn("NON EFFECTUÉE", text)
         self.assertIn("❌ Non respectée", text)
         self.assertIn("≥ 0.8200", text)
         self.assertIn("0.7000", text)
         self.assertIn("✅ Respectée", text)
+        self.assertIn("Macro-F1 : 0.7000 (condition : ≥ 0.8200).", text)
 
     def test_failed_publication_does_not_hide_training_or_approval(self):
         text = self.render(True, "failure")
         self.assertIn("# Résultat : NON VALIDÉ", text)
         self.assertIn("Confirmé — checkpoint vérifié", text)
-        self.assertIn("**ACCEPTÉ**", text)
+        self.assertIn("ACCEPTÉ", text)
         self.assertIn("ÉCHEC", text)
 
     def test_missing_evidence_is_never_success(self):
         with TemporaryDirectory() as temporary:
-            text = summary(Path(temporary), {})
+            text = summary(build_report(Path(temporary), {}))
         self.assertIn("# Résultat : NON VALIDÉ", text)
         self.assertIn("NON CONFIRMÉ", text)
+
+    def test_small_html_shows_the_refusal_reason_before_the_comparison(self):
+        text = self.render(False, "skipped", html_report)
+        self.assertIn("VALIDÉ — CANDIDAT REFUSÉ, ACTIF CONSERVÉ", text)
+        self.assertIn("Macro-F1 : 0.7000 (condition : ≥ 0.8200).", text)
+        self.assertLess(
+            text.index("Pourquoi le candidat est refusé"), text.index("<table>")
+        )
+        self.assertIn("NON EFFECTUÉE — actif conservé", text)
+        self.assertIn("0.3.1", text)
+        self.assertIn("model-evidence-42-1", text)
+        self.assertLess(len(text.encode("utf-8")), 20_000)
+
+    def test_html_distinguishes_accepted_published_and_publication_failure(self):
+        text = self.render(True, "success", html_report)
+        self.assertIn("VALIDÉ ET PUBLIÉ", text)
+        self.assertNotIn("Pourquoi le candidat est refusé", text)
+        text = self.render(True, "failure", html_report)
+        self.assertIn("Résultat : NON VALIDÉ", text)
+        self.assertIn("ACCEPTÉ", text)
+        self.assertIn("ÉCHEC", text)
+
+    def test_html_escapes_evidence_text_and_works_without_scripts_or_styles(self):
+        with TemporaryDirectory() as temporary:
+            report = build_report(Path(temporary), {})
+        report["candidate"] = '<script>alert("candidate")</script>'
+        report["outcome"] = "</p><script>alert('outcome')</script>"
+        text = html_report(report)
+        self.assertIn("NON VALIDÉ", text)
+        self.assertIn("&lt;script&gt;", text)
+        for tag in ("<script", "<style", "<link", "<img"):
+            self.assertNotIn(tag, text)

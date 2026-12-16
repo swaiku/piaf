@@ -283,7 +283,7 @@ jobs:
         run: |
           curl --fail --silent --show-error --max-time 30 "$PIAF_NORMAL_LATEST" -o "$PIAF_OUTPUT/normal-api-after.json"
           uv run --no-sync python ../monitoring/alerts/verify_model_evidence.py "$PIAF_OUTPUT" --isolation
-      - name: Report the outcome
+      - name: "Résultat : décision, publication et version servie"
         if: always()
         shell: bash
         env:
@@ -321,6 +321,13 @@ jobs:
             echo "::error title=Model iteration::$outcome. See the failed step's log."
             exit 1
           fi
+      - name: Conserver le rapport de décision (HTML)
+        uses: actions/upload-artifact@v6
+        if: always() && env.PIAF_OUTPUT != ''
+        with:
+          name: decision-modele-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.PIAF_OUTPUT }}/decision.html
+          if-no-files-found: error
       - uses: actions/upload-artifact@v6
         if: always() && env.PIAF_OUTPUT != ''
         with:
