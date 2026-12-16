@@ -359,7 +359,7 @@ def show_replays(database):
                         try:
                             if runs_cache is None:
                                 runs_cache = test_runs(GITHUB_REPOSITORY, GITHUB_TOKEN_FILE)
-                            matches = runs_cache.get(f"P4 · test · {result['version']}", [])
+                            matches = runs_cache.get(f"test · {result['version']}", [])
                             if len(matches) > 1:
                                 workflow, icon = "Échec : plusieurs workflows déclenchés", "❌"
                             elif not matches:
@@ -629,7 +629,7 @@ if review_api:
         if not version:
             return
         try:
-            runs = test_runs(GITHUB_REPOSITORY, GITHUB_TOKEN_FILE).get(f"P4 · test · {version}", [])
+            runs = test_runs(GITHUB_REPOSITORY, GITHUB_TOKEN_FILE).get(f"test · {version}", [])
             if not runs:
                 st.info("Demande acceptée par GitHub. Le workflow va apparaître ici.")
                 return

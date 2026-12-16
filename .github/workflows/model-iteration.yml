@@ -1,5 +1,5 @@
 name: PIAF model iteration
-run-name: P4 · ${{ inputs.target || 'cloud' }} · ${{ inputs.observed_version || 'weekly' }}
+run-name: Modèle · ${{ inputs.target || 'cloud' }} · ${{ inputs.observed_version || 'weekly' }}
 
 on:
   # Weekly retraining on the default branch; the promotion gate still decides.

@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 from review_runs import (
     require_idle_training,
+    test_runs as list_test_runs,
     validate_workflow,
     workflow_evidence,
     workflow_failure,
@@ -17,6 +18,20 @@ from review_runs import (
 
 
 class WorkflowValidationTests(unittest.TestCase):
+    def test_old_and_new_titles_match_without_losing_historical_runs(self):
+        runs = [
+            {"id": 1, "display_title": "P4 · test · old-version"},
+            {"id": 2, "display_title": "Modèle · test · new-version"},
+            {"id": 3, "display_title": "Modèle · cloud · new-version"},
+        ]
+        with patch(
+            "review_runs.github_json", return_value={"workflow_runs": runs, "total_count": 3}
+        ):
+            matched = list_test_runs("owner/repo")
+        self.assertEqual(matched["test · old-version"], [runs[0]])
+        self.assertEqual(matched["test · new-version"], [runs[1]])
+        self.assertEqual(matched["cloud · new-version"], [runs[2]])
+
     def test_another_gpu_launch_is_blocked_while_a_workflow_is_pending(self):
         for status in ("queued", "in_progress", "waiting"):
             with (

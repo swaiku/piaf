@@ -257,8 +257,8 @@ class InterfaceTests(unittest.TestCase):
             patch(
                 "review_runs.test_runs",
                 return_value={
-                    "P4 · test · 0.0.0-degraded": [run],
-                    "P4 · cloud · 0.0.0-degraded": [
+                    "test · 0.0.0-degraded": [run],
+                    "cloud · 0.0.0-degraded": [
                         {**run, "html_url": "https://example.org/wrong"}
                     ],
                 },
@@ -306,7 +306,7 @@ class InterfaceTests(unittest.TestCase):
                 PIAF_REVIEW_GITHUB_REPOSITORY="owner/repo",
                 PIAF_REVIEW_GITHUB_TOKEN="test-read-token",
             ),
-            patch("review_runs.test_runs", return_value={"P4 · test · failed-version": [run]}),
+            patch("review_runs.test_runs", return_value={"test · failed-version": [run]}),
             patch(
                 "review_runs.workflow_failure",
                 return_value={

@@ -74,7 +74,9 @@ def test_runs(repository, token_file=None, *, event="workflow_dispatch"):
             token_file,
         )
         for run in result["workflow_runs"]:
-            matches[run["display_title"]].append(run)
+            # Match the target and version even when a historical run used another prefix.
+            key = " · ".join(run["display_title"].rsplit(" · ", 2)[-2:])
+            matches[key].append(run)
         if page * 100 >= result["total_count"]:
             return matches
         if not result["workflow_runs"]:
