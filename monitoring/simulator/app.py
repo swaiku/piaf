@@ -114,6 +114,8 @@ def show_model_evidence(evidence, *, verified=False):
         ),
         "inconsistent": ("Non confirmée : la version servie ne correspond pas au candidat", "❌"),
     }
+    if publication == "skipped" and decision is False and evidence["retained"] and verified:
+        labels["skipped"] = ("Non effectuée : candidat refusé — actif conservé", "✅")
     text, icon = labels.get(publication, ("Non vérifiée", "⬜"))
     verification_row("Publication", text, icon)
     version = evidence["served"]
