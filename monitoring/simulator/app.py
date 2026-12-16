@@ -16,8 +16,10 @@ from history import MAX_HISTORY_HOURS, MAX_USERS, HistorySettings
 from review_runs import (
     alertmanager_connected,
     dispatch_training,
+    require_idle_training,
     test_runs,
     validate_workflow,
+    workflow_evidence,
     workflow_failure,
 )
 from run_history import (
@@ -61,6 +63,115 @@ def training_options(objects=30):
 
 def verification_row(label, value, icon="⬜"):
     st.markdown(f"{icon} **{label}** — {value}")
+
+
+def show_model_evidence(evidence, *, verified=False):
+    if evidence.get("preflight"):
+        st.success("Précontrôles réussis — aucun GPU lancé")
+        verification_row("Réentraînement", "Non effectué : vérification seule", "➖")
+        verification_row("Publication", "Non effectuée", "➖")
+        verification_row("Version servie", f"{evidence['served']} · conservée", "✅")
+        return
+    candidate = evidence["candidate"]
+    training = f"Confirmé — candidat {candidate}"
+    if evidence["n_train_app"] is not None:
+        training += f" · {evidence['n_train_app']} exemples de l’app utilisés"
+    verification_row(
+        "Réentraînement",
+        training if evidence["trained"] else "Preuve absente",
+        "✅" if evidence["trained"] else "⬜",
+    )
+    comparison = evidence["comparison"]
+    decision = (
+        comparison["passed"] if comparison and evidence.get("decision_confirmed", True) else None
+    )
+    verification_row(
+        "Décision de publication",
+        f"Candidat {candidate} {'accepté' if decision else 'refusé'}"
+        if decision is not None
+        else "Non évaluée",
+        "✅" if decision else "🟠" if decision is False else "⬜",
+    )
+    publication = evidence["publication"]
+    if verified and evidence["trained"] and publication == "success" and decision is True:
+        st.success(f"Résultat de cet essai : VALIDÉ ET PUBLIÉ — {candidate}")
+    elif (
+        verified
+        and evidence["trained"]
+        and publication == "skipped"
+        and decision is False
+        and evidence["retained"]
+    ):
+        st.success("Résultat de cet essai : VALIDÉ — candidat refusé, modèle actif conservé")
+    elif publication in {"failure", "inconsistent"}:
+        st.error("Résultat de cet essai : ÉCHEC DE PUBLICATION")
+        if evidence["trained"]:
+            st.caption(
+                "Le modèle entraîné reste dans les preuves pour reprendre la publication sans réentraînement."
+            )
+    else:
+        st.warning("Résultat de cet essai : validation complète non confirmée")
+    labels = {
+        "success": ("Publiée en test", "✅"),
+        "failure": ("Échec — modèle actif conservé" if evidence["retained"] else "Échec", "❌"),
+        "skipped": (
+            "Non effectuée : candidat refusé" if decision is False else "Non effectuée",
+            "➖",
+        ),
+        "inconsistent": ("Non confirmée : la version servie ne correspond pas au candidat", "❌"),
+    }
+    if publication == "skipped" and decision is False and evidence["retained"] and verified:
+        labels["skipped"] = ("Non effectuée : candidat refusé — actif conservé", "✅")
+    text, icon = labels.get(publication, ("Non vérifiée", "⬜"))
+    verification_row("Publication", text, icon)
+    version = evidence["served"]
+    verification_row(
+        "Version servie en fin de workflow",
+        f"{version}{' · conservée' if evidence['retained'] else ''}" if version else "Non vérifiée",
+        "✅" if version else "⬜",
+    )
+    if comparison:
+        with st.expander("Comparaison du candidat", expanded=False):
+            rows = []
+            limits = comparison.get("limits", {})
+            for key, label, divisor, digits in (
+                ("macro_f1", "Macro-F1", 1, 4),
+                ("count_mae", "Erreur de comptage", 1, 4),
+                ("size_bytes", "Taille (Mo)", 1e6, 2),
+                ("latency_ms", "Latence sur le runner (ms)", 1, 1),
+            ):
+                if key in ("macro_f1", "count_mae"):
+                    condition = f"{'≥' if key == 'macro_f1' else '≤'} {comparison['active'][key]:.{digits}f}"
+                elif key in limits:
+                    condition = (
+                        f"{'≤' if key == 'size_bytes' else '<'} {limits[key] / divisor:.{digits}f}"
+                    )
+                else:
+                    condition = "Limite non enregistrée dans cet ancien rapport"
+                rows.append(
+                    {
+                        "Critère": label,
+                        "Condition": condition,
+                        "Actif": f"{comparison['active'][key] / divisor:.{digits}f}",
+                        "Candidat": f"{comparison['candidate'][key] / divisor:.{digits}f}",
+                        "Résultat": "✅ Respectée"
+                        if comparison["checks"][key]
+                        else "❌ Non respectée",
+                    }
+                )
+            if "same_evaluation_inputs" in comparison["checks"]:
+                rows.append(
+                    {
+                        "Critère": "Données d’évaluation",
+                        "Condition": "Identiques pour les deux modèles",
+                        "Actif": "—",
+                        "Candidat": "—",
+                        "Résultat": "✅ Respectée"
+                        if comparison["checks"]["same_evaluation_inputs"]
+                        else "❌ Non respectée",
+                    }
+                )
+            st.table(rows)
 
 
 def show_activities(database):
@@ -254,10 +365,8 @@ def show_replays(database):
                         try:
                             if runs_cache is None:
                                 runs_cache = test_runs(GITHUB_REPOSITORY, GITHUB_TOKEN_FILE)
-                            matches = runs_cache.get(f"P4 · test · {result['version']}", [])
-                            if len(matches) > 1:
-                                workflow, icon = "Échec : plusieurs workflows déclenchés", "❌"
-                            elif not matches:
+                            matches = runs_cache.get(f"test · {result['version']}", [])
+                            if not matches:
                                 connected = alertmanager_connected(
                                     environ.get("PIAF_REVIEW_PROMETHEUS_URL")
                                     or environ["PIAF_PROMETHEUS_URL"]
@@ -265,7 +374,9 @@ def show_replays(database):
                                 if not connected:
                                     workflow, icon = "Bloqué : Alertmanager absent", "⚠️"
                             else:
-                                run = matches[0]
+                                # A preflight can be followed by a manual training/recovery
+                                # for the same feedback. Follow the latest explicit attempt.
+                                run = max(matches, key=lambda item: item["id"])
                                 workflow = "En cours" if run["status"] != "completed" else "Terminé"
                                 if run["status"] == "completed":
                                     checked = validate_workflow(
@@ -276,7 +387,7 @@ def show_replays(database):
                             workflow, icon = f"Non validé : {error}", "❌"
                     if checked:
                         proof = checked["proof"]
-                        workflow, icon = "Vérifié : 1 workflow", "✅"
+                        workflow, icon = "Workflow vérifié", "✅"
                         training = "Exécuté et vérifié"
                         publication = (
                             "Publiée en test"
@@ -292,13 +403,33 @@ def show_replays(database):
                         )
                         publication = "Non vérifiée : consulter le workflow"
                     verification_row("Workflow", workflow, icon)
-                    verification_row(
-                        "Réentraînement",
-                        training,
-                        "✅" if proof else "❌" if training.startswith("Non vérifié") else "⏳",
-                    )
-                    verification_row("Publication", publication, "✅" if proof else "⬜")
-                    verification_row("Version servie", served, "✅" if proof else "⬜")
+                    evidence = None
+                    if run and run["status"] == "completed":
+                        try:
+                            evidence = workflow_evidence(
+                                GITHUB_REPOSITORY, run["id"], run["run_attempt"], GITHUB_TOKEN_FILE
+                            )
+                            if evidence and evidence["observed_version"] != result["version"]:
+                                raise ValueError("Les preuves correspondent à un autre rejeu.")
+                        except (OSError, ValueError, KeyError) as error:
+                            evidence = None
+                            st.caption(f"Résultats détaillés indisponibles : {error}")
+                    if evidence:
+                        show_model_evidence(evidence, verified=bool(checked))
+                    else:
+                        verification_row(
+                            "Réentraînement",
+                            training,
+                            "✅" if proof else "❌" if training.startswith("Non vérifié") else "⏳",
+                        )
+                        verification_row(
+                            "Décision de publication",
+                            "Preuve indisponible"
+                            if run and run["status"] == "completed"
+                            else "En attente",
+                        )
+                        verification_row("Publication", publication, "✅" if proof else "⬜")
+                        verification_row("Version servie", served, "✅" if proof else "⬜")
                     if run:
                         st.link_button(f"Voir le workflow · #{record['id']}", run["html_url"])
                         if run["status"] == "completed" and not checked:
@@ -326,6 +457,8 @@ def show_replays(database):
                                         st.caption(failure["warning"])
                     if proof:
                         st.link_button(f"Voir la preuve · #{record['id']}", proof)
+                    elif evidence:
+                        st.link_button(f"Voir les preuves · #{record['id']}", evidence["proof"])
             st.markdown("**Preuves enregistrées**")
             st.json({"résultat_envoi": result, "vérification_workflow": checked}, expanded=1)
             if output:
@@ -461,6 +594,8 @@ if review_api:
         replay = False
     if replay:
         try:
+            if GITHUB_REPOSITORY and objects >= 30 and corrections * 5 >= objects:
+                require_idle_training(GITHUB_REPOSITORY, GITHUB_TOKEN_FILE)
             run_id, _ = start_feedback(
                 DATABASE,
                 review_api,
@@ -471,6 +606,8 @@ if review_api:
             )
         except SimulationBusyError as error:
             st.warning(str(error))
+        except (OSError, ValueError) as error:
+            st.error(f"Lancement refusé : {error}")
         else:
             st.session_state.focused_simulation = ("feedback", run_id)
             st.rerun()
@@ -485,6 +622,7 @@ if review_api:
         try:
             if not GITHUB_REPOSITORY:
                 raise ValueError("Le dépôt GitHub n’est pas configuré sur la VM.")
+            require_idle_training(GITHUB_REPOSITORY, GITHUB_TOKEN_FILE)
             st.session_state.automatic_training = dispatch_training(
                 GITHUB_REPOSITORY, GITHUB_TOKEN_FILE
             )
@@ -497,7 +635,7 @@ if review_api:
         if not version:
             return
         try:
-            runs = test_runs(GITHUB_REPOSITORY, GITHUB_TOKEN_FILE).get(f"P4 · test · {version}", [])
+            runs = test_runs(GITHUB_REPOSITORY, GITHUB_TOKEN_FILE).get(f"test · {version}", [])
             if not runs:
                 st.info("Demande acceptée par GitHub. Le workflow va apparaître ici.")
                 return

@@ -28,7 +28,7 @@ def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()
 
 
-def configure(version, output):
+def configure(version, output, *, check_only=False):
     """Use the existing VM API and initialize its simulation baseline if absent."""
     scenario(version)
     container = "piaf-api"
@@ -46,6 +46,8 @@ def configure(version, output):
         ["docker", "exec", container, "test", "-f", f"{simulation}/current.json"], check=False
     )
     if exists.returncode != 0:
+        if check_only:
+            raise ValueError("Check-only mode requires an existing simulation baseline")
         # Install through the same checksum/lineage validation as candidate publication.
         with TemporaryDirectory() as temporary:
             staging = Path(temporary) / active
@@ -162,6 +164,7 @@ def prepare(modelling, output, version, valid_fold):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["configure", "prepare"])
+    parser.add_argument("--check-only", action="store_true")
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--modelling", type=Path, default=Path("modelling"))
@@ -170,7 +173,7 @@ def main():
     if args.command == "configure":
         import os
 
-        values = configure(args.version, args.output)
+        values = configure(args.version, args.output, check_only=args.check_only)
         with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as stream:
             for key, value in values.items():
                 print(f"{key}={value}", file=stream)

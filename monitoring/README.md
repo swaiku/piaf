@@ -151,6 +151,13 @@ En production, les corrections viennent de l’app. La mémoire et la classe d�
 
 ### Exécuter l’itération DVC et publier un vrai candidat
 
+Le résumé GitHub **Result** affiche la décision, les conditions mesurées, la publication
+et la version servie. Avant le GPU, le workflow de test vérifie la compatibilité de l’API,
+le téléchargement des modèles actifs et leur inférence.
+L’étape **Report model decision, publication and served version** affiche aussi ce rapport
+dans les logs. L’artefact léger `model-decision-<run>-<tentative>` contient `decision.html`,
+à ouvrir après téléchargement ; `model-evidence-…` conserve les preuves complètes.
+
 Le [script d’itération](alerts/model_iteration.py) vérifie avant la distillation que la référence utilise les mêmes entrées d’évaluation que le checkout DVC. Le rapport exige un macro-F1 au moins égal et une erreur de comptage au plus égale à celle de la référence. Le détecteur et le classifieur doivent totaliser au plus 20 Mo (20 000 000 octets). La latence du candidat (médiane de 10 inférences LiteRT, pire de 3 mesures sur la photo de contrôle) doit rester sous 2 secondes. Celle de l’actif figure dans le rapport à titre indicatif.
 
 **Local.** Une fois le rejeu dégradé reçu, lance la commande suivante depuis `modelling/` avec l’environnement `uv` et le cache DVC prêts. Donne le dossier du modèle actif avec son `benchmark.json` et une photo de contrôle. Pour une version active issue du même export, la commande `benchmark "$ACTIVE"` produit ce fichier après avoir vérifié que les fichiers exportés correspondent à la version active.

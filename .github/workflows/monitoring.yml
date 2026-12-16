@@ -12,6 +12,9 @@ on:
       - 'modelling/src/scripts/resolve_app_feedback.py'
       - '.github/workflows/monitoring.yml'
       - '.github/workflows/model-iteration.yml'
+      - 'infra/cloud/train-on-gpu.sh'
+      - 'infra/cloud/trainer-startup.sh'
+      - 'infra/cloud/trainer-preflight.sh'
   push:
     branches: [develop, main]
     paths:
@@ -22,6 +25,9 @@ on:
       - 'modelling/src/scripts/resolve_app_feedback.py'
       - '.github/workflows/monitoring.yml'
       - '.github/workflows/model-iteration.yml'
+      - 'infra/cloud/train-on-gpu.sh'
+      - 'infra/cloud/trainer-startup.sh'
+      - 'infra/cloud/trainer-preflight.sh'
 
 permissions:
   contents: read
@@ -30,7 +36,7 @@ jobs:
   monitoring:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
         with:
           version: '0.11.21'
@@ -47,9 +53,11 @@ jobs:
                   if 'run' in step:
                       print(f"Checking {step.get('name', 'unnamed step')}", flush=True)
                       subprocess.run(['bash', '-n'], input=step['run'], text=True, check=True)
+          for path in ('infra/cloud/train-on-gpu.sh', 'infra/cloud/trainer-startup.sh'):
+              subprocess.run(['bash', '-n', path], check=True)
           PY
       - name: Test the feedback exporter and the review CLI
-        run: uv run --no-project --python 3.12 python -m unittest discover -s monitoring/alerts -v
+        run: uv run --no-project --python 3.12 --with pyyaml python -m unittest discover -s monitoring/alerts -v
       - name: Check and test the review rules
         run: |
           for command in "check rules feedback.rules.yml" "test rules feedback.rules.test.yml"; do

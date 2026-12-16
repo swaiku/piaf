@@ -31,9 +31,23 @@ class AutomaticTrainingTests(unittest.TestCase):
             patch("automatic_training.docker", side_effect=[pointer, manifest, pointer, ""]),
             patch("automatic_training.subprocess.run", return_value=MagicMock(returncode=0)),
         ):
-            values = configure("0.0.0-review-degraded-" + "a" * 32, directory)
+            values = configure("0.0.0-review-degraded-" + "a" * 32, directory, check_only=True)
         self.assertEqual(values["PIAF_CONTAINER"], "piaf-api")
         self.assertEqual(values["PIAF_API"], "https://example.org/api/simulation")
+
+    def test_check_only_requires_a_baseline_without_installing_one(self):
+        pointer = json.dumps({"version": "0.3.1"})
+        manifest = json.dumps(
+            {"files": [{"url": "https://example.org/api/releases/0.3.1/model.tflite"}]}
+        )
+        with (
+            TemporaryDirectory() as directory,
+            patch("automatic_training.docker", side_effect=[pointer, manifest]) as docker,
+            patch("automatic_training.subprocess.run", return_value=MagicMock(returncode=1)),
+            self.assertRaisesRegex(ValueError, "requires an existing simulation baseline"),
+        ):
+            configure(VERSION, directory, check_only=True)
+        self.assertEqual(docker.call_count, 2)
 
     def test_first_run_cleans_root_owned_staging_after_install_failure(self):
         pointer = json.dumps({"version": "0.3.1"})
