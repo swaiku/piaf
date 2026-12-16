@@ -3,6 +3,8 @@
 set -euo pipefail
 : "${PIAF_LAUNCHER_CREDENTIALS:?}" "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}"
 [[ "${PIAF_CHECK_ONLY:-false}" != true ]] || { echo 'Check-only mode cannot start GPU training'; exit 1; }
+input_lock=${1:?Pass the prepared DVC input lock}
+test -f "$input_lock"
 
 project=piaf-hesso-machledata
 name="piaf-trainer-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
@@ -18,7 +20,7 @@ launcher() {
 
 git -C "$root" archive --format=tar HEAD | gcloud storage cp - "$prefix/code.tar"
 # the lock this run trains on: the commit's, with the app photos the workflow just refreshed
-gcloud storage cp "$root/modelling/dvc.lock" "$prefix/input.lock"
+gcloud storage cp "$input_lock" "$prefix/input.lock"
 
 zone=
 for candidate in europe-west6-b europe-west6-c; do

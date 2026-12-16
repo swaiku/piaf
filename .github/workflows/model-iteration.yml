@@ -110,8 +110,10 @@ jobs:
         if: inputs.target == 'test' && (startsWith(inputs.observed_version, '0.0.0-sim-auto-') || startsWith(inputs.observed_version, '0.0.0-review-'))
         shell: bash
         run: |
+          options=()
+          if [[ "$PIAF_CHECK_ONLY" == true ]]; then options+=(--check-only); fi
           python3 monitoring/simulator/automatic_training.py configure \
-            --version "$OBSERVED_VERSION" --output "$PIAF_OUTPUT"
+            --version "$OBSERVED_VERSION" --output "$PIAF_OUTPUT" "${options[@]}"
           while IFS='=' read -r key value; do
             case "$key" in PIAF_*) echo "$key=$value" >> "$GITHUB_ENV" ;; esac
           done < "$PIAF_OUTPUT/vm-config.env"
@@ -196,6 +198,7 @@ jobs:
             cp dvc.lock "$PIAF_OUTPUT/input.lock"
             cp metrics/label_app_photos.json "$PIAF_OUTPUT/app-data.json"
           fi
+          printf 'PIAF_INPUT_LOCK=%s/input.lock\n' "$PIAF_OUTPUT" >> "$GITHUB_ENV"
           if [[ -f "$active_dir/lineage.json" ]]; then
             cp "$active_dir/lineage.json" "$PIAF_OUTPUT/active-lineage.json"
           fi
@@ -270,6 +273,23 @@ jobs:
         working-directory: modelling
         shell: bash
         run: |
+          # Forced conversion updates DVC outputs and their hashes. Keep them in a disposable repo.
+          workspace=$(mktemp -d "$RUNNER_TEMP/piaf-preflight.XXXXXX")
+          trap 'rm -rf -- "$workspace"' EXIT
+          export UV_PROJECT_ENVIRONMENT="$PWD/.venv" UV_NO_SYNC=1
+          mkdir "$workspace/modelling" "$workspace/monitoring"
+          cp -a ../contracts ../.dvcignore "$workspace/"
+          cp -a ../monitoring/alerts "$workspace/monitoring/"
+          cp -a pyproject.toml uv.lock dvc.yaml dvc.lock params.yaml src metrics "$workspace/modelling/"
+          if [[ -f .env ]]; then cp .env "$workspace/modelling/"; fi
+          cp -aL --reflink=auto --parents \
+            data/interim/inat_crops data/processed/species/split.csv \
+            data/processed/detection/{images,labels}/{valid,test} \
+            outputs/{teacher,baseline,distill} outputs/detector/{best.pt,model.json} \
+            "$workspace/modelling/"
+          cd "$workspace"
+          "$UV_PROJECT_ENVIRONMENT/bin/dvc" init --no-scm
+          cd modelling
           uv run --no-sync python ../monitoring/alerts/model_iteration.py check \
             "$CANDIDATE" "$PIAF_API" "$PIAF_OUTPUT/preflight" "$PIAF_ACTIVE" "$PIAF_IMAGE"
       - name: Train and compare
@@ -290,7 +310,6 @@ jobs:
           fi
           test -f "$PIAF_OUTPUT/comparison.json" || exit 1
           cp dvc.lock "$PIAF_OUTPUT/comparison.lock"
-          cp metrics/train_student_distill.json "$PIAF_OUTPUT/student-training.json"
           decision=$(uv run --no-sync python ../monitoring/alerts/verify_model_evidence.py "$PIAF_OUTPUT" --comparison)
           if [[ "$decision" == approved && "$result" == 0 ]]; then
             echo 'publish=true' >> "$GITHUB_OUTPUT"

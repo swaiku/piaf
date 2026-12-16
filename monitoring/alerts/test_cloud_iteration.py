@@ -196,13 +196,18 @@ class CloudIterationTest(TestCase):
             patch("model_iteration.run_modelling") as local,
         ):
             with patch.dict(
-                "os.environ", {"PIAF_LAUNCHER_CREDENTIALS": "/tmp/creds.json"}
+                "os.environ",
+                {
+                    "PIAF_LAUNCHER_CREDENTIALS": "/tmp/creds.json",
+                    "PIAF_INPUT_LOCK": "/tmp/input.lock",
+                },
             ):
                 distill()
             self.assertEqual(
                 Path(command.call_args.args[0][0]).parts[-3:],
                 ("infra", "cloud", "train-on-gpu.sh"),
             )
+            self.assertEqual(command.call_args.args[0][1], "/tmp/input.lock")
             local.assert_not_called()
             with patch.dict("os.environ", {}, clear=True):
                 distill()

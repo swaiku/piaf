@@ -5,9 +5,15 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
-from model_iteration import check_cpu_path, restore_distillation, train
+from model_iteration import (
+    DISTILLATION_INPUTS,
+    DISTILLATION_METRICS,
+    check_cpu_path,
+    restore_distillation,
+    train,
+)
 
 
 class IterationRecoveryTests(TestCase):
@@ -71,6 +77,36 @@ class IterationRecoveryTests(TestCase):
         export.assert_called_once()
         gpu.assert_not_called()
 
+    def test_failed_export_leaves_weights_lock_and_metrics_for_recovery(self):
+        with TemporaryDirectory() as temporary:
+            modelling = Path(temporary) / "modelling"
+            output = Path(temporary) / "evidence"
+            checkpoint = modelling / "outputs" / "distill"
+            checkpoint.mkdir(parents=True)
+            (checkpoint / "model.pt").write_bytes(b"paid")
+            (checkpoint / "model.json").write_text('{"run_id": "mlflow-19"}')
+            (modelling / "dvc.lock").write_text("training lock")
+            metrics = modelling / DISTILLATION_METRICS
+            metrics.parent.mkdir()
+            metrics.write_text('{"loss": 0.5}')
+            with (
+                patch("model_iteration.MODELLING", modelling),
+                patch("model_iteration.distill"),
+                patch(
+                    "model_iteration.export_candidate",
+                    side_effect=RuntimeError("export"),
+                ),
+                self.assertRaisesRegex(RuntimeError, "export"),
+            ):
+                train("0.3.2", "https://example.org", output, observed_version="0.3.1")
+            self.assertEqual((output / "checkpoint/model.pt").read_bytes(), b"paid")
+            self.assertEqual(
+                (output / "distillation.lock").read_text(), "training lock"
+            )
+            self.assertEqual(
+                (output / "student-training.json").read_bytes(), metrics.read_bytes()
+            )
+
     def test_recovery_cannot_fall_back_to_gpu_on_missing_or_invalid_evidence(self):
         with (
             TemporaryDirectory() as temporary,
@@ -113,6 +149,7 @@ class IterationRecoveryTests(TestCase):
             ):
                 (source / name).write_text(json.dumps(data))
             (source / "model.pt").write_bytes(b"paid")
+            (source / "student-training.json").write_text('{"loss": 0.5}')
             for name in ("input.lock", "distillation.lock"):
                 (source / name).write_text(yaml.safe_dump(lock))
             with (
@@ -132,7 +169,17 @@ class IterationRecoveryTests(TestCase):
                 self.assertEqual(
                     yaml.safe_load((modelling / "dvc.lock").read_text()), lock
                 )
-                dvc.assert_called_once_with("dvc", "pull")
+                self.assertEqual(
+                    dvc.call_args_list,
+                    [
+                        call("dvc", "pull", *DISTILLATION_INPUTS),
+                        call("dvc", "pull", "outputs/distill"),
+                        call("dvc", "commit", "--force", "distill_student"),
+                    ],
+                )
+                self.assertEqual(
+                    (modelling / DISTILLATION_METRICS).read_text(), '{"loss": 0.5}'
+                )
                 self.assertIn("--exit-code", code.call_args.args[0])
                 dvc.reset_mock()
                 with (

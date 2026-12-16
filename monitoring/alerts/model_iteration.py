@@ -22,6 +22,13 @@ MODEL_SIZE_BUDGET_BYTES = 20_000_000  # detector + classifier, decimal MB
 LATENCY_BUDGET_MS = (
     2000  # a photo must be answered within 2 s; size and F1 guard the model itself
 )
+DISTILLATION_INPUTS = (
+    "data/interim/inat_crops",
+    "data/processed/species/split.csv",
+    "outputs/teacher",
+    "data/interim/app_crops",
+)
+DISTILLATION_METRICS = Path("metrics/train_student_distill.json")
 
 
 def read(path):
@@ -54,7 +61,13 @@ def run_modelling(*args):
 def distill():
     # Actions passes launcher credentials so the GPU VM trains; local runs train here.
     if os.environ.get("PIAF_LAUNCHER_CREDENTIALS"):
-        subprocess.run([ROOT / "infra" / "cloud" / "train-on-gpu.sh"], check=True)
+        subprocess.run(
+            [
+                ROOT / "infra" / "cloud" / "train-on-gpu.sh",
+                os.environ["PIAF_INPUT_LOCK"],
+            ],
+            check=True,
+        )
     else:
         run_modelling("dvc", "repro", "--force", "--single-item", "distill_student")
 
@@ -71,6 +84,9 @@ def train(version, base_url, output, *, observed_version=None, resume=None):
             distillation_evidence(observed_version, version),
         )
         shutil.copyfile(MODELLING / "dvc.lock", output / "distillation.lock")
+        shutil.copyfile(
+            MODELLING / DISTILLATION_METRICS, output / "student-training.json"
+        )
         for name in ("model.pt", "model.json"):
             shutil.copyfile(MODELLING / "outputs" / "distill" / name, output / name)
         shutil.copytree(
@@ -124,6 +140,16 @@ def restore_distillation(source):
             raise ValueError("Recovery checkpoint checksum differs")
     if read(source / "model.json")["run_id"] != proof["mlflow_run_id"]:
         raise ValueError("Recovery MLflow run differs")
+    if (proof["observed_version"], proof["candidate_version"]) != (
+        run["observed_version"],
+        run["candidate"],
+    ):
+        raise ValueError("Recovery evidence identifies a different iteration")
+    metrics = source / "student-training.json"
+    if not metrics.is_file():
+        raise ValueError(
+            "Recovery requires student-training.json from the original run"
+        )
     initial = yaml.safe_load((source / "input.lock").read_text())["stages"]
     committed = yaml.safe_load(
         subprocess.check_output(["git", "show", "HEAD:modelling/dvc.lock"], cwd=ROOT)
@@ -133,23 +159,25 @@ def restore_distillation(source):
         k: v for k, v in committed.items() if k not in app_stages
     }:
         raise ValueError("Recovery input lock differs from this checkout")
-    shutil.copyfile(source / "distillation.lock", MODELLING / "dvc.lock")
+    saved_lock = source / "distillation.lock"
+    saved_stage = yaml.safe_load(saved_lock.read_text())["stages"]["distill_student"]
+    shutil.copyfile(saved_lock, MODELLING / "dvc.lock")
+    run_modelling("dvc", "pull", *DISTILLATION_INPUTS)
+    destination = MODELLING / "outputs" / "distill"
     if (source / "checkpoint").is_dir():
-        destination = MODELLING / "outputs" / "distill"
         if destination.exists():
             shutil.rmtree(destination)
         shutil.copytree(source / "checkpoint", destination)
-        run_modelling("dvc", "commit", "--force", "distill_student")
-        if (
-            yaml.safe_load((MODELLING / "dvc.lock").read_text())["stages"][
-                "distill_student"
-            ]
-            != yaml.safe_load((source / "distillation.lock").read_text())["stages"][
-                "distill_student"
-            ]
-        ):
-            raise ValueError("Recovery checkpoint files differ from the saved DVC lock")
-    run_modelling("dvc", "pull")
+    else:
+        run_modelling("dvc", "pull", "outputs/distill")
+    (MODELLING / DISTILLATION_METRICS).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(metrics, MODELLING / DISTILLATION_METRICS)
+    run_modelling("dvc", "commit", "--force", "distill_student")
+    restored_stage = yaml.safe_load((MODELLING / "dvc.lock").read_text())["stages"][
+        "distill_student"
+    ]
+    if restored_stage != saved_stage:
+        raise ValueError("Restored distillation differs from the saved DVC lock")
     restored = distillation_evidence(run["observed_version"], run["candidate"])
     if restored != proof:
         raise ValueError("DVC restored a different distillation checkpoint")
