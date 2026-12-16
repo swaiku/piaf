@@ -302,7 +302,7 @@ def validate_workflow(repository, run, token_file=None, *, details=False):
         and steps.get("Train and compare") == "skipped"
     ):
         raise ValueError(
-            "Précontrôles terminés sans GPU. Le dernier entraînement exige check_only=false dans GitHub Actions."
+            "Précontrôles terminés sans GPU (check_only=true). Aucun entraînement demandé."
         )
     for name, message in (
         (

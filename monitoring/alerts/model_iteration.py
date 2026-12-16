@@ -159,23 +159,6 @@ def restore_distillation(source):
     )
 
 
-def reserve_gpu(database):
-    """Consume the single GPU slot atomically, including when a job is retried."""
-    database.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute(
-            "CREATE TABLE IF NOT EXISTS gpu_slot (slot INTEGER PRIMARY KEY CHECK(slot = 1), run TEXT)"
-        )
-        try:
-            connection.execute(
-                "INSERT INTO gpu_slot VALUES (1, ?)", (os.environ["GITHUB_RUN_ID"],)
-            )
-        except sqlite3.IntegrityError:
-            raise ValueError(
-                "The last GPU slot is already consumed. Use resume_run; do not retrain."
-            ) from None
-
-
 def check_cpu_path(version, api, output, active, image):
     """Exercise conversion and release building with the existing student, without training."""
     require_compatible_baseline(active)
@@ -225,9 +208,7 @@ def check_cpu_path(version, api, output, active, image):
         if response.read().strip() != b"OK":
             raise ValueError("MLflow health check failed")
     # Force conversion: a cached export cannot prove that today's runner can export the next model.
-    for stage in ("eval_classifier", "export_student", "export_detector"):
-        run_modelling("dvc", "repro", "--force", "--single-item", stage)
-    export_candidate(version, api, output)
+    export_candidate(version, api, output, force=True)
     compare(output / version, active, image, output / "comparison.json")
     write(
         output / "check.json",
@@ -238,10 +219,12 @@ def check_cpu_path(version, api, output, active, image):
     )
 
 
-def export_candidate(version, base_url, output):
+def export_candidate(version, base_url, output, *, force=False):
     # Freeze the inputs already prepared by DVC, including the teacher and detector.
     for stage in ("eval_classifier", "export_student", "export_detector"):
-        run_modelling("dvc", "repro", "--single-item", stage)
+        run_modelling(
+            "dvc", "repro", *(["--force"] if force else []), "--single-item", stage
+        )
     run_modelling(
         "python",
         "src/scripts/build_release.py",
@@ -737,8 +720,6 @@ if __name__ == "__main__":
     training.add_argument("output", type=Path)
     recovery = commands.add_parser("restore")
     recovery.add_argument("source", type=Path)
-    budget = commands.add_parser("reserve-gpu")
-    budget.add_argument("database", type=Path)
     checks = commands.add_parser("check")
     checks.add_argument("version")
     checks.add_argument("api")
@@ -784,8 +765,6 @@ if __name__ == "__main__":
         train(args.version, args.base_url, args.output)
     elif args.command == "restore":
         restore_distillation(args.source)
-    elif args.command == "reserve-gpu":
-        reserve_gpu(args.database)
     elif args.command == "check":
         check_cpu_path(args.version, args.api, args.output, args.active, args.image)
     elif args.command == "benchmark":

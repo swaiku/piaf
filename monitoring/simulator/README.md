@@ -1,12 +1,5 @@
 # PIAF simulator
 
-With one GPU run remaining, all simulator and alert dispatches use the workflow's
-default `check_only=true`. They prepare data and check CPU exports, deployment and
-inference, then report **Précontrôles terminés sans GPU**. They cannot validate a
-complete training loop. Training requires an explicit manual GitHub dispatch with
-`check_only=false`; a persistent budget blocks a second new GPU run. Prefer
-`resume_run` to recover already paid weights. See the [budget and recovery procedure](../../infra/cloud/README.md#one-remaining-training-run).
-
 The screen has three activity settings (users, hours, average photo interval), the existing
 collapsed advanced settings, and two actions:
 
@@ -89,7 +82,7 @@ instead of using legacy `piaf-model-test-api-1` environment values.
 
 The **Simuler un réentraînement** button starts `model-iteration.yml` on `develop`,
 with `target=test` and `force=false`. It uses the GitHub token already mounted in
-the VM simulator. GitHub prepares the dataset and checks readiness without GPU training.
+the VM simulator. GitHub prepares the dataset and trains the student automatically.
 No annotation CSV is needed. The mounted token must allow workflow dispatch (`Actions: write` for a fine-grained token). Its historical filename `github_read_token` does not establish its permissions.
 
 The workflow selects 30 distinct iNaturalist training crops with existing species
@@ -123,7 +116,7 @@ To run the test after deployment completes:
 2. Click **Simuler un réentraînement** once.
 3. Follow **Voir le réentraînement dans GitHub**. The page refreshes its status automatically.
 
-After an explicit manual training or recovery dispatch, GitHub compares the candidate and applies the existing
+GitHub prepares the photos, trains, compares the candidate and applies the existing
 promotion criteria. The simulator checks the executed steps and the evidence artifact
 before displaying success. A rejected candidate can complete the test with the
 previous model still served. All model iterations run sequentially to protect the runner workspace and mutable DVC lock. Simulation inputs are content-addressed in the existing private DVC remote so the GPU worker can retrieve them; this does not publish a cloud release. Each checkout starts from the committed lock. Synthetic installation IDs belong only to the simulation; raw resolution reports are excluded from the imported photo dataset.
@@ -183,15 +176,14 @@ uv run --project monitoring/simulator --frozen --python 3.12 python -m unittest 
 
 ## First complete run: acceptance evidence
 
+For diagnosis, `check_only=true` in a manual GitHub dispatch verifies preparation,
+exports and inference without training or publishing. Normal simulator dispatches
+still train automatically. After a technical failure, `resume_run=<run_id>-<attempt>`
+reuses the checkpoint; see [preflight and recovery](../../infra/cloud/README.md#preflight-and-recovery).
+
 Before merging, deploy the matching API and Caddy routes; the automatic deployment updates only the simulator. Verify `/simulation/models/latest?app_version=0.3.0` internally and through the public API. The first run initializes a simulation baseline from the normal release when absent. Preserve the existing mounted token path via `PIAF_REVIEW_GITHUB_TOKEN_PATH` when using `deploy-p4.sh`.
 
-Run the button for preflight, then use the same observed version with `target=test`,
-`force=false`, `check_only=false` in a manual dispatch only when ready to consume the
-single training slot, or supply `resume_run` to reuse a checkpoint. Keep the workflow
-attempt and download its `model-evidence-*` artifact. Check `simulation-source.json`,
-`simulator-lot.json`, `app-data.json`, `student-training.json`, the DVC locks and
-checkpoint evidence. All 30 approved labels must reach the crops and student,
-including the 6 deliberately wrong initial predictions. Preflight alone is not a complete test.
+Run the button with `target=test`, `force=false`. Keep the workflow attempt and download its `model-evidence-*` artifact. Check `simulation-source.json`, `simulator-lot.json`, `app-data.json`, `student-training.json`, the DVC locks and checkpoint evidence. The default lot has 30 approved birds, including 6 deliberately wrong initial predictions: all 30 approved labels must reach the crops and student, not merely the six disagreements. A skipped training step is not a complete test.
 
 The workflow records `normal-api-before.json` and `normal-api-after.json` and fails if the normal release manifest changes, including artifact digests. It also checks isolation after training/publication errors when the initial receipt exists. This proves manifest stability at the sampled times, not absence of transient changes or external concurrent deployments. A promotion refusal is a valid outcome only when training, comparison and preservation of the simulation baseline are verified. A first-run initialization failure must fail the run.
 

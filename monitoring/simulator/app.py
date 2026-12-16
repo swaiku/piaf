@@ -68,7 +68,7 @@ def verification_row(label, value, icon="⬜"):
 def show_model_evidence(evidence, *, verified=False):
     if evidence.get("preflight"):
         st.success("Précontrôles réussis — aucun GPU lancé")
-        verification_row("Réentraînement", "Non effectué : dernier run préservé", "➖")
+        verification_row("Réentraînement", "Non effectué : vérification seule", "➖")
         verification_row("Publication", "Non effectuée", "➖")
         verification_row("Version servie", f"{evidence['served']} · conservée", "✅")
         return
@@ -615,9 +615,8 @@ if review_api:
 
     st.subheader("Simuler un réentraînement")
     st.caption(
-        "GitHub prépare 30 photos déjà étiquetées et vérifie la pipeline sans GPU. "
-        "Le dernier entraînement se lance explicitement dans GitHub avec check_only=false. "
-        "Les photos proviennent du jeu d’entraînement existant."
+        "GitHub prépare 30 photos déjà étiquetées, simule 6 corrections et entraîne un modèle "
+        "dans l’espace de simulation. Les photos proviennent du jeu d’entraînement existant."
     )
     if st.button("Simuler un réentraînement", type="primary", disabled=busy):
         try:

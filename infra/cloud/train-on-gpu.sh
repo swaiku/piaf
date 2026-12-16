@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run the distill_student DVC stage on a temporary L4 Spot VM, then bring its outputs back here.
 set -euo pipefail
-: "${PIAF_LAUNCHER_CREDENTIALS:?}" "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}" "${PIAF_GPU_BUDGET_FILE:?}"
-[[ "${PIAF_CHECK_ONLY:-true}" == false ]] || { echo 'GPU training requires check_only=false'; exit 1; }
+: "${PIAF_LAUNCHER_CREDENTIALS:?}" "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}"
+[[ "${PIAF_CHECK_ONLY:-false}" != true ]] || { echo 'Check-only mode cannot start GPU training'; exit 1; }
 
 project=piaf-hesso-machledata
 name="piaf-trainer-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
@@ -19,9 +19,6 @@ launcher() {
 git -C "$root" archive --format=tar HEAD | gcloud storage cp - "$prefix/code.tar"
 # the lock this run trains on: the commit's, with the app photos the workflow just refreshed
 gcloud storage cp "$root/modelling/dvc.lock" "$prefix/input.lock"
-# This persistent fuse permits one new training, across targets, alerts and workflow retries.
-# A failure never resets it: recover the checkpoint instead of spending another run.
-(cd "$root/modelling" && uv run --no-sync python ../monitoring/alerts/model_iteration.py reserve-gpu "$PIAF_GPU_BUDGET_FILE")
 
 zone=
 for candidate in europe-west6-b europe-west6-c; do
@@ -38,7 +35,7 @@ for candidate in europe-west6-b europe-west6-c; do
   fi
 done
 if [[ -z "$zone" ]]; then
-  echo "::error::No L4 Spot capacity in europe-west6-b or europe-west6-c. The GPU slot stays consumed; inspect the launch before any retry."
+  echo "::error::No L4 Spot capacity in europe-west6-b or europe-west6-c; rerun later."
   exit 1
 fi
 trap 'launcher compute instances delete "$name" --zone="$zone" >/dev/null 2>&1 || true' EXIT

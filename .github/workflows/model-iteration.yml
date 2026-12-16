@@ -1,8 +1,8 @@
 name: PIAF model iteration
-run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.check_only == false && 'Model' || 'Check' }} · ${{ inputs.target || 'cloud' }} · ${{ inputs.observed_version || 'weekly' }}
+run-name: ${{ inputs.check_only && 'Check' || 'Model' }} · ${{ inputs.target || 'cloud' }} · ${{ inputs.observed_version || 'weekly' }}
 
 on:
-  # Weekly readiness check on the default branch; GPU training requires manual opt-in.
+  # Weekly retraining on the default branch; the promotion gate still decides.
   schedule:
     - cron: '0 2 * * 1'
   workflow_dispatch:
@@ -25,9 +25,9 @@ on:
         description: Check data, deployment and exports without starting a GPU or publishing
         required: false
         type: boolean
-        default: true
+        default: false
       resume_run:
-        description: Reuse checkpoint evidence from run-attempt (for example 49624655205-1), never train
+        description: Resume export and publication from run-attempt, without retraining
         required: false
         type: string
 
@@ -59,9 +59,7 @@ jobs:
       PIAF_RELEASE_BUCKET: ${{ vars.PIAF_RELEASE_BUCKET }}
       PIAF_TARGET: ${{ inputs.target || 'cloud' }}
       PIAF_FORCE: ${{ inputs.force && 'true' || 'false' }}
-      # Alerts and the weekly schedule only check readiness. Training must be explicit.
-      PIAF_CHECK_ONLY: ${{ github.event_name != 'workflow_dispatch' || inputs.check_only != false }}
-      PIAF_GPU_BUDGET_FILE: /srv/piaf/runner/gpu-budget.db
+      PIAF_CHECK_ONLY: ${{ inputs.check_only && 'true' || 'false' }}
       MLFLOW_TRACKING_URI: ${{ vars.PIAF_MLFLOW_TRACKING_URI || 'http://127.0.0.1:5000' }}
       PIAF_SIMULATOR_LOTS: ${{ vars.PIAF_SIMULATOR_LOTS }}
       # cloud only: the consented app photos are fetched at every run (stage download_app_photos)

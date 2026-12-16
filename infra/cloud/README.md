@@ -189,51 +189,24 @@ The current simulator writes only to Prometheus.
 
 ## P4 GPU training
 
-### One remaining training run
+### Preflight and recovery
 
-`model-iteration.yml` defaults to `check_only=true`, including alert dispatches,
-the simulator button and the weekly schedule. It prepares the exact data, checks
-the deployed publisher and active model, downloads and runs both models, checks
-MLflow, and forces the CPU evaluation/export/release path with the existing student.
-The cloud target also checks publication IAM permissions and the bucket pointer.
-The report says **PREFLIGHT PASSED — NO GPU TRAINING OR PUBLICATION**; it does not
-claim a completed model iteration. CPU preflights still use CPU, storage and MLflow.
+Each iteration checks the active release, deployed publisher, MLflow and the CPU
+export/inference path before starting the GPU. A failed preflight stops the iteration.
+Alerts, the simulator and weekly retraining keep their normal automatic behavior.
+For diagnosis, a manual dispatch with `check_only=true` runs those checks without
+training or publication. CPU checks still use storage and MLflow.
 
-After merging, run this mode first on the intended target and observed version.
-Inspect its `decision.html` and `preflight/check.json`. A preflight failure blocks
-training. Only a manual dispatch with `check_only=false` can request new training.
-`force` bypasses the unchanged-data skip; it does not bypass these checks or the budget.
+After an export or publication failure, set `resume_run=<run_id>-<attempt>` and
+reuse the original `target` and `observed_version` from that attempt's `run.json`.
+The workflow restores its data and weights, checks code/settings, SHA-256 and
+MLflow provenance, then exports and compares against the current active release.
+Recovery never falls back to retraining. The original approval is not reused.
 
-Before creating a VM, the launcher atomically consumes the sole slot in
-`/srv/piaf/runner/gpu-budget.db`. This file persists across jobs and targets.
-Retries cannot consume a second slot. A failed launch also leaves the slot consumed:
-inspect the run before deliberately provisioning another budget. Do not delete
-the file to retry an export or publication failure.
-
-Prefer recovery of an already paid run. In **PIAF model iteration → Run workflow**:
-
-1. Use `target=test`, `observed_version=0.0.0-review-degraded-784adda1a4b84ad694383d4fbffcc2e6`,
-   `resume_run=49624655205-1`, `force=false`, `check_only=true` to check run #19's saved student.
-2. Once these checks pass, use the same inputs with `check_only=false` to export,
-   compare and conditionally publish that student. A nonempty `resume_run` always
-   reuses weights and never falls back to training, even on missing/corrupt evidence.
-
-Recovery requires the original target and observed version, unchanged modelling
-code/settings/frozen inputs, matching SHA-256 and MLflow run, and recoverable DVC outputs.
-The candidate gets the next free version against the currently active release;
-the original training provenance is retained. The gate is applied again, unchanged.
-An old approval cannot guarantee approval against a newer active model.
-
-New runs retain the complete student directory in their evidence. The GPU also
-uploads `checkpoint.tar`, its lock and metrics, and `checkpoint-ready` before
-`dvc push`. If DVC upload fails after training, the launcher retrieves this paid result.
-If failure occurs before a checkpoint is saved, inspect `runs/p4/<vm>/` and the
-training log; recovery cannot recreate weights that were never saved.
-
-The preflight cannot prove future model quality, CUDA execution, trainer-identity
-permissions, Spot capacity or absence of preemption. Spot preemption remains a risk
-for the final run. The current default-branch workflow stays in effect until these
-changes reach that branch; a merge only into `develop` does not update `main`'s schedule.
+New runs save the complete checkpoint before DVC upload, and retain it in the
+GitHub evidence, so a failed upload need not discard a successful training.
+Preflight cannot guarantee model improvement, GPU availability or absence of Spot
+preemption; the unchanged promotion gate decides whether to publish.
 
 The `PIAF model iteration` workflow runs on the self-hosted runner `piaf-platform`
 (label `piaf-model`, user `piaf-runner`, home `/srv/piaf/runner`). Only the

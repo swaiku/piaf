@@ -1,17 +1,16 @@
 import hashlib
 import json
 import os
-from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
-from model_iteration import check_cpu_path, reserve_gpu, restore_distillation, train
+from model_iteration import check_cpu_path, restore_distillation, train
 
 
-class TrainingBudgetTests(TestCase):
+class IterationRecoveryTests(TestCase):
     def test_cpu_preflight_checks_exports_without_spending_or_publishing(self):
         with (
             TemporaryDirectory() as temporary,
@@ -50,10 +49,9 @@ class TrainingBudgetTests(TestCase):
             patch("model_iteration.verify"),
             patch("model_iteration.urlopen", return_value=BytesIO(b"OK")),
             patch(
-                "model_iteration.run_modelling",
+                "model_iteration.export_candidate",
                 side_effect=RuntimeError("conversion failed"),
             ),
-            patch("model_iteration.export_candidate") as export,
         ):
             output = Path(temporary)
             with self.assertRaisesRegex(RuntimeError, "conversion failed"):
@@ -61,26 +59,6 @@ class TrainingBudgetTests(TestCase):
                     "0.3.2", "http://api", output, Path("active"), Path("image")
                 )
             self.assertFalse((output / "check.json").exists())
-        export.assert_not_called()
-
-    def test_concurrent_requests_and_retries_share_one_durable_slot(self):
-        with (
-            TemporaryDirectory() as temporary,
-            patch.dict(os.environ, GITHUB_RUN_ID="42"),
-        ):
-            database = Path(temporary) / "gpu.db"
-
-            def attempt(_):
-                try:
-                    reserve_gpu(database)
-                    return True
-                except ValueError:
-                    return False
-
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                self.assertEqual(sorted(pool.map(attempt, range(2))), [False, True])
-            with self.assertRaisesRegex(ValueError, "already consumed"):
-                reserve_gpu(database)
 
     def test_recovery_exports_the_paid_checkpoint_without_training(self):
         with (
