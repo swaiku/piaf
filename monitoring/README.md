@@ -151,12 +151,9 @@ En production, les corrections viennent de l’app. La mémoire et la classe d�
 
 ### Exécuter l’itération DVC et publier un vrai candidat
 
-Dans GitHub Actions, ouvrir le run puis son résumé : **Résultat** distingue la validation
-du candidat, sa publication et la version servie. Les mesures apparaissent dans le tableau
-de comparaison ; l’archive `model-evidence-<run>-<tentative>` conserve les preuves.
-Avant le GPU, la préparation de test contrôle la compatibilité de l’API, le téléchargement
-et l’inférence de l’actif. Une erreur arrête la préparation avant l’entraînement.
-Ces contrôles nécessitent la version du workflow qui les contient sur la ref exécutée.
+Le résumé GitHub **Résultat** affiche la décision, les conditions mesurées, la publication
+et la version servie. Avant le GPU, le workflow de test vérifie la compatibilité de l’API,
+le téléchargement des modèles actifs et leur inférence.
 
 Le [script d’itération](alerts/model_iteration.py) vérifie avant la distillation que la référence utilise les mêmes entrées d’évaluation que le checkout DVC. Le rapport exige un macro-F1 au moins égal et une erreur de comptage au plus égale à celle de la référence. Le détecteur et le classifieur doivent totaliser au plus 20 Mo (20 000 000 octets). La latence du candidat (médiane de 10 inférences LiteRT, pire de 3 mesures sur la photo de contrôle) doit rester sous 2 secondes. Celle de l’actif figure dans le rapport à titre indicatif.
 

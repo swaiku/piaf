@@ -101,7 +101,7 @@ def show_model_evidence(evidence, *, verified=False):
         st.error("Résultat de cet essai : ÉCHEC DE PUBLICATION")
         if evidence["trained"]:
             st.caption(
-                "Les poids entraînés sont conservés dans les preuves : une reprise de la publication peut éviter un nouvel entraînement GPU."
+                "Le modèle entraîné reste dans les preuves pour reprendre la publication sans réentraînement."
             )
     else:
         st.warning("Résultat de cet essai : validation complète non confirmée")

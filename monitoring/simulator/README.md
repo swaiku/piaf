@@ -165,11 +165,9 @@ with the lot; replay retries do not duplicate events.
 
 En cas d’échec, ouvrir **Détails de l’échec**, puis **Charger les détails GitHub**
 pour voir les liens des étapes concernées et un court extrait des erreurs.
-Dans la même entrée d’historique, les preuves du run confirment séparément l’entraînement,
-la décision, la publication et la version servie à la fin du workflow. Une publication
-échouée ne masque pas un entraînement réussi. Le tableau de comparaison reste replié.
-Le cadre **Résultat de cet essai** indique si le candidat a été validé et publié,
-refusé avec conservation de l’actif, ou si une erreur empêche la validation complète.
+Dans la même entrée d’historique, **Résultat de cet essai** distingue un candidat publié,
+un candidat refusé avec conservation de l’actif et une erreur technique.
+**Comparaison du candidat**, replié par défaut, affiche les conditions, les mesures et ✅/❌.
 Un nouveau lancement est refusé si GitHub signale une itération en attente ou en cours.
 
 ```sh

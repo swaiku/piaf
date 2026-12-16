@@ -312,8 +312,10 @@ jobs:
           if [[ "$RECORD" == failure ]]; then outcome="$outcome (evidence check failed)"; fi
           if [[ "$ISOLATION" == failure ]]; then outcome="error: normal API isolation check failed"; fi
           echo "outcome=$outcome"
-          if [[ -n "${PIAF_OUTPUT:-}" ]]; then printf '%s\n' "$outcome" > "$PIAF_OUTPUT/outcome.txt"; fi
-          if [[ -n "${PIAF_OUTPUT:-}" ]]; then python3 monitoring/alerts/iteration_summary.py "$PIAF_OUTPUT"; fi
+          if [[ -n "${PIAF_OUTPUT:-}" ]]; then
+            printf '%s\n' "$outcome" > "$PIAF_OUTPUT/outcome.txt"
+            python3 monitoring/alerts/iteration_summary.py "$PIAF_OUTPUT"
+          fi
           # anything other than published, skipped or a gate decision deserves a look at the logs
           if [[ "$outcome" == error:* || "$outcome" == *"could not"* || "$outcome" == *"check failed)" ]]; then
             echo "::error title=Model iteration::$outcome. See the failed step's log."

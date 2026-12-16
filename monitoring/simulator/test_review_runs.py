@@ -10,10 +10,12 @@ from zipfile import ZipFile
 
 from review_runs import (
     require_idle_training,
-    test_runs as list_test_runs,
     validate_workflow,
     workflow_evidence,
     workflow_failure,
+)
+from review_runs import (
+    test_runs as list_test_runs,
 )
 
 

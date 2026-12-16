@@ -113,14 +113,6 @@ def summary(folder, stages):
         lines.append(
             f"| Données d’évaluation | Identiques pour les deux modèles | — | — | {'✅ Respectée' if same else '❌ Non respectée'} |"
         )
-        if verified:
-            failed = [key for key, passed in comparison["checks"].items() if not passed]
-            lines += [
-                "",
-                "**Toutes les conditions sont respectées : candidat accepté.**"
-                if not failed
-                else "**Candidat refusé : les conditions marquées ❌ ne sont pas respectées.**",
-            ]
     outcome = folder / "outcome.txt"
     if outcome.exists():
         lines += ["", "**Détail d’exécution :** " + outcome.read_text().strip()]

@@ -258,9 +258,7 @@ class InterfaceTests(unittest.TestCase):
                 "review_runs.test_runs",
                 return_value={
                     "test · 0.0.0-degraded": [run],
-                    "cloud · 0.0.0-degraded": [
-                        {**run, "html_url": "https://example.org/wrong"}
-                    ],
+                    "cloud · 0.0.0-degraded": [{**run, "html_url": "https://example.org/wrong"}],
                 },
             ),
             patch(
