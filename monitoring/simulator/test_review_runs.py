@@ -23,8 +23,8 @@ class WorkflowValidationTests(unittest.TestCase):
     def test_old_and_new_titles_match_without_losing_historical_runs(self):
         runs = [
             {"id": 1, "display_title": "P4 · test · old-version"},
-            {"id": 2, "display_title": "Modèle · test · new-version"},
-            {"id": 3, "display_title": "Modèle · cloud · new-version"},
+            {"id": 2, "display_title": "Model · test · new-version"},
+            {"id": 3, "display_title": "Model · cloud · new-version"},
         ]
         with patch(
             "review_runs.github_json", return_value={"workflow_runs": runs, "total_count": 3}

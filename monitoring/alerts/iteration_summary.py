@@ -29,17 +29,17 @@ def build_report(folder, stages):
     verified = stages.get("VALIDATE") == "success"
     decision = comparison.get("passed") if verified else None
     decision_text = (
-        "ACCEPTÉ"
+        "APPROVED"
         if decision is True
-        else "REFUSÉ"
+        else "REJECTED"
         if decision is False
-        else "NON CONFIRMÉ"
+        else "NOT CONFIRMED"
     )
     publication = stages.get("PUBLISH", "unknown")
     publication_labels = {
-        "success": "PUBLIÉE",
-        "failure": "ÉCHEC",
-        "skipped": "NON EFFECTUÉE",
+        "success": "PUBLISHED",
+        "failure": "FAILED",
+        "skipped": "NOT ATTEMPTED",
     }
     after, before = read("api-after.json"), read("api-before.json")
     published = (
@@ -63,11 +63,11 @@ def build_report(folder, stages):
         and (run.get("piaf_target") != "test" or stages.get("ISOLATION") == "success")
     )
     result = (
-        "VALIDÉ ET PUBLIÉ"
+        "VALIDATED AND PUBLISHED"
         if published and complete
-        else "VALIDÉ — CANDIDAT REFUSÉ, ACTIF CONSERVÉ"
+        else "VALIDATED — CANDIDATE REJECTED, ACTIVE MODEL RETAINED"
         if refused and complete
-        else "NON VALIDÉ"
+        else "NOT VALIDATED"
     )
     result += " ✅" if complete and (published or refused) else " ❌"
     decision_icon = "✅" if decision is True else "🟠" if decision is False else "⬜"
@@ -76,17 +76,17 @@ def build_report(folder, stages):
     )
     rows = [
         (
-            "Entraînement",
-            "✅ Confirmé — checkpoint vérifié" if trained else "⬜ Non confirmé",
+            "Training",
+            "✅ Confirmed — checkpoint verified" if trained else "⬜ Not confirmed",
         ),
-        ("Décision du candidat", f"{decision_icon} {decision_text}"),
+        ("Candidate decision", f"{decision_icon} {decision_text}"),
         (
             "Publication",
-            f"{publication_icon} {publication_labels.get(publication, 'NON CONFIRMÉE')}{' — actif conservé' if refused else ''}",
+            f"{publication_icon} {publication_labels.get(publication, 'NOT CONFIRMED')}{' — active model retained' if refused else ''}",
         ),
         (
-            "Version servie à la fin du workflow",
-            f"{'✅' if after and stages.get('RECORD') == 'success' else '⬜'} {after.get('version', 'non vérifiée')}",
+            "Served version at the end of the workflow",
+            f"{'✅' if after and stages.get('RECORD') == 'success' else '⬜'} {after.get('version', 'not verified')}",
         ),
     ]
     checks = []
@@ -94,33 +94,33 @@ def build_report(folder, stages):
         limits = comparison.get("limits", {})
         for key, label, divisor, digits in (
             ("macro_f1", "Macro-F1", 1, 4),
-            ("count_mae", "Erreur de comptage", 1, 4),
-            ("size_bytes", "Taille (Mo)", 1e6, 2),
-            ("latency_ms", "Latence runner (ms)", 1, 1),
+            ("count_mae", "Count MAE", 1, 4),
+            ("size_bytes", "Size (MB)", 1e6, 2),
+            ("latency_ms", "Runner latency (ms)", 1, 1),
         ):
             if key in ("macro_f1", "count_mae"):
                 condition = f"{'≥' if key == 'macro_f1' else '≤'} {comparison['active'][key]:.{digits}f}"
             elif key in limits:
                 condition = f"{'≤' if key == 'size_bytes' else '<'} {limits[key] / divisor:.{digits}f}"
             else:
-                condition = "Limite non enregistrée dans cet ancien rapport"
+                condition = "Limit not recorded in this older report"
             checks.append(
                 (
                     label,
                     condition,
                     f"{comparison['active'][key] / divisor:.{digits}f}",
                     f"{comparison['candidate'][key] / divisor:.{digits}f}",
-                    "✅ Respectée" if comparison["checks"][key] else "❌ Non respectée",
+                    "✅ Met" if comparison["checks"][key] else "❌ Not met",
                 )
             )
         same = comparison["checks"].get("same_evaluation_inputs")
         checks.append(
             (
-                "Données d’évaluation",
-                "Identiques pour les deux modèles",
+                "Evaluation inputs",
+                "Identical for both models",
                 "—",
                 "—",
-                "✅ Respectée" if same else "❌ Non respectée",
+                "✅ Met" if same else "❌ Not met",
             )
         )
     outcome = folder / "outcome.txt"
@@ -129,12 +129,12 @@ def build_report(folder, stages):
     repository = run.get("github_repository", os.environ.get("GITHUB_REPOSITORY"))
     return {
         "result": result,
-        "candidate": run.get("candidate", "non créé"),
-        "active": before.get("version", "non vérifiée"),
+        "candidate": run.get("candidate", "not created"),
+        "active": before.get("version", "not verified"),
         "stages": rows,
         "checks": checks,
         "refusal": [
-            f"{row[0]} : {row[3]} (condition : {row[1]})."
+            f"{row[0]}: {row[3]} (required: {row[1]})."
             for row in checks
             if decision is False and row[-1].startswith("❌")
         ],
@@ -146,58 +146,55 @@ def build_report(folder, stages):
     }
 
 
+def report_tables(report):
+    return (
+        ("Stages", ("Stage", "Result"), report["stages"]),
+        (
+            "Comparison",
+            ("Criterion", "Condition", "Active", "Candidate", "Result"),
+            report["checks"],
+        ),
+    )
+
+
 def summary(report):
     lines = [
-        f"# Résultat : {report['result']}",
+        f"# Result: {report['result']}",
         "",
-        f"**Candidat :** {report['candidate']} — **Référence :** {report['active']}",
+        f"**Candidate:** {report['candidate']} — **Baseline:** {report['active']}",
         "",
     ]
     if report["refusal"]:
-        lines += ["## Pourquoi le candidat est refusé", ""]
+        lines += ["## Why the candidate was rejected", ""]
         lines += [f"- {reason}" for reason in report["refusal"]] + [""]
-    for heading, headers, rows in (
-        ("Étapes", ("Étape", "Résultat"), report["stages"]),
-        (
-            "Comparaison",
-            ("Critère", "Condition", "Actif", "Candidat", "Résultat"),
-            report["checks"],
-        ),
-    ):
+    for heading, headers, rows in report_tables(report):
         if rows:
             lines += [f"## {heading}", "", "| " + " | ".join(headers) + " |"]
             lines += ["| " + " | ".join("---" for _ in headers) + " |"]
             lines += ["| " + " | ".join(row) + " |" for row in rows] + [""]
     if report["outcome"]:
-        lines += ["**Détail d’exécution :** " + report["outcome"], ""]
+        lines += ["**Execution detail:** " + report["outcome"], ""]
     lines += [
-        f"**Preuves :** section Artifacts de ce run, archive `{report['evidence']}`.",
+        f"**Evidence:** this run's Artifacts section, archive `{report['evidence']}`.",
     ]
     return "\n".join(lines) + "\n"
 
 
 def html_report(report):
-    title = "Résultat : " + report["result"]
+    title = "Result: " + report["result"]
     lines = [
-        '<!doctype html><html lang="fr"><head><meta charset="utf-8">',
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f"<title>{escape(title)}</title></head><body><main>",
-        f"<h1>{escape(title)}</h1><p>Candidat : <strong>{escape(report['candidate'])}</strong></p>",
-        f"<p>Référence : {escape(report['active'])}</p>",
+        f"<h1>{escape(title)}</h1><p>Candidate: <strong>{escape(report['candidate'])}</strong></p>",
+        f"<p>Baseline: {escape(report['active'])}</p>",
     ]
     if report["refusal"]:
-        lines += ["<h2>Pourquoi le candidat est refusé</h2><ul>"]
+        lines += ["<h2>Why the candidate was rejected</h2><ul>"]
         lines += [f"<li>{escape(reason)}</li>" for reason in report["refusal"]] + [
             "</ul>"
         ]
-    for heading, headers, rows in (
-        ("Étapes", ("Étape", "Résultat"), report["stages"]),
-        (
-            "Comparaison",
-            ("Critère", "Condition", "Actif", "Candidat", "Résultat"),
-            report["checks"],
-        ),
-    ):
+    for heading, headers, rows in report_tables(report):
         if rows:
             lines += [f"<h2>{heading}</h2><table><thead><tr>"]
             lines += [f'<th scope="col">{escape(header)}</th>' for header in headers]
@@ -208,11 +205,11 @@ def html_report(report):
             ]
             lines += ["</tbody></table>"]
     if report["outcome"]:
-        lines += [f"<p>Détail d’exécution : {escape(report['outcome'])}</p>"]
-    lines += [f"<p>Preuves complètes : <code>{escape(report['evidence'])}</code>.</p>"]
+        lines += [f"<p>Execution detail: {escape(report['outcome'])}</p>"]
+    lines += [f"<p>Full evidence: <code>{escape(report['evidence'])}</code>.</p>"]
     if report["run_url"]:
         lines += [
-            f'<p><a href="{escape(report["run_url"], quote=True)}">Workflow GitHub</a></p>'
+            f'<p><a href="{escape(report["run_url"], quote=True)}">GitHub workflow</a></p>'
         ]
     return "\n".join(lines + ["</main></body></html>"]) + "\n"
 

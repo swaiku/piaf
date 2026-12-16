@@ -163,12 +163,12 @@ with the lot; replay retries do not duplicate events.
 
 ## Tests
 
-En cas d’échec, ouvrir **Détails de l’échec**, puis **Charger les détails GitHub**
-pour voir les liens des étapes concernées et un court extrait des erreurs.
-Dans la même entrée d’historique, **Résultat de cet essai** distingue un candidat publié,
-un candidat refusé avec conservation de l’actif et une erreur technique.
-**Comparaison du candidat**, replié par défaut, affiche les conditions, les mesures et ✅/❌.
-Un nouveau lancement est refusé si GitHub signale une itération en attente ou en cours.
+On failure, open **Détails de l’échec**, then **Charger les détails GitHub**
+for links to the failed steps and short error excerpts.
+In the same history entry, **Résultat de cet essai** distinguishes publication,
+rejection with the active model retained, and technical failure.
+**Comparaison du candidat**, collapsed by default, shows conditions, measurements and ✅/❌.
+A new launch is blocked while GitHub reports a queued or running model iteration.
 
 ```sh
 uv run --project monitoring/simulator --frozen --python 3.12 python -m unittest discover -s monitoring/simulator -v
