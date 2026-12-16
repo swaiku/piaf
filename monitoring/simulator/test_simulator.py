@@ -364,6 +364,7 @@ class InterfaceTests(unittest.TestCase):
                 "candidate": {**metrics, "macro_f1": 0.8168, "latency_ms": 126},
                 "checks": dict.fromkeys(metrics, True),
                 "passed": True,
+                "limits": {"size_bytes": 20000000, "latency_ms": 2000},
             }
             run["conclusion"] = "failure"
             with patch("review_runs.workflow_evidence", return_value=snapshot):
@@ -381,8 +382,11 @@ class InterfaceTests(unittest.TestCase):
                 ).proto.expanded
             )
             self.assertIn("0.8168", app.table[0].value["Candidat"].tolist())
+            self.assertIn("≥ 0.8166", app.table[0].value["Condition"].tolist())
+            self.assertIn("≤ 20.00", app.table[0].value["Condition"].tolist())
             snapshot["comparison"]["passed"] = False
             snapshot["comparison"]["checks"]["macro_f1"] = False
+            snapshot["comparison"]["candidate"]["macro_f1"] = 0.7
             snapshot["publication"] = "skipped"
             with patch("review_runs.workflow_evidence", return_value=snapshot):
                 app.run()
@@ -414,6 +418,7 @@ class InterfaceTests(unittest.TestCase):
                 snapshot["retained"] = retained
                 snapshot["comparison"]["passed"] = passed
                 snapshot["comparison"]["checks"]["macro_f1"] = passed
+                snapshot["comparison"]["candidate"]["macro_f1"] = 0.8168 if passed else 0.7
                 snapshot["served"] = "0.3.1" if retained else "0.3.2"
                 receipt = {"run": run, "proof": snapshot["proof"], "publication": publication}
                 with (

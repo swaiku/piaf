@@ -125,18 +125,42 @@ def show_model_evidence(evidence, *, verified=False):
     if comparison:
         with st.expander("Comparaison du candidat", expanded=False):
             rows = []
+            limits = comparison.get("limits", {})
             for key, label, divisor, digits in (
                 ("macro_f1", "Macro-F1", 1, 4),
                 ("count_mae", "Erreur de comptage", 1, 4),
                 ("size_bytes", "Taille (Mo)", 1e6, 2),
                 ("latency_ms", "Latence sur le runner (ms)", 1, 1),
             ):
+                if key in ("macro_f1", "count_mae"):
+                    condition = f"{'≥' if key == 'macro_f1' else '≤'} {comparison['active'][key]:.{digits}f}"
+                elif key in limits:
+                    condition = (
+                        f"{'≤' if key == 'size_bytes' else '<'} {limits[key] / divisor:.{digits}f}"
+                    )
+                else:
+                    condition = "Limite non enregistrée dans cet ancien rapport"
                 rows.append(
                     {
                         "Critère": label,
+                        "Condition": condition,
                         "Actif": f"{comparison['active'][key] / divisor:.{digits}f}",
                         "Candidat": f"{comparison['candidate'][key] / divisor:.{digits}f}",
-                        "Résultat": "✅" if comparison["checks"][key] else "🟠",
+                        "Résultat": "✅ Respectée"
+                        if comparison["checks"][key]
+                        else "❌ Non respectée",
+                    }
+                )
+            if "same_evaluation_inputs" in comparison["checks"]:
+                rows.append(
+                    {
+                        "Critère": "Données d’évaluation",
+                        "Condition": "Identiques pour les deux modèles",
+                        "Actif": "—",
+                        "Candidat": "—",
+                        "Résultat": "✅ Respectée"
+                        if comparison["checks"]["same_evaluation_inputs"]
+                        else "❌ Non respectée",
                     }
                 )
             st.table(rows)

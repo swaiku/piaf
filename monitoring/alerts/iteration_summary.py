@@ -68,8 +68,11 @@ def summary(folder, stages):
         if refused and complete
         else "NON VALIDÉ"
     )
-    if run.get("preflight_only") and stages.get("PREPARE") == "success":
-        result = "CONTRÔLES AVANT GPU VALIDÉS — AUCUN ENTRAÎNEMENT"
+    result += " ✅" if complete and (published or refused) else " ❌"
+    decision_icon = "✅" if decision is True else "🟠" if decision is False else "⬜"
+    publication_icon = (
+        "✅" if published or refused else "❌" if publication == "failure" else "⬜"
+    )
     lines = [
         f"# Résultat : {result}",
         "",
@@ -77,18 +80,19 @@ def summary(folder, stages):
         "",
         "| Étape | Résultat |",
         "| --- | --- |",
-        f"| Entraînement | {'Confirmé — checkpoint vérifié' if trained else 'Non confirmé'} |",
-        f"| Décision du candidat | **{decision_text}** |",
-        f"| Publication | {publication_labels.get(publication, 'NON CONFIRMÉE')} |",
-        f"| Version servie à la fin du workflow | {after.get('version', 'non vérifiée')} |",
+        f"| Entraînement | {'✅ Confirmé — checkpoint vérifié' if trained else '⬜ Non confirmé'} |",
+        f"| Décision du candidat | {decision_icon} **{decision_text}** |",
+        f"| Publication | {publication_icon} {publication_labels.get(publication, 'NON CONFIRMÉE')}{' — actif conservé' if refused else ''} |",
+        f"| Version servie à la fin du workflow | {'✅' if after and stages.get('RECORD') == 'success' else '⬜'} {after.get('version', 'non vérifiée')} |",
         "",
     ]
     if comparison:
+        limits = comparison.get("limits", {})
         lines += [
             "## Comparaison",
             "",
-            "| Critère | Actif | Candidat | Contrôle |",
-            "| --- | ---: | ---: | --- |",
+            "| Critère | Condition | Actif | Candidat | Résultat |",
+            "| --- | --- | ---: | ---: | --- |",
         ]
         for key, label, divisor, digits in (
             ("macro_f1", "Macro-F1", 1, 4),
@@ -96,9 +100,27 @@ def summary(folder, stages):
             ("size_bytes", "Taille (Mo)", 1e6, 2),
             ("latency_ms", "Latence runner (ms)", 1, 1),
         ):
+            if key in ("macro_f1", "count_mae"):
+                condition = f"{'≥' if key == 'macro_f1' else '≤'} {comparison['active'][key]:.{digits}f}"
+            elif key in limits:
+                condition = f"{'≤' if key == 'size_bytes' else '<'} {limits[key] / divisor:.{digits}f}"
+            else:
+                condition = "Limite non enregistrée dans cet ancien rapport"
             lines.append(
-                f"| {label} | {comparison['active'][key] / divisor:.{digits}f} | {comparison['candidate'][key] / divisor:.{digits}f} | {'OK' if comparison['checks'][key] else 'REFUS'} |"
+                f"| {label} | {condition} | {comparison['active'][key] / divisor:.{digits}f} | {comparison['candidate'][key] / divisor:.{digits}f} | {'✅ Respectée' if comparison['checks'][key] else '❌ Non respectée'} |"
             )
+        same = comparison["checks"].get("same_evaluation_inputs")
+        lines.append(
+            f"| Données d’évaluation | Identiques pour les deux modèles | — | — | {'✅ Respectée' if same else '❌ Non respectée'} |"
+        )
+        if verified:
+            failed = [key for key, passed in comparison["checks"].items() if not passed]
+            lines += [
+                "",
+                "**Toutes les conditions sont respectées : candidat accepté.**"
+                if not failed
+                else "**Candidat refusé : les conditions marquées ❌ ne sont pas respectées.**",
+            ]
     outcome = folder / "outcome.txt"
     if outcome.exists():
         lines += ["", "**Détail d’exécution :** " + outcome.read_text().strip()]

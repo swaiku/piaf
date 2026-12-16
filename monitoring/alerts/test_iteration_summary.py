@@ -30,9 +30,14 @@ class IterationSummaryTest(TestCase):
                     "checkpoint_sha256": hashlib.sha256(b"trained").hexdigest()
                 },
                 "comparison.json": {
-                    "candidate": metrics,
+                    "candidate": {**metrics, "macro_f1": 0.82 if passed else 0.7},
                     "active": metrics,
-                    "checks": dict.fromkeys(metrics, passed),
+                    "checks": {
+                        **dict.fromkeys(metrics, True),
+                        "macro_f1": passed,
+                        "same_evaluation_inputs": True,
+                    },
+                    "limits": {"size_bytes": 20000000, "latency_ms": 2000},
                     "passed": passed,
                 },
                 "api-before.json": {"version": "0.3.1"},
@@ -59,6 +64,9 @@ class IterationSummaryTest(TestCase):
         self.assertIn("# Résultat : VALIDÉ ET PUBLIÉ", text)
         self.assertIn("**ACCEPTÉ**", text)
         self.assertIn("Macro-F1", text)
+        self.assertIn("≤ 20.00", text)
+        self.assertIn("< 2000.0", text)
+        self.assertNotIn("❌ Non respectée", text)
         self.assertIn("model-evidence-42-1", text)
 
     def test_refusal_with_retained_active_model_is_a_valid_result(self):
@@ -66,6 +74,10 @@ class IterationSummaryTest(TestCase):
         self.assertIn("VALIDÉ — CANDIDAT REFUSÉ, ACTIF CONSERVÉ", text)
         self.assertIn("**REFUSÉ**", text)
         self.assertIn("NON EFFECTUÉE", text)
+        self.assertIn("❌ Non respectée", text)
+        self.assertIn("≥ 0.8200", text)
+        self.assertIn("0.7000", text)
+        self.assertIn("✅ Respectée", text)
 
     def test_failed_publication_does_not_hide_training_or_approval(self):
         text = self.render(True, "failure")
@@ -79,13 +91,3 @@ class IterationSummaryTest(TestCase):
             text = summary(Path(temporary), {})
         self.assertIn("# Résultat : NON VALIDÉ", text)
         self.assertIn("NON CONFIRMÉ", text)
-
-    def test_preflight_success_is_not_reported_as_training_or_publication(self):
-        with TemporaryDirectory() as temporary:
-            folder = Path(temporary)
-            (folder / "run.json").write_text(json.dumps({"preflight_only": True}))
-            text = summary(folder, {"PREPARE": "success"})
-            self.assertIn("CONTRÔLES AVANT GPU VALIDÉS — AUCUN ENTRAÎNEMENT", text)
-            self.assertNotIn("VALIDÉ ET PUBLIÉ", text)
-            text = summary(folder, {"PREPARE": "failure"})
-            self.assertIn("# Résultat : NON VALIDÉ", text)

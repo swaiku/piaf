@@ -294,7 +294,18 @@ def compare(candidate, active, image, report):
         versions[name] = metrics
     checks = comparison_checks(versions["candidate"], versions["active"])
     passed = all(checks.values())
-    write(report, {**versions, "checks": checks, "passed": passed})
+    write(
+        report,
+        {
+            **versions,
+            "checks": checks,
+            "passed": passed,
+            "limits": {
+                "size_bytes": MODEL_SIZE_BUDGET_BYTES,
+                "latency_ms": LATENCY_BUDGET_MS,
+            },
+        },
+    )
     print(f"report={report} passed={str(passed).lower()}", flush=True)
     return passed
 
