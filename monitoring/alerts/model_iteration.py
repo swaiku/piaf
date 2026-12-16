@@ -5,6 +5,7 @@ import csv
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -58,8 +59,11 @@ def distill():
         run_modelling("dvc", "repro", "--force", "--single-item", "distill_student")
 
 
-def train(version, base_url, output, *, observed_version=None):
-    distill()
+def train(version, base_url, output, *, observed_version=None, resume=None):
+    if resume:
+        restore_distillation(resume)
+    else:
+        distill()
     if observed_version is not None:
         output.mkdir(parents=True, exist_ok=True)
         write(
@@ -69,11 +73,169 @@ def train(version, base_url, output, *, observed_version=None):
         shutil.copyfile(MODELLING / "dvc.lock", output / "distillation.lock")
         for name in ("model.pt", "model.json"):
             shutil.copyfile(MODELLING / "outputs" / "distill" / name, output / name)
+        shutil.copytree(
+            MODELLING / "outputs" / "distill", output / "checkpoint", dirs_exist_ok=True
+        )
         print(
             f"distillation=completed evidence={output / 'distillation.json'}",
             flush=True,
         )
     export_candidate(version, base_url, output)
+
+
+def restore_distillation(source):
+    """Restore a paid checkpoint, refusing changed data, code or training settings."""
+    import yaml
+
+    run = read(source / "run.json")
+    if (run["observed_version"], run["piaf_target"]) != (
+        os.environ["OBSERVED_VERSION"],
+        os.environ["PIAF_TARGET"],
+    ):
+        raise ValueError("Recovery requires the original observed_version and target")
+    sha = run["github_sha"]
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("Invalid recovery commit")
+    # The code that produces and consumes the checkpoint must still be identical.
+    subprocess.run(
+        [
+            "git",
+            "diff",
+            "--exit-code",
+            sha,
+            "HEAD",
+            "--",
+            "modelling/src",
+            "modelling/params.yaml",
+            "modelling/dvc.yaml",
+            "modelling/pyproject.toml",
+            "modelling/uv.lock",
+            "contracts/model-manifest.schema.json",
+        ],
+        cwd=ROOT,
+        check=True,
+    )
+    proof = read(source / "distillation.json")
+    with (source / "model.pt").open("rb") as stream:
+        if (
+            hashlib.file_digest(stream, "sha256").hexdigest()
+            != proof["checkpoint_sha256"]
+        ):
+            raise ValueError("Recovery checkpoint checksum differs")
+    if read(source / "model.json")["run_id"] != proof["mlflow_run_id"]:
+        raise ValueError("Recovery MLflow run differs")
+    initial = yaml.safe_load((source / "input.lock").read_text())["stages"]
+    committed = yaml.safe_load(
+        subprocess.check_output(["git", "show", "HEAD:modelling/dvc.lock"], cwd=ROOT)
+    )["stages"]
+    app_stages = {"download_app_photos", "label_app_photos"}
+    if {k: v for k, v in initial.items() if k not in app_stages} != {
+        k: v for k, v in committed.items() if k not in app_stages
+    }:
+        raise ValueError("Recovery input lock differs from this checkout")
+    shutil.copyfile(source / "distillation.lock", MODELLING / "dvc.lock")
+    if (source / "checkpoint").is_dir():
+        destination = MODELLING / "outputs" / "distill"
+        if destination.exists():
+            shutil.rmtree(destination)
+        shutil.copytree(source / "checkpoint", destination)
+        run_modelling("dvc", "commit", "--force", "distill_student")
+        if (
+            yaml.safe_load((MODELLING / "dvc.lock").read_text())["stages"][
+                "distill_student"
+            ]
+            != yaml.safe_load((source / "distillation.lock").read_text())["stages"][
+                "distill_student"
+            ]
+        ):
+            raise ValueError("Recovery checkpoint files differ from the saved DVC lock")
+    run_modelling("dvc", "pull")
+    restored = distillation_evidence(run["observed_version"], run["candidate"])
+    if restored != proof:
+        raise ValueError("DVC restored a different distillation checkpoint")
+    print(
+        f"distillation=reused source_run={run['github_run_id']} gpu_started=false",
+        flush=True,
+    )
+
+
+def reserve_gpu(database):
+    """Consume the single GPU slot atomically, including when a job is retried."""
+    database.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS gpu_slot (slot INTEGER PRIMARY KEY CHECK(slot = 1), run TEXT)"
+        )
+        try:
+            connection.execute(
+                "INSERT INTO gpu_slot VALUES (1, ?)", (os.environ["GITHUB_RUN_ID"],)
+            )
+        except sqlite3.IntegrityError:
+            raise ValueError(
+                "The last GPU slot is already consumed. Use resume_run; do not retrain."
+            ) from None
+
+
+def check_cpu_path(version, api, output, active, image):
+    """Exercise conversion and release building with the existing student, without training."""
+    require_compatible_baseline(active)
+    verify(
+        os.environ.get("PIAF_VERIFY_API") or api,
+        read(active / "manifest.json")["version"],
+        image,
+    )
+    if os.environ.get("PIAF_TARGET") == "cloud":
+        from urllib.parse import urlsplit
+
+        from google.cloud import storage
+
+        location = urlsplit(os.environ["PIAF_RELEASE_BUCKET"])
+        if (
+            location.scheme != "gs"
+            or not location.netloc
+            or location.query
+            or location.fragment
+        ):
+            raise ValueError("Use a gs:// bucket URL")
+        bucket = storage.Client().bucket(location.netloc)
+        needed = {
+            "storage.objects.get",
+            "storage.objects.list",
+            "storage.objects.create",
+            "storage.objects.delete",
+        }
+        if set(bucket.test_iam_permissions(sorted(needed))) != needed:
+            raise ValueError(
+                "The publisher cannot read, create and replace release objects"
+            )
+        pointer = bucket.blob(f"{location.path.strip('/')}/current.json".lstrip("/"))
+        if (
+            json.loads(pointer.download_as_bytes())["version"]
+            != read(active / "manifest.json")["version"]
+        ):
+            raise ValueError("The bucket and API active versions differ")
+    # Use the same dotenv configuration as the stage scripts; reject local tracking fallback.
+    from dotenv import load_dotenv
+
+    load_dotenv(MODELLING / ".env")
+    tracking = os.environ.get("MLFLOW_TRACKING_URI", "")
+    if not tracking.startswith(("http://", "https://")):
+        raise ValueError("Set the remote MLFLOW_TRACKING_URI before GPU training")
+    with urlopen(f"{tracking.rstrip('/')}/health", timeout=30) as response:
+        if response.read().strip() != b"OK":
+            raise ValueError("MLflow health check failed")
+    # Force conversion: a cached export cannot prove that today's runner can export the next model.
+    for stage in ("eval_classifier", "export_student", "export_detector"):
+        run_modelling("dvc", "repro", "--force", "--single-item", stage)
+    export_candidate(version, api, output)
+    compare(output / version, active, image, output / "comparison.json")
+    write(
+        output / "check.json",
+        {"passed": True, "gpu_started": False, "published": False},
+    )
+    print(
+        "preflight=passed cpu_export=true gpu_started=false published=false", flush=True
+    )
 
 
 def export_candidate(version, base_url, output):
@@ -573,6 +735,15 @@ if __name__ == "__main__":
     training.add_argument("version")
     training.add_argument("base_url")
     training.add_argument("output", type=Path)
+    recovery = commands.add_parser("restore")
+    recovery.add_argument("source", type=Path)
+    budget = commands.add_parser("reserve-gpu")
+    budget.add_argument("database", type=Path)
+    checks = commands.add_parser("check")
+    checks.add_argument("version")
+    checks.add_argument("api")
+    for name in ("output", "active", "image"):
+        checks.add_argument(name, type=Path)
     baseline = commands.add_parser("benchmark")
     baseline.add_argument("release", type=Path)
     validation = commands.add_parser("compare")
@@ -611,6 +782,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.command == "train":
         train(args.version, args.base_url, args.output)
+    elif args.command == "restore":
+        restore_distillation(args.source)
+    elif args.command == "reserve-gpu":
+        reserve_gpu(args.database)
+    elif args.command == "check":
+        check_cpu_path(args.version, args.api, args.output, args.active, args.image)
     elif args.command == "benchmark":
         benchmark(args.release)
     elif args.command == "compare":
@@ -638,7 +815,8 @@ if __name__ == "__main__":
         with claim(
             args.database, args.observed_version, require_review=not args.cloud
         ) as acquired:
-            if acquired:
+            resume = os.environ.get("PIAF_RESUME")
+            if acquired or resume:
                 require_compatible_baseline(args.active)
                 print(
                     f"iteration=started observed_version={args.observed_version} "
@@ -650,6 +828,7 @@ if __name__ == "__main__":
                     args.api,
                     args.output,
                     observed_version=args.observed_version,
+                    resume=Path(resume) if resume else None,
                 )
                 record_training(
                     args.output, args.observed_version, args.candidate_version
@@ -661,7 +840,7 @@ if __name__ == "__main__":
                     args.image,
                     args.output / "comparison.json",
                 )
-        if acquired:
+        if acquired or resume:
             raise SystemExit(0 if passed else 1)
         print(f"iteration=already_exists observed_version={args.observed_version}")
         if args.cloud:

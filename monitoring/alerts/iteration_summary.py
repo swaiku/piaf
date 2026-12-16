@@ -62,14 +62,26 @@ def build_report(folder, stages):
         and stages.get("RECORD") == "success"
         and (run.get("piaf_target") != "test" or stages.get("ISOLATION") == "success")
     )
+    checked = (
+        run.get("check_only") is True
+        and stages.get("PREPARE") == "success"
+        and stages.get("PREFLIGHT") == "success"
+        and stages.get("RECORD") == "success"
+        and after == before
+        and bool(after)
+        and read("preflight/check.json").get("passed") is True
+        and (run.get("piaf_target") != "test" or stages.get("ISOLATION") == "success")
+    )
     result = (
-        "VALIDATED AND PUBLISHED"
+        "PREFLIGHT PASSED — NO GPU TRAINING OR PUBLICATION"
+        if checked
+        else "VALIDATED AND PUBLISHED"
         if published and complete
         else "VALIDATED — CANDIDATE REJECTED, ACTIVE MODEL RETAINED"
         if refused and complete
         else "NOT VALIDATED"
     )
-    result += " ✅" if complete and (published or refused) else " ❌"
+    result += " ✅" if checked or (complete and (published or refused)) else " ❌"
     decision_icon = "✅" if decision is True else "🟠" if decision is False else "⬜"
     publication_icon = (
         "✅" if published or refused else "❌" if publication == "failure" else "⬜"
@@ -218,7 +230,14 @@ if __name__ == "__main__":
     folder = Path(sys.argv[1])
     stages = {
         key: os.environ.get(key, "unknown")
-        for key in ("PREPARE", "VALIDATE", "PUBLISH", "RECORD", "ISOLATION")
+        for key in (
+            "PREPARE",
+            "PREFLIGHT",
+            "VALIDATE",
+            "PUBLISH",
+            "RECORD",
+            "ISOLATION",
+        )
     }
     (folder / "steps.json").write_text(json.dumps(stages, indent=2) + "\n")
     report = build_report(folder, stages)

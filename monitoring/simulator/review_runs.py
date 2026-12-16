@@ -191,6 +191,18 @@ def workflow_evidence(repository, run_id, attempt, token_file=None):
                 publication = "inconsistent"
             counts = read("student-training.json") or read("model.json") or {}
             return {
+                "preflight": bool(
+                    run.get("check_only") is True
+                    and (read("preflight/check.json") or {}).get("passed") is True
+                    and stages
+                    and all(
+                        stages.get(key) == "success"
+                        for key in ("PREPARE", "PREFLIGHT", "RECORD", "ISOLATION")
+                    )
+                    and after
+                    and before
+                    and after == before
+                ),
                 "observed_version": run["observed_version"],
                 "candidate": candidate,
                 "trained": trained,
@@ -285,6 +297,13 @@ def validate_workflow(repository, run, token_file=None, *, details=False):
     if len(jobs) != 1:
         raise ValueError("Le job d’itération est absent ou ambigu.")
     steps = {step["name"]: step["conclusion"] for step in jobs[0]["steps"]}
+    if (
+        steps.get("Check the complete CPU path before GPU training") == "success"
+        and steps.get("Train and compare") == "skipped"
+    ):
+        raise ValueError(
+            "Précontrôles terminés sans GPU. Le dernier entraînement exige check_only=false dans GitHub Actions."
+        )
     for name, message in (
         (
             "Train and compare",

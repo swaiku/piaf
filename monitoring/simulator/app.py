@@ -66,6 +66,12 @@ def verification_row(label, value, icon="⬜"):
 
 
 def show_model_evidence(evidence, *, verified=False):
+    if evidence.get("preflight"):
+        st.success("Précontrôles réussis — aucun GPU lancé")
+        verification_row("Réentraînement", "Non effectué : dernier run préservé", "➖")
+        verification_row("Publication", "Non effectuée", "➖")
+        verification_row("Version servie", f"{evidence['served']} · conservée", "✅")
+        return
     candidate = evidence["candidate"]
     training = f"Confirmé — candidat {candidate}"
     if evidence["n_train_app"] is not None:
@@ -360,9 +366,7 @@ def show_replays(database):
                             if runs_cache is None:
                                 runs_cache = test_runs(GITHUB_REPOSITORY, GITHUB_TOKEN_FILE)
                             matches = runs_cache.get(f"test · {result['version']}", [])
-                            if len(matches) > 1:
-                                workflow, icon = "Échec : plusieurs workflows déclenchés", "❌"
-                            elif not matches:
+                            if not matches:
                                 connected = alertmanager_connected(
                                     environ.get("PIAF_REVIEW_PROMETHEUS_URL")
                                     or environ["PIAF_PROMETHEUS_URL"]
@@ -370,7 +374,9 @@ def show_replays(database):
                                 if not connected:
                                     workflow, icon = "Bloqué : Alertmanager absent", "⚠️"
                             else:
-                                run = matches[0]
+                                # A preflight can be followed by a manual training/recovery
+                                # for the same feedback. Follow the latest explicit attempt.
+                                run = max(matches, key=lambda item: item["id"])
                                 workflow = "En cours" if run["status"] != "completed" else "Terminé"
                                 if run["status"] == "completed":
                                     checked = validate_workflow(
@@ -381,7 +387,7 @@ def show_replays(database):
                             workflow, icon = f"Non validé : {error}", "❌"
                     if checked:
                         proof = checked["proof"]
-                        workflow, icon = "Vérifié : 1 workflow", "✅"
+                        workflow, icon = "Workflow vérifié", "✅"
                         training = "Exécuté et vérifié"
                         publication = (
                             "Publiée en test"
@@ -609,8 +615,9 @@ if review_api:
 
     st.subheader("Simuler un réentraînement")
     st.caption(
-        "GitHub prépare 30 photos déjà étiquetées, simule 6 corrections et entraîne un modèle "
-        "dans l’espace de simulation. Les photos proviennent du jeu d’entraînement existant."
+        "GitHub prépare 30 photos déjà étiquetées et vérifie la pipeline sans GPU. "
+        "Le dernier entraînement se lance explicitement dans GitHub avec check_only=false. "
+        "Les photos proviennent du jeu d’entraînement existant."
     )
     if st.button("Simuler un réentraînement", type="primary", disabled=busy):
         try:

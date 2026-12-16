@@ -114,6 +114,20 @@ class WorkflowValidationTests(unittest.TestCase):
         ):
             self.check()
 
+    def test_preflight_only_is_explained_without_claiming_a_complete_iteration(self):
+        steps = [
+            {"name": "Check the complete CPU path before GPU training", "conclusion": "success"},
+            {"name": "Train and compare", "conclusion": "skipped"},
+        ]
+        with (
+            patch(
+                "review_runs.github_json",
+                return_value={"jobs": [{"name": "iterate", "steps": steps}]},
+            ),
+            self.assertRaisesRegex(ValueError, "Précontrôles terminés sans GPU"),
+        ):
+            self.check()
+
 
 class WorkflowFailureTests(unittest.TestCase):
     def setUp(self):

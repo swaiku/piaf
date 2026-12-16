@@ -95,6 +95,29 @@ class IterationSummaryTest(TestCase):
         self.assertIn("# Result: NOT VALIDATED", text)
         self.assertIn("NOT CONFIRMED", text)
 
+    def test_preflight_success_does_not_claim_training_or_publication(self):
+        with TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            (folder / "run.json").write_text(
+                json.dumps({"check_only": True, "piaf_target": "test"})
+            )
+            (folder / "preflight").mkdir()
+            (folder / "preflight/check.json").write_text('{"passed": true}')
+            for name in ("api-before.json", "api-after.json"):
+                (folder / name).write_text('{"version": "0.3.1"}')
+            stages = {
+                "PREPARE": "success",
+                "PREFLIGHT": "success",
+                "ISOLATION": "success",
+                "RECORD": "success",
+            }
+            text = summary(build_report(folder, stages))
+            self.assertIn("PREFLIGHT PASSED — NO GPU TRAINING OR PUBLICATION", text)
+            self.assertIn("Not confirmed", text)
+            self.assertNotIn("VALIDATED AND PUBLISHED", text)
+            stages["ISOLATION"] = "failure"
+            self.assertIn("NOT VALIDATED", summary(build_report(folder, stages)))
+
     def test_small_html_shows_the_refusal_reason_before_the_comparison(self):
         text = self.render(False, "skipped", html_report)
         self.assertIn('<html lang="en">', text)
