@@ -33,11 +33,92 @@
   text(fill: rgb("#a31919"))[*À confirmer.* #body],
 )
 
+#let todo(who, body) = block(
+  width: 100%,
+  inset: 9pt,
+  fill: rgb("#fff1ef"),
+  stroke: (left: 1.4pt + rgb("#a31919")),
+  text(fill: rgb("#a31919"))[*À rédiger par #who.* #body],
+)
+
+#let blue = rgb("#2f6f8f")
+#let node(title, body) = block(
+  width: 100%,
+  inset: (x: 4pt, y: 5pt),
+  radius: 3pt,
+  fill: rgb("#eef3f6"),
+  stroke: 0.5pt + rgb("#b9c8ce"),
+  align(center, par(justify: false)[#text(size: 9.5pt, weight: "bold", title) #linebreak() #text(size: 8pt, body)]),
+)
+// Une ligne du schéma : une étiquette, puis des blocs (1fr) et des séparateurs (texte).
+#let lane(name, color, ..items) = {
+  let items = items.pos()
+  grid(
+    columns: (2.6cm, ..items.map(i => if type(i) == str { auto } else { 1fr })),
+    column-gutter: 4pt,
+    align: horizon,
+    block(width: 100%, inset: 5pt, radius: 3pt, fill: color, align(center, par(justify: false, text(
+      fill: white,
+      weight: "bold",
+      size: 8pt,
+      name,
+    )))),
+    ..items.map(i => if type(i) == str { align(center, text(size: 11pt, i)) } else { i }),
+  )
+}
+// Flèche entre deux lignes, avec ce qui passe de l'une à l'autre.
+#let down(label) = align(center, text(size: 8pt, fill: luma(90))[↓ #label])
+#let up(label) = align(center, text(size: 8pt, fill: luma(90))[↑ #label])
+#let bars(title, note, max, rows) = block(width: 100%, {
+  set align(left)
+  text(size: 9pt, weight: "bold", title)
+  linebreak()
+  text(size: 7.5pt, fill: luma(90), note)
+  v(3pt)
+  grid(
+    columns: (auto, 1fr), column-gutter: 5pt, row-gutter: 4pt, align: left + horizon,
+    ..rows
+      .map(r => (
+        text(size: 8pt, r.at(0)),
+        stack(
+          dir: ltr,
+          spacing: 3pt,
+          rect(width: calc.max(r.at(1), 0.01) / max * 2cm, height: 9pt, fill: r.at(3), stroke: none),
+          text(size: 8pt, r.at(2)),
+        ),
+      ))
+      .flatten(),
+  )
+})
+
 = Cas d’usage et données
 
 PIAF (_Pigeon Image Analysis Framework_) est une application de photographie urbaine. L’utilisateur prend une photo ou en choisit une depuis son téléphone. L’application localise les oiseaux, compte les pigeons et indique leur espèce quand la confiance est suffisante. Le traitement se fait sur le téléphone et fonctionne hors ligne. L’utilisateur peut corriger une espèce et autoriser l’envoi de la photo pour l’entraînement.
 
 Les classes sont `feral pigeon`, `wood pigeon`, `collared dove` et `other`. La dernière classe est apprise sur des photos d’autres oiseaux. L’_abstention threshold_ utilise aussi `other` pour une prédiction incertaine. La télémétrie conserve l’_abstention flag_ pour distinguer ces deux cas. Ce choix réduit les réponses hasardeuses et peut aussi réduire le nombre de pigeons affichés.
+
+#let crop(file, label) = stack(spacing: 2pt, image("images/report/cls_" + file + ".jpg", width: 100%), align(
+  center,
+  text(size: 7.5pt, label),
+))
+
+#figure(
+  kind: image,
+  grid(
+    columns: (1fr, 1fr, 1fr),
+    column-gutter: 6pt,
+    align: top,
+    image("images/report/Columba-livia10_jpg.jpg"),
+    image("images/report/IMG_4612_JPG_jpg.jpg"),
+    grid(
+      columns: 2,
+      gutter: 4pt,
+      crop("feral_pigeon", [`feral pigeon`]), crop("wood_pigeon", [`wood pigeon`]),
+      crop("collared_dove", [`collared dove`]), crop("other", [`other`]),
+    ),
+  ),
+  caption: [Entrée et sortie du modèle. À gauche, deux photos du test RoverPi (domaine public) avec les boîtes du détecteur affiné (seuil 0,55) : 5 pigeons trouvés sur 5, puis 4 sur 4. Ce sont des exemples choisis, la mesure est en section 5. À droite, un exemple par classe du classifieur (iNaturalist, CC0).],
+)
 
 == Objectifs mesurables
 
@@ -52,9 +133,8 @@ Le détecteur YOLO26n est affiné à partir de RoverPi. La préparation regroupe
 
 Les étiquettes d’espèce viennent d’observations iNaturalist revues et filtrées par licence (CC0 ou CC BY). Le découpage par photographe réduit les fuites entre partitions. YOLO26n fournit les _bounding boxes_ utilisées pour les _crops_ d’entraînement et sur le téléphone. Chaque _crop_ est carré, inclut 15 % de marge de chaque côté et est redimensionné à 224 × 224 pixels. Le test d’espèce contient 160 _crops_. Il mesure la classification sur des oiseaux déjà recadrés. Une mesure sur des photos de groupes prises au téléphone reste nécessaire pour évaluer le comptage affiché de bout en bout.
 
-#pagebreak()
 
-= Sujet avancé - distillation et export
+= Sujet avancé : distillation et export
 
 == Logit distillation et feature distillation
 
@@ -80,27 +160,65 @@ Après entraînement, la conversion en float16 réduit la taille des poids tout 
   ),
 )
 
-#pagebreak()
 
-= Implémentation - de la photo au modèle actif
-
-#let stage(title, body) = block(
-  width: 100%, inset: 9pt, fill: rgb("#eef3f6"), radius: 3pt,
-  align(center)[*#title* #linebreak() #text(size: 9.5pt, body)],
-)
+= Implémentation : de la photo au modèle actif
 
 #figure(
-  grid(
-    columns: (1fr, auto, 1fr, auto, 1fr),
-    gutter: 5pt,
-    align: horizon,
-    stage([Téléphone], [Photo, inférence LiteRT, correction]),
-    [→],
-    stage([Plateforme], [Télémétrie, revue des données, entraînement]),
-    [→],
-    stage([Distribution], [Comparaison, manifeste, mise à jour OTA]),
+  kind: image,
+  stack(
+    spacing: 4pt,
+    lane(
+      [1 Données \ _DVC_],
+      blue,
+      node([Sources], [RoverPi, iNaturalist, photos de l’app]),
+      "→",
+      node([Préparation], [doublons, split, crops 224 × 224]),
+    ),
+    down[données versionnées],
+    lane(
+      [2 Entraînement \ _VM L4, MLflow_],
+      blue,
+      node([Détecteur], [YOLO26n affiné]),
+      "+",
+      node([Classifieur], [teacher DINOv2 → student EfficientNet-Lite0]),
+      "→",
+      node([Export], [LiteRT float16]),
+    ),
+    down[modèle candidat],
+    lane(
+      [3 Promotion],
+      blue,
+      node([Comparaison], [challenger contre champion]),
+      "→",
+      node([Promotion gate], [macro-F1, comptage, taille, latence]),
+      "→",
+      node([Release], [`current.json`, rollback]),
+    ),
+    down[release publiée par l’API],
+    lane(
+      [4 Téléphone \ _app Flutter_],
+      rgb("#3d7a5a"),
+      node([Mise à jour OTA], [`GET /models/latest`, SHA-256]),
+      "→",
+      node([Inférence locale], [détecteur, puis classifieur]),
+      "→",
+      node([Utilisateur], [correction, consentement]),
+    ),
+    down[télémétrie et corrections],
+    lane(
+      [5 Monitoring \ _Prometheus_],
+      rgb("#a35a2a"),
+      node([Télémétrie], [`/telemetry`, `/feedback`]),
+      "→",
+      node([Grafana], [santé, versions, latence]),
+      "→",
+      node([Alerte], [≥ 30 objets, ≥ 20 % de désaccords]),
+      "→",
+      node([Revue], [lot photo, puis réentraînement]),
+    ),
+    up[retour à la ligne 1 : nouvelles données, nouveau candidat],
   ),
-  caption: [Parcours des données et de la version candidate. Le modèle publié revient au téléphone par l’API.],
+  caption: [Pipeline complet. Les 18 étapes de `dvc.yaml` couvrent les lignes 1 et 2 et la construction de la release. Sous la ligne 5, la boucle : une alerte et une revue produisent de nouvelles données, donc un nouveau candidat.],
 )
 
 == Inférence et contrat
@@ -111,7 +229,7 @@ L’app Flutter, dans le dépôt `pigeon_finder`, charge deux fichiers LiteRT. E
 
 FastAPI reçoit `/telemetry` et `/feedback` sur une VM Compute Engine, derrière Caddy en HTTPS. SQLite persiste les événements. Les lots sont validés et les identifiants d’événement rendent les réessais idempotents. L’API sert le `manifest.json` via `GET /models/latest` et les fichiers via `/releases/{version}/{filename}`. Le manifeste de _release_ décrit les modèles, leurs _thresholds_, leurs tailles, leurs SHA-256 et la version minimale de l’app.
 
-Une version publiée possède un répertoire immuable et un fichier `lineage.json`. Un pointeur `current.json` sélectionne la version servie. L’app télécharge les fichiers compatibles, vérifie leurs empreintes avant activation et conserve les précédents. Côté serveur, le workflow exécute une prédiction de contrôle après le téléchargement. Le code prévoit d’effectuer un _rollback_ du pointeur si ce contrôle échoue. Les runs cités ici documentent une publication vérifiée et des refus avant publication.
+Une version publiée a un répertoire immuable et un fichier `lineage.json`. Un pointeur `current.json` sélectionne la version servie. L’app télécharge les fichiers compatibles, vérifie leurs empreintes avant activation et conserve les précédents. Côté serveur, le workflow exécute une prédiction de contrôle après le téléchargement. Le code prévoit d’effectuer un _rollback_ du pointeur si ce contrôle échoue. Les runs cités ici documentent une publication vérifiée et des refus avant publication.
 
 == Entraînement reproductible et promotion gate
 
@@ -119,7 +237,6 @@ DVC enregistre les versions des données et les dépendances de chaque étape, d
 
 Le _challenger_ et le _champion_ sont comparés sur les mêmes entrées d’évaluation. Le candidat doit obtenir un macro-F1 au moins égal ainsi qu’une erreur de comptage et une taille au plus égales à celles de l’actif. Le pire temps sur trois mesures d’inférence doit rester inférieur à deux secondes. La _coverage_ et l’_accuracy_ sous abstention sont mesurées lors de l’évaluation du classifieur.
 
-#pagebreak()
 
 = Monitoring et feedback loop
 
@@ -141,9 +258,14 @@ Sur `develop`, le parcours de test isolé associe des corrections simulées à d
 - *10 décembre 2026, lancement manuel cloud avec `force=true`.* Le candidat `0.3.1-p4.48567667922.1` a été entraîné, accepté et publié. Un client a vérifié la version servie par une prédiction. Le lancement forcé contourne la vérification de la présence de nouvelles données.
 - *13 décembre 2026, simulateur.* Sur `develop`, une erreur de syntaxe Bash a arrêté la préparation avant l’entraînement. Sur `main`, le journal indique que le conteneur de test était arrêté. Le job est apparu en vert parce que cette erreur était traitée comme un avertissement.
 
+#figure(
+  kind: image,
+  image("images/report/simulator-status.png", width: 7cm),
+  caption: [Simulateur le 13 décembre (30 retours, 6 corrections). L’alerte se déclenche comme prévu, mais le workflow n’est pas validé et le réentraînement reste bloqué faute de lot photo revu.],
+)
+
 #confirm[Après correction de la préparation, confirmer la branche que doit viser le webhook. Le même identifiant d’essai apparaît dans un run sur `main` et un autre sur `develop`. Pour valider la boucle réelle, suivre une correction associée à une photo consentie jusqu’à la décision de promotion et, en cas d’acceptation, vérifier la version chargée sur le téléphone.]
 
-#pagebreak()
 
 = Résultats par itération
 
@@ -151,13 +273,59 @@ Sur `develop`, le parcours de test isolé associe des corrections simulées à d
   (1.15fr, 1.85fr, 2.4fr),
   ([Itération], [Critère], [Résultat observé]),
   (
-    ([1 - Détection et référence], [Erreur ≤ 1 pigeon/photo sur RoverPi], [0,10 pigeon/photo sur 48 images. La référence « toujours 1 » obtient 0,83.]),
-    ([2 - Distillation], [≥ 85 % du _teacher_ sur les 80 % de prédictions les plus confiantes], [89,84 % pour le _student_ distillé et 96,09 % pour le _teacher_, soit 93,5 % du score de référence.]),
-    ([2 - Distillation], [≥ 2 points de macro-F1 face au _student_ seul], [+4,9 points en _cross-validation_ appariée. −0,09 point sur le _frozen test set_ (81,11 % et 81,20 %).]),
-    ([3 - Mobile et OTA], [≤ 20 Mo, moins de 2 s, perte ≤ 2 points d’_accuracy_], [Version 0.1.0 sur Android, 12,0 Mo et 121 ms de médiane. Accuracy du classifieur inchangée sur le _frozen test set_ après export float16.]),
-    ([4 - Boucle], [Du retour utilisateur au modèle servi], [Deux candidats entraînés lors d’essais simulés, puis refusés. Publication cloud vérifiée après lancement manuel forcé. Boucle réelle à valider.]),
+    (
+      [1. Détection et référence],
+      [Erreur ≤ 1 pigeon/photo sur RoverPi],
+      [0,10 pigeon/photo sur 48 images. La référence « toujours 1 » obtient 0,83.],
+    ),
+    (
+      [2. Distillation],
+      [≥ 85 % du _teacher_ sur les 80 % de prédictions les plus confiantes],
+      [89,84 % pour le _student_ distillé et 96,09 % pour le _teacher_, soit 93,5 % du score de référence.],
+    ),
+    (
+      [2. Distillation],
+      [≥ 2 points de macro-F1 face au _student_ seul],
+      [+4,9 points en _cross-validation_ appariée. −0,09 point sur le _frozen test set_ (81,11 % et 81,20 %).],
+    ),
+    (
+      [3. Mobile et OTA],
+      [≤ 20 Mo, moins de 2 s, perte ≤ 2 points d’_accuracy_],
+      [Version 0.1.0 sur Android, 12,0 Mo et 121 ms de médiane. Accuracy du classifieur inchangée sur le _frozen test set_ après export float16.],
+    ),
+    (
+      [4. Boucle],
+      [Du retour utilisateur au modèle servi],
+      [Deux candidats entraînés lors d’essais simulés, puis refusés. Publication cloud vérifiée après lancement manuel forcé. Boucle réelle à valider.],
+    ),
   ),
   prose: true,
+)
+
+#let light = rgb("#c9d6dc")
+#figure(
+  kind: image,
+  grid(
+    columns: (1fr, 1fr, 1fr),
+    column-gutter: 10pt,
+    align: top,
+    bars([Erreur de comptage], [pigeons par photo, plus bas = mieux], 1.0, (
+      ([« Toujours 1 »], 0.83, [0,83], luma(160)),
+      ([PIAF], 0.10, [0,10], blue),
+      ([Limite], 1.0, [1,0], light),
+    )),
+    bars([Gain de macro-F1], [points face au _student_ seul], 5.0, (
+      ([_Cross-val._], 4.9, [+4,9], blue),
+      ([Test gelé], 0, [−0,09], rgb("#a31919")),
+      ([Objectif], 2.0, [+2], light),
+    )),
+    bars([Budget mobile], [part de la limite, plus bas = mieux], 100, (
+      ([Taille], 60, [12 Mo sur 20], blue),
+      ([Latence], 6.05, [121 ms sur 2 s], blue),
+      ([Limite], 100, [100 %], light),
+    )),
+  ),
+  caption: [Résultats mesurés face aux objectifs. Le gain de la distillation est net en _cross-validation_ et nul sur le test gelé.],
 )
 
 == Lecture des résultats
@@ -168,7 +336,6 @@ Sur `develop`, le parcours de test isolé associe des corrections simulées à d
 
 *Mobile.* La mesure correspond à la release 0.1.0 avec l’app Android 0.6.0, sur deux installations et 15 photos. Détection et classification comprises, le 90e percentile est de 157 ms et le maximum de 215 ms. Ce relevé montre que le prototype tient le budget sur les observations disponibles. La mémoire, la batterie et la classe d’appareil ne sont pas renseignées dans cette mesure.
 
-#pagebreak()
 
 = Qualité du livrable et contributions
 
@@ -183,8 +350,8 @@ Le livrable technique regroupe dans #link(repo)[le dépôt PIAF] le pipeline et 
 == Contributions de l’équipe
 
 - *Justin Gachet (P1).* Préparation et versionnage des jeux RoverPi et iNaturalist, séparation des données, entraînement de YOLO26n et mesure des erreurs de comptage.
-- *Jérémy Prin (P2).* Comparaison des architectures, distillation, export LiteRT et intégration mobile. Contribution au pipeline de réentraînement sur GPU et à la préparation des photos consenties.
-- *Ismail Mehmeti (P3).* API, déploiement cloud, CI/CD, validation et synchronisation des releases OTA, configuration de stockage et accès du réentraînement.
+- *Jérémy Prin (P2).* Comparaison des architectures, distillation, export LiteRT et intégration mobile. CI du dépôt, workflow de réentraînement, entraînement sur VM GPU et préparation des photos consenties.
+- *Ismail Mehmeti (P3).* API, déploiement cloud, CI de l’API, validation et synchronisation des releases OTA, configuration de stockage et accès du réentraînement.
 - *Jean-Nicolas Thurre (P4).* Spécification de la télémétrie, _dashboards_, _alerting rules_, simulateur et vérification du déclenchement automatique en environnement de test.
 
 == Bilan
@@ -194,3 +361,18 @@ Le livrable technique regroupe dans #link(repo)[le dépôt PIAF] le pipeline et 
 *Apport de la distillation.* Sur les 80 % de prédictions les plus confiantes, le _student_ distillé conserve 93,5 % de l’_accuracy_ du _teacher_, au-dessus de l’objectif de 85 %. Il gagne 4,9 points de macro-F1 en _cross-validation_ face au même _student_ entraîné seul. Sur le _frozen test set_, l’écart est de −0,09 point. L’objectif de gagner deux points de macro-F1 sur ce test reste donc à atteindre.
 
 *Boucle de réentraînement.* Un lancement manuel forcé a permis d’entraîner, d’évaluer et de publier la version 0.3.1. Il reste à partir d’une vraie correction dans l’app et à vérifier qu’elle déclenche automatiquement un entraînement, puis que le téléphone récupère la nouvelle version si le candidat est accepté.
+
+== Conclusions personnelles
+
+=== Justin Gachet
+#todo[Justin][Ton avis sur le projet dans son ensemble.]
+
+=== Jérémy Prin
+
+Je termine ce projet avec un sentiment de satisfaction. Je suis très content de la pipeline que nous avons réalisée, parce qu’elle est complète : elle va de la photo prise sur le téléphone jusqu’à la publication d’un nouveau modèle. J’ai aussi été étonné de voir les modèles tourner aussi vite sur Android (121 ms en médiane), je ne m’attendais pas à de telles performances. Il reste à faire tourner la boucle avec une vraie correction d’utilisateur.
+
+=== Ismail Mehmeti
+#todo[Ismail][Ton avis sur le projet dans son ensemble.]
+
+=== Jean-Nicolas Thurre
+#todo[Jean-Nicolas][Ton avis sur le projet dans son ensemble.]
