@@ -95,7 +95,7 @@
 
 PIAF (_Pigeon Image Analysis Framework_) est une application de photographie urbaine. L'utilisateur prend une photo ou en choisit une depuis son téléphone. L'application localise les oiseaux, compte les pigeons et indique leur espèce quand la confiance est suffisante. Le traitement se fait sur le téléphone et fonctionne hors ligne. L'utilisateur peut corriger une espèce et autoriser l'envoi de la photo pour l'entraînement.
 
-Les classes sont `feral pigeon`, `wood pigeon`, `collared dove` et `other`. La dernière classe est apprise sur des photos d'autres oiseaux. L'_abstention threshold_ utilise aussi `other` pour une prédiction incertaine. La télémétrie conserve l'_abstention flag_ pour distinguer ces deux cas. Ce choix réduit les réponses hasardeuses et peut aussi réduire le nombre de pigeons affichés.
+Les classes sont `feral pigeon`, `wood pigeon`, `collared dove` et `other`. La dernière classe est apprise sur des photos d'autres oiseaux. Le seuil de confiance attribue aussi `other` pour une prédiction incertaine. Un indicateur d'abstention dans la télémétrie distingue ces deux cas. Ce choix réduit les réponses hasardeuses et peut aussi réduire le nombre de pigeons affichés.
 
 #let crop(file, label) = stack(spacing: 2pt, image("images/report/cls_" + file + ".jpg", width: 100%), align(
   center,
@@ -129,9 +129,9 @@ Les classes sont `feral pigeon`, `wood pigeon`, `collared dove` et `other`. La d
 
 == Données et préparation
 
-Le détecteur YOLO26n est affiné à partir de RoverPi. La préparation regroupe les variantes d'une même photo et stratifie les partitions par nombre de pigeons. L'entraînement est complété par des _bounding boxes_ générées par _pseudo-labeling_ sur iNaturalist pour mieux couvrir les tourterelles et les autres oiseaux. Le _frozen test set_ de RoverPi contient 48 images, dont 41 avec un seul pigeon.
+Le détecteur YOLO26n est affiné à partir de RoverPi. La préparation garde les variantes d'une même photo dans le même groupe et répartit les images selon le nombre de pigeons. L'entraînement est complété par des _bounding boxes_ générées par _pseudo-labeling_ sur iNaturalist pour mieux couvrir les tourterelles et les autres oiseaux. Le _frozen test set_ de RoverPi contient 48 images, dont 41 avec un seul pigeon.
 
-Les étiquettes d'espèce viennent d'observations iNaturalist revues et filtrées par licence (CC0 ou CC BY). Le découpage par photographe réduit les fuites entre partitions. YOLO26n fournit les _bounding boxes_ utilisées pour les _crops_ d'entraînement et sur le téléphone. Chaque _crop_ est carré, inclut 15 % de marge de chaque côté et est redimensionné à 224 × 224 pixels. Le test d'espèce contient 160 _crops_. Il mesure la classification sur des oiseaux déjà recadrés. Une mesure sur des photos de groupes prises au téléphone reste nécessaire pour évaluer le comptage affiché de bout en bout.
+Les étiquettes d'espèce viennent d'observations iNaturalist revues et filtrées par licence (CC0 ou CC BY). Les photos d'un même photographe restent dans un seul groupe pour limiter les ressemblances entre les données d'entraînement et de test. YOLO26n fournit les _bounding boxes_ utilisées pour les _crops_ d'entraînement et sur le téléphone. Chaque _crop_ est carré, inclut 15 % de marge de chaque côté et est redimensionné à 224 × 224 pixels. Le test d'espèce contient 160 _crops_. Il mesure la classification sur des oiseaux déjà recadrés. Une mesure sur des photos de groupes prises au téléphone reste nécessaire pour évaluer le comptage affiché de bout en bout.
 
 
 = Sujet avancé : distillation et export
@@ -227,18 +227,18 @@ L'app Flutter, dans le dépôt `pigeon_finder`, charge deux fichiers LiteRT. Ell
 
 == API et distribution
 
-FastAPI reçoit `/telemetry` et `/feedback` sur une VM Compute Engine, derrière Caddy en HTTPS. SQLite persiste les événements. Les lots sont validés et les identifiants d'événement rendent les réessais idempotents. L'API sert le `manifest.json` via `GET /models/latest` et les fichiers via `/releases/{version}/{filename}`. Le manifeste de _release_ décrit les modèles, leurs _thresholds_, leurs tailles, leurs SHA-256 et la version minimale de l'app.
+FastAPI reçoit `/telemetry` et `/feedback` sur une VM Compute Engine, derrière Caddy en HTTPS. SQLite enregistre les événements. L'API valide les lots et utilise les identifiants pour éviter les doublons lors d'un nouvel envoi. L'API sert le `manifest.json` via `GET /models/latest` et les fichiers via `/releases/{version}/{filename}`. Le manifeste de _release_ décrit les modèles, leurs _thresholds_, leurs tailles, leurs SHA-256 et la version minimale de l'app.
 
 Une version publiée a un répertoire immuable et un fichier `lineage.json`. Un pointeur `current.json` sélectionne la version servie. L'app télécharge les fichiers compatibles, vérifie leurs empreintes avant activation et conserve les précédents. Côté serveur, le workflow exécute une prédiction de contrôle après le téléchargement. Le code prévoit d'effectuer un _rollback_ du pointeur si ce contrôle échoue. Les runs cités ici documentent une publication vérifiée et des refus avant publication.
 
-== Entraînement reproductible et promotion gate
+== Reproduire l'entraînement et comparer les modèles
 
 DVC enregistre les versions des données et les dépendances de chaque étape, du prétraitement à l'export. MLflow conserve les paramètres et les résultats des essais, avec SQLite pour les métadonnées et Cloud Storage pour les artefacts. Le workflow GitHub Actions documente le commit et le fichier `dvc.lock` du candidat et lance l'entraînement sur une VM L4 Spot temporaire.
 
-Le _challenger_ et le _champion_ sont comparés sur les mêmes entrées d'évaluation. Le candidat doit obtenir un macro-F1 au moins égal ainsi qu'une erreur de comptage et une taille au plus égales à celles de l'actif. Le pire temps sur trois mesures d'inférence doit rester inférieur à deux secondes. La _coverage_ et l'_accuracy_ sous abstention sont mesurées lors de l'évaluation du classifieur.
+Le candidat et le modèle actif sont comparés sur les mêmes données. Le candidat doit obtenir un macro-F1 au moins égal ainsi qu'une erreur de comptage et une taille au plus égales à celles de l'actif. Le pire temps sur trois mesures d'inférence doit rester inférieur à deux secondes. La _coverage_ et l'_accuracy_ sous abstention sont mesurées lors de l'évaluation du classifieur.
 
 
-= Monitoring et feedback loop
+= Suivi et réentraînement
 
 == Exploiter le feedback
 
@@ -259,7 +259,7 @@ Le _challenger_ et le _champion_ sont comparés sur les mêmes entrées d'évalu
 
     Pour chaque version du modèle, l'alerte se déclenche si les utilisateurs ont évalué au moins 30 oiseaux sur les sept derniers jours et corrigé au moins 20 % des prédictions.
 
-    Pour 30 oiseaux évalués, 6 corrections suffisent à déclencher l'alerte (20 %). Le système enregistre une demande d'examen par version du modèle, sans créer de doublon si l'alerte se répète.
+    Le système enregistre une demande d'examen par version du modèle, sans créer de doublon si l'alerte se répète.
   ],
   figure(
     extrait("grafana-latency", 859, 0, 0, 859, 692),
@@ -271,7 +271,7 @@ Le taux de correction peut augmenter si les utilisateurs signalent davantage les
 
 == Préparer de nouvelles données
 
-Le workflow se lance chaque semaine sur `main` ou à la demande. Le parcours cloud récupère les JPEG consentis depuis Supabase. Sur les 15 photos du rapport versionné, le détecteur retrouve le nombre déclaré pour huit photos et produit neuf _crops_ candidats. Le filtre de confiance en retient huit, dont sept pigeons bisets. Le workflow compare les empreintes des données d'entraînement au _lineage_ de la version active avant de relancer l'entraînement.
+Le workflow se lance chaque semaine sur `main` ou à la demande. Le workflow récupère depuis Supabase les photos JPEG dont les utilisateurs autorisent l'envoi. Sur les 15 photos du relevé enregistré dans le dépôt, le détecteur retrouve le nombre déclaré pour huit photos et produit neuf _crops_ candidats. Le filtre de confiance en retient huit, dont sept pigeons bisets. Le workflow compare les empreintes des données d'entraînement au _lineage_ de la version active avant de relancer l'entraînement.
 
 Lors du lancement planifié du 14 décembre, le runner n'a pas le droit de lire `current.json`, qui indique la version active. L'entraînement ne démarre pas, malgré le statut vert de GitHub Actions.
 
@@ -280,7 +280,7 @@ Sur `develop`, le simulateur associe les corrections à des photos déjà étiqu
 == Preuves obtenues
 
 - *Remontée des métriques.* Le simulateur génère 194 photos et retrouve les 194 événements dans Prometheus lors de l'essai du 12 décembre.
-- *Réentraînement automatique.* Le 16 décembre, 6 corrections sur 30 retours déclenchent l'alerte et l'entraînement du candidat 0.3.3. Son macro-F1 inférieur entraîne son refus. L'API de test conserve la version 0.3.2.
+- *Réentraînement automatique.* Le 16 décembre, 6 corrections sur 30 retours déclenchent l'alerte et l'entraînement du candidat 0.3.3. Son macro-F1 est inférieur à celui du modèle actif. Le workflow refuse donc sa publication. L'API de test conserve la version 0.3.2.
 - *Publication d'un candidat accepté.* Le lancement manuel forcé du 10 décembre entraîne et publie `0.3.1-p4.48567667922.1`. Une prédiction confirme que le client utilise cette version.
 
 #figure(
@@ -365,22 +365,22 @@ Sur `develop`, le simulateur associe les corrections à des photos déjà étiqu
 
 == Lecture des résultats
 
-*Comptage.* Le détecteur fait mieux que la référence simple, mais les photos de groupe pèsent peu dans la moyenne. Sur les deux images à cinq pigeons ou plus, l'erreur moyenne est de 1,0. Un jeu de photos de groupes prises au téléphone permettrait de tester le cas où le comptage apporte le plus.
+*Comptage.* Le détecteur fait mieux que la référence simple, mais les photos de groupe pèsent peu dans la moyenne. Sur les deux images à cinq pigeons ou plus, l'erreur moyenne est de 1,0. Des photos de groupes prises au téléphone permettraient de mieux mesurer les erreurs de comptage.
 
 *Classification.* Sur cinq _folds_ et deux _seeds_, les logits seuls font gagner 2,7 points de macro-F1 et la distillation de logits et de _features_ en gagne 4,9, avec dix comparaisons appariées favorables sur dix. Le résultat du _frozen test set_ reste pratiquement identique entre le _student_ seul et le _student_ distillé. L'_accuracy_ parmi les réponses conservées passe de 87,0 % à 91,7 %, tandis que la _coverage_ passe de 81,9 % à 75,6 %. Pour l'utilisateur, la version distillée donne des réponses plus souvent correctes lorsqu'elle se prononce et s'abstient plus fréquemment.
 
-*Mobile.* La mesure correspond à la release 0.1.0 avec l'app Android 0.6.0, sur deux installations et 15 photos. Détection et classification comprises, le 90e percentile est de 157 ms et le maximum de 215 ms. Ce relevé montre que le prototype tient le budget sur les observations disponibles. La mémoire, la batterie et la classe d'appareil ne sont pas renseignées dans cette mesure.
+*Mobile.* La mesure correspond à la release 0.1.0 avec l'app Android 0.6.0, sur deux installations et 15 photos. Détection et classification comprises, le 90e percentile est de 157 ms et le maximum de 215 ms. Sur ces 15 photos, le traitement reste sous la limite de deux secondes. Ce test ne mesure ni la mémoire utilisée ni la consommation de batterie. Il ne précise pas la gamme du téléphone.
 
 
 = Qualité du livrable et contributions
 
 == Code, configuration et contrôles
 
-Le livrable technique regroupe dans le dépôt PIAF le pipeline et les données déclarées dans DVC, le package d'inférence Python, l'API, l'infrastructure et le _monitoring_. Les fichiers `uv.lock` fixent les dépendances Python. La CI exécute les contrôles pre-commit et les tests par composant. Le workflow API valide également les schémas et construit l'image Docker. Les fichiers Compose et les exemples d'environnement décrivent la configuration d'exécution. Les identifiants nécessaires à l'exploitation restent hors du dépôt.
+Le livrable technique regroupe dans le dépôt PIAF le pipeline et les données déclarées dans DVC, le package d'inférence Python, l'API, l'infrastructure et le _monitoring_. Les fichiers `uv.lock` fixent les dépendances Python. La CI exécute les contrôles pre-commit et les tests par composant. Le workflow API valide également les schémas et construit l'image Docker. Les fichiers Compose et les exemples d'environnement décrivent la configuration d'exécution. Les mots de passe et les jetons d'accès restent hors du dépôt.
 
 - *Reproduire et expliquer un entraînement.* Consulter `modelling/dvc.yaml`, `dvc.lock` et `params.yaml`, puis les métriques exportées. L'identifiant MLflow et le _lineage_ relient une version à son entraînement.
-- *Vérifier la distribution.* Les tests de l'API exercent le contrat de compatibilité et la gestion des versions. Le contrôle après publication vérifie le chargement et une prédiction. L'artefact du run contient le résultat de comparaison et la décision.
-- *Vérifier la revue.* Les tests de _monitoring_ et le simulateur vérifient le _threshold_, la déduplication et la séparation de la version de test. Les contrôles portent sur les étapes réellement exécutées et le modèle effectivement servi.
+- *Vérifier la distribution.* Les tests de l'API vérifient la compatibilité avec l'application et la gestion des versions. Le contrôle après publication vérifie le chargement et une prédiction. L'archive de l'essai contient la comparaison et la décision de publication.
+- *Vérifier les alertes.* Les tests et le simulateur vérifient le seuil de déclenchement, l'absence de demandes en double et l'isolation du modèle de test. Ils contrôlent aussi l'entraînement et la version servie par l'API.
 
 == Contributions de l'équipe
 
