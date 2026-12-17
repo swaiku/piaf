@@ -253,7 +253,7 @@ Pour 30 oiseaux évalués, 6 corrections suffisent à déclencher l’alerte (20
   caption: [Exemple de suivi dans Grafana. Sur 251 prédictions simulées en sept jours, le modèle ne propose aucune espèce dans 55 cas (21,9 %).],
 )
 
-Le taux de correction sert de signal opérationnel. Il dépend aussi des personnes qui choisissent de corriger et des types de photos qu’elles envoient. Une hausse motive un examen des exemples. La comparaison sur un test fixe reste nécessaire pour estimer la qualité du candidat.
+Le taux de correction peut augmenter si les utilisateurs signalent davantage les erreurs ou envoient des photos plus difficiles à classer. Cette hausse seule ne prouve pas que le modèle se dégrade. Nous comparons donc les deux versions sur les mêmes images de test.
 
 == Préparer de nouvelles données
 
