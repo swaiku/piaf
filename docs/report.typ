@@ -242,9 +242,16 @@ Le _challenger_ et le _champion_ sont comparés sur les mêmes entrées d’éva
 
 == Exploiter le feedback
 
-Grafana affiche les métriques de l’API collectées par Prometheus. Pour chaque version du modèle, l’alerte se déclenche si les utilisateurs ont évalué au moins 30 oiseaux sur les sept derniers jours et corrigé au moins 20 % des prédictions.
+Grafana affiche les métriques collectées par Prometheus dans cinq tableaux de bord PIAF : _API Health & Ingestion_, _Inference Traffic_, _Mobile Inference Latency_, _Model Quality_ et _Prediction Outputs_.
+
+Pour chaque version du modèle, l’alerte se déclenche si les utilisateurs ont évalué au moins 30 oiseaux sur les sept derniers jours et corrigé au moins 20 % des prédictions.
 
 Pour 30 oiseaux évalués, 6 corrections suffisent à déclencher l’alerte (20 %). Le système enregistre une demande d’examen par version du modèle, sans créer de doublon si l’alerte se répète.
+
+#figure(
+  image("images/report/grafana-predictions.png", width: 11cm),
+  caption: [Exemple de suivi dans Grafana. Sur 251 prédictions simulées en sept jours, le modèle ne propose aucune espèce dans 55 cas (21,9 %).],
+)
 
 Le taux de correction sert de signal opérationnel. Il dépend aussi des personnes qui choisissent de corriger et des types de photos qu’elles envoient. Une hausse motive un examen des exemples. La comparaison sur un test fixe reste nécessaire pour estimer la qualité du candidat.
 
