@@ -163,11 +163,23 @@ with the lot; replay retries do not duplicate events.
 
 ## Tests
 
+On failure, open **Détails de l’échec**, then **Charger les détails GitHub**
+for links to the failed steps and short error excerpts.
+In the same history entry, **Résultat de cet essai** distinguishes publication,
+rejection with the active model retained, and technical failure.
+**Comparaison du candidat**, collapsed by default, shows conditions, measurements and ✅/❌.
+A new launch is blocked while GitHub reports a queued or running model iteration.
+
 ```sh
 uv run --project monitoring/simulator --frozen --python 3.12 python -m unittest discover -s monitoring/simulator -v
 ```
 
 ## First complete run: acceptance evidence
+
+For diagnosis, `check_only=true` in a manual GitHub dispatch verifies preparation,
+exports and inference without training or publishing. Normal simulator dispatches
+still train automatically. After a technical failure, `resume_run=<run_id>-<attempt>`
+reuses the checkpoint; see [preflight and recovery](../../infra/cloud/README.md#preflight-and-recovery).
 
 Before merging, deploy the matching API and Caddy routes; the automatic deployment updates only the simulator. Verify `/simulation/models/latest?app_version=0.3.0` internally and through the public API. The first run initializes a simulation baseline from the normal release when absent. Preserve the existing mounted token path via `PIAF_REVIEW_GITHUB_TOKEN_PATH` when using `deploy-p4.sh`.
 

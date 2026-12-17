@@ -189,6 +189,25 @@ The current simulator writes only to Prometheus.
 
 ## P4 GPU training
 
+### Preflight and recovery
+
+Each iteration checks the active release, deployed publisher, MLflow and the CPU
+export/inference path before starting the GPU. A failed preflight stops the iteration.
+Alerts, the simulator and weekly retraining keep their normal automatic behavior.
+For diagnosis, a manual dispatch with `check_only=true` runs those checks without
+training or publication. CPU checks still use storage and MLflow.
+
+After an export or publication failure, set `resume_run=<run_id>-<attempt>` and
+reuse the original `target` and `observed_version` from that attempt's `run.json`.
+The workflow restores its data and weights, checks code/settings, SHA-256 and
+MLflow provenance, then exports and compares against the current active release.
+Recovery never falls back to retraining. The original approval is not reused.
+
+New runs save the complete checkpoint before DVC upload, and retain it in the
+GitHub evidence, so a failed upload need not discard a successful training.
+Preflight cannot guarantee model improvement, GPU availability or absence of Spot
+preemption; the unchanged promotion gate decides whether to publish.
+
 The `PIAF model iteration` workflow runs on the self-hosted runner `piaf-platform`
 (label `piaf-model`, user `piaf-runner`, home `/srv/piaf/runner`). Only the
 `distill_student` stage leaves it: [train-on-gpu.sh](train-on-gpu.sh) signs in as
@@ -200,6 +219,7 @@ it trains, logs to MLflow, runs `dvc push`, writes its lock file, metrics, log a
 The runner pulls the outputs and continues with evaluation, export and comparison.
 
 The VM never outlives the job: the workflow deletes it, and Compute Engine deletes it
-after `--max-run-duration=3h` or on Spot preemption. A preempted run fails; rerun it.
+after `--max-run-duration=3h` or on Spot preemption. A preempted run fails; inspect
+the saved results before attempting recovery. Never blindly rerun new GPU training.
 `piaf-platform` reads the DVC bucket and may create objects only under `runs/p4/`.
 A 15-epoch distillation takes about 3 minutes on the L4 (macro-F1 0.835 on 2026-12-10).

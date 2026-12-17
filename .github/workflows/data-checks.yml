@@ -28,7 +28,7 @@ jobs:
     env:
       UV_NO_SYNC: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: uv sync --frozen --extra cpu
       - run: uv run dvc pull --with-deps prepare_species_data
       # Stops on corrupt images, a photographer in two splits or a missing test class, and

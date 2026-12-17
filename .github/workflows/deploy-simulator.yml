@@ -21,7 +21,7 @@ jobs:
     if: github.ref == 'refs/heads/develop'
     runs-on: [self-hosted, linux, piaf-model]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Update the simulator with the VM's existing credentials
         shell: bash
         run: |

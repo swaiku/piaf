@@ -2,6 +2,9 @@
 # Run the distill_student DVC stage on a temporary L4 Spot VM, then bring its outputs back here.
 set -euo pipefail
 : "${PIAF_LAUNCHER_CREDENTIALS:?}" "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}"
+[[ "${PIAF_CHECK_ONLY:-false}" != true ]] || { echo 'Check-only mode cannot start GPU training'; exit 1; }
+input_lock=${1:?Pass the prepared DVC input lock}
+test -f "$input_lock"
 
 project=piaf-hesso-machledata
 name="piaf-trainer-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
@@ -17,7 +20,7 @@ launcher() {
 
 git -C "$root" archive --format=tar HEAD | gcloud storage cp - "$prefix/code.tar"
 # the lock this run trains on: the commit's, with the app photos the workflow just refreshed
-gcloud storage cp "$root/modelling/dvc.lock" "$prefix/input.lock"
+gcloud storage cp "$input_lock" "$prefix/input.lock"
 
 zone=
 for candidate in europe-west6-b europe-west6-c; do
@@ -45,8 +48,18 @@ until gcloud storage ls "$prefix/done" >/dev/null 2>&1; do
   status=$(launcher compute instances describe "$name" --zone="$zone" --format='value(status)' 2>/dev/null || echo DELETED)
   if [[ "$status" != PROVISIONING && "$status" != STAGING && "$status" != RUNNING ]]; then
     gcloud storage ls "$prefix/done" >/dev/null 2>&1 && break
+    if gcloud storage ls "$prefix/checkpoint-ready" >/dev/null 2>&1; then
+      echo '::warning::Training completed, but DVC upload failed. Recovering the paid checkpoint.'
+      checkpoint=$(mktemp -d)
+      gcloud storage cp "$prefix/checkpoint.tar" "$checkpoint/checkpoint.tar"
+      tar -xf "$checkpoint/checkpoint.tar" -C "$checkpoint"
+      # Replace the directory, never overwrite DVC cache-linked files in place.
+      rm -rf "$root/modelling/outputs/distill"
+      mv "$checkpoint/distill" "$root/modelling/outputs/distill"
+      break
+    fi
     gcloud storage cat "$prefix/train.log" 2>/dev/null | tail -n 100 || true
-    echo "::error::Trainer VM $name ended ($status) before finishing; rerun the workflow."
+    echo "::error::Trainer VM $name ended ($status) before finishing. Do not retrain: inspect $prefix for recoverable outputs."
     exit 1
   fi
   sleep 30
@@ -56,4 +69,10 @@ gcloud storage cat "$prefix/train.log" 2>/dev/null | tail -n 30 || true
 
 gcloud storage cp "$prefix/dvc.lock" "$root/modelling/dvc.lock"
 gcloud storage cp "$prefix/train_student_distill.json" "$root/modelling/metrics/train_student_distill.json"
-(cd "$root/modelling" && uv run --no-sync dvc pull distill_student)
+if [[ -n "${checkpoint:-}" ]]; then
+  # Rebuild the local cache from the rescued weights so resume_run can retrieve it later.
+  (cd "$root/modelling" && uv run --no-sync dvc commit --force distill_student)
+  (cd "$root/modelling" && uv run --no-sync dvc push distill_student) || echo '::warning::DVC upload still unavailable; the workflow evidence retains the complete checkpoint.'
+else
+  (cd "$root/modelling" && uv run --no-sync dvc pull distill_student)
+fi

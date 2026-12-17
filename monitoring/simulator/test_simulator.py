@@ -135,10 +135,15 @@ def environment(directory, **overrides):
 
 
 def open_app():
-    return AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
+    return AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=15).run()
 
 
 class InterfaceTests(unittest.TestCase):
+    def setUp(self):
+        evidence = patch("review_runs.workflow_evidence", return_value=None)
+        evidence.start()
+        self.addCleanup(evidence.stop)
+
     def test_training_button_dispatches_without_a_photo_csv_or_an_alert_replay(self):
         with (
             TemporaryDirectory() as directory,
@@ -252,10 +257,8 @@ class InterfaceTests(unittest.TestCase):
             patch(
                 "review_runs.test_runs",
                 return_value={
-                    "P4 · test · 0.0.0-degraded": [run],
-                    "P4 · cloud · 0.0.0-degraded": [
-                        {**run, "html_url": "https://example.org/wrong"}
-                    ],
+                    "test · 0.0.0-degraded": [run],
+                    "cloud · 0.0.0-degraded": [{**run, "html_url": "https://example.org/wrong"}],
                 },
             ),
             patch(
@@ -285,6 +288,163 @@ class InterfaceTests(unittest.TestCase):
             app.button[1].click().run()
             start.assert_not_called()
             self.assertIn("ne peut pas dépasser", app.error[0].value)
+
+    def test_failed_workflow_does_not_show_training_as_still_running(self):
+        run = {
+            "id": 18,
+            "run_attempt": 1,
+            "status": "completed",
+            "conclusion": "failure",
+            "html_url": "https://github.com/owner/repo/actions/runs/18",
+        }
+        with (
+            TemporaryDirectory() as directory,
+            environment(
+                directory,
+                PIAF_REVIEW_GITHUB_REPOSITORY="owner/repo",
+                PIAF_REVIEW_GITHUB_TOKEN="test-read-token",
+            ),
+            patch("review_runs.test_runs", return_value={"test · failed-version": [run]}),
+            patch(
+                "review_runs.workflow_failure",
+                return_value={
+                    "steps": [
+                        {
+                            "name": "Prepare DVC",
+                            "url": run["html_url"] + "/job/99#step:8:1",
+                            "excerpt": "line 122: unexpected EOF while looking for matching quote",
+                        }
+                    ],
+                    "warning": None,
+                },
+            ) as details,
+        ):
+            database = Path(directory) / "history.db"
+            initialize(database)
+            save_replay(
+                database,
+                True,
+                "simulation_result="
+                + json.dumps(
+                    {
+                        "version": "failed-version",
+                        "objects": 30,
+                        "corrections": 6,
+                        "alert": True,
+                        "training_ready": False,
+                    }
+                ),
+            )
+            app = open_app()
+            self.assertFalse(app.exception)
+            messages = [item.value for item in app.markdown]
+            self.assertTrue(any("Non vérifié : le workflow a échoué" in m for m in messages))
+            self.assertFalse(any("Préparation automatique des photos" in m for m in messages))
+            snapshot = {
+                "observed_version": "failed-version",
+                "candidate": "0.3.2",
+                "trained": True,
+                "n_train_app": 30,
+                "comparison": None,
+                "publication": "failure",
+                "served": "0.3.1",
+                "retained": True,
+                "proof": "https://example.org/evidence",
+            }
+            metrics = {
+                "macro_f1": 0.8166,
+                "count_mae": 0.1042,
+                "size_bytes": 12066256,
+                "latency_ms": 89,
+            }
+            snapshot["comparison"] = {
+                "active": metrics,
+                "candidate": {**metrics, "macro_f1": 0.8168, "latency_ms": 126},
+                "checks": dict.fromkeys(metrics, True),
+                "passed": True,
+                "limits": {"size_bytes": 20000000, "latency_ms": 2000},
+            }
+            run["conclusion"] = "failure"
+            with patch("review_runs.workflow_evidence", return_value=snapshot):
+                app.run()
+            messages = [item.value for item in app.markdown]
+            self.assertTrue(any("Confirmé — candidat 0.3.2" in m for m in messages))
+            self.assertTrue(any("Candidat 0.3.2 accepté" in m for m in messages))
+            self.assertTrue(any("Échec — modèle actif conservé" in m for m in messages))
+            self.assertTrue(any("0.3.1 · conservée" in m for m in messages))
+            self.assertEqual([row["id"] for row in replays(database)], [1])
+            self.assertIsNone(replays(database)[0]["verification"])
+            self.assertFalse(
+                next(
+                    e for e in app.expander if e.proto.label == "Comparaison du candidat"
+                ).proto.expanded
+            )
+            self.assertIn("0.8168", app.table[0].value["Candidat"].tolist())
+            self.assertIn("≥ 0.8166", app.table[0].value["Condition"].tolist())
+            self.assertIn("≤ 20.00", app.table[0].value["Condition"].tolist())
+            snapshot["comparison"]["passed"] = False
+            snapshot["comparison"]["checks"]["macro_f1"] = False
+            snapshot["comparison"]["candidate"]["macro_f1"] = 0.7
+            snapshot["publication"] = "skipped"
+            with patch("review_runs.workflow_evidence", return_value=snapshot):
+                app.run()
+            messages = [item.value for item in app.markdown]
+            self.assertTrue(any("Candidat 0.3.2 refusé" in m for m in messages))
+            self.assertTrue(any("Non effectuée : candidat refusé" in m for m in messages))
+            details.assert_not_called()
+            expander = next(e for e in app.expander if e.proto.label == "Détails de l’échec")
+            self.assertFalse(expander.proto.expanded)
+            app.button(key="failure-1").click().run()
+            details.assert_called_once()
+            self.assertTrue(any("unexpected EOF" in item.value for item in app.code))
+            links = app.get("link_button")
+            self.assertTrue(any(link.proto.url.endswith("#step:8:1") for link in links))
+            app.run()
+            self.assertTrue(any("unexpected EOF" in item.value for item in app.code))
+            details.assert_called_once()
+            run["conclusion"] = "success"
+            with patch("review_runs.validate_workflow", side_effect=ValueError("Training skipped")):
+                app.run()
+            messages = [item.value for item in app.markdown]
+            self.assertTrue(any("Non vérifié : consulter le workflow" in m for m in messages))
+            self.assertFalse(any("Préparation automatique des photos" in m for m in messages))
+            for publication, passed, retained, verdict in (
+                ("skipped", False, True, "VALIDÉ — candidat refusé"),
+                ("success", True, False, "VALIDÉ ET PUBLIÉ"),
+            ):
+                snapshot["publication"] = publication
+                snapshot["retained"] = retained
+                snapshot["comparison"]["passed"] = passed
+                snapshot["comparison"]["checks"]["macro_f1"] = passed
+                snapshot["comparison"]["candidate"]["macro_f1"] = 0.8168 if passed else 0.7
+                snapshot["served"] = "0.3.1" if retained else "0.3.2"
+                receipt = {"run": run, "proof": snapshot["proof"], "publication": publication}
+                with (
+                    patch("review_runs.workflow_evidence", return_value=snapshot),
+                    patch("review_runs.validate_workflow", return_value=receipt),
+                    patch("run_history.save_verification"),
+                ):
+                    app.run()
+                self.assertFalse(app.exception)
+                self.assertTrue(any(verdict in item.value for item in app.success))
+            self.assertEqual([row["id"] for row in replays(database)], [1])
+
+    def test_pending_workflow_blocks_the_alert_before_sending_feedback(self):
+        with (
+            TemporaryDirectory() as directory,
+            environment(
+                directory,
+                PIAF_REVIEW_GITHUB_REPOSITORY="owner/repo",
+                PIAF_REVIEW_GITHUB_TOKEN="test-token",
+            ),
+            patch("review_runs.test_runs", return_value={"queued": [{"status": "queued"}]}),
+            patch("simulation_jobs.start_feedback") as send,
+        ):
+            app = open_app()
+            app.button[1].click().run()
+            self.assertFalse(app.exception)
+            send.assert_not_called()
+            self.assertTrue(any("Aucun nouveau lancement" in item.value for item in app.error))
 
     def test_history_shows_three_then_loads_three_more_without_deleting(self):
         with TemporaryDirectory() as directory, environment(directory):

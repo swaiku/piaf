@@ -7,6 +7,7 @@ from urllib.error import URLError
 
 from dispatch_webhook import dispatch
 from model_iteration import (
+    MODEL_SIZE_BUDGET_BYTES,
     candidate_version,
     claim,
     comparison_checks,
@@ -14,6 +15,7 @@ from model_iteration import (
     export_candidate,
     has_new_training_data,
     predict,
+    preflight,
     publish,
     publish_through_bucket,
     record_training,
@@ -23,7 +25,55 @@ from model_iteration import (
 
 
 class CloudIterationTest(TestCase):
-    def test_comparison_accepts_any_latency_under_two_seconds(self):
+    def test_preflight_rejects_the_old_api_before_any_gpu_work(self):
+        with (
+            patch(
+                "model_iteration.subprocess.check_output",
+                return_value="--root --source --version",
+            ),
+            patch("model_iteration.distill") as gpu,
+            patch("model_iteration.verify") as verify,
+            self.assertRaisesRegex(ValueError, "outdated"),
+        ):
+            preflight(
+                Path("active"),
+                "https://example.org/api/simulation",
+                "api",
+                Path("photo.jpg"),
+                "http://localhost/simulation",
+            )
+        gpu.assert_not_called()
+        verify.assert_not_called()
+
+    def test_preflight_checks_baseline_permissions_and_real_inference(self):
+        manifest = {"version": "0.3.2"}
+        with (
+            patch(
+                "model_iteration.subprocess.check_output",
+                return_value="--expected-active --restore",
+            ),
+            patch("model_iteration.subprocess.run") as command,
+            patch("model_iteration.read", return_value=manifest),
+            patch("model_iteration.latest", return_value=manifest),
+            patch("model_iteration.require_compatible_baseline") as compatible,
+            patch("model_iteration.verify") as verify,
+            patch("model_iteration.distill") as gpu,
+        ):
+            preflight(
+                Path("active"),
+                "https://example.org/api/simulation",
+                "api",
+                Path("photo.jpg"),
+                "http://localhost/simulation",
+            )
+        compatible.assert_called_once_with(Path("active"))
+        self.assertIn("TemporaryDirectory", command.call_args.args[0][-1])
+        verify.assert_called_once_with(
+            "http://localhost/simulation", "0.3.2", Path("photo.jpg")
+        )
+        gpu.assert_not_called()
+
+    def test_runner_smoke_check_is_below_two_seconds(self):
         active = {
             "evaluation_inputs": {"test": "same"},
             "macro_f1": 0.75,
@@ -36,7 +86,7 @@ class CloudIterationTest(TestCase):
         )
         for field, value in (
             ("latency_ms", 2000.0),
-            ("size_bytes", 1001),
+            ("size_bytes", MODEL_SIZE_BUDGET_BYTES + 1),
             ("macro_f1", 0.74),
             ("count_mae", 0.21),
         ):
@@ -46,6 +96,25 @@ class CloudIterationTest(TestCase):
                 )
         different = {**active, "evaluation_inputs": {"test": "different"}}
         self.assertFalse(comparison_checks(different, active)["same_evaluation_inputs"])
+
+    def test_larger_candidate_can_fit_the_mobile_size_budget(self):
+        active = {
+            "evaluation_inputs": {"test": "same"},
+            "macro_f1": 0.75,
+            "count_mae": 0.2,
+            "size_bytes": 12_000_000,
+            "latency_ms": 20.0,
+        }
+        for size in (12_000_001, MODEL_SIZE_BUDGET_BYTES):
+            with self.subTest(size=size):
+                candidate = {**active, "macro_f1": 0.76, "size_bytes": size}
+                self.assertTrue(all(comparison_checks(candidate, active).values()))
+        oversized = {
+            **active,
+            "macro_f1": 0.76,
+            "size_bytes": MODEL_SIZE_BUDGET_BYTES + 1,
+        }
+        self.assertFalse(comparison_checks(oversized, active)["size_bytes"])
 
     def test_stale_baseline_is_rejected_before_distillation(self):
         with (
@@ -127,13 +196,18 @@ class CloudIterationTest(TestCase):
             patch("model_iteration.run_modelling") as local,
         ):
             with patch.dict(
-                "os.environ", {"PIAF_LAUNCHER_CREDENTIALS": "/tmp/creds.json"}
+                "os.environ",
+                {
+                    "PIAF_LAUNCHER_CREDENTIALS": "/tmp/creds.json",
+                    "PIAF_INPUT_LOCK": "/tmp/input.lock",
+                },
             ):
                 distill()
             self.assertEqual(
                 Path(command.call_args.args[0][0]).parts[-3:],
                 ("infra", "cloud", "train-on-gpu.sh"),
             )
+            self.assertEqual(command.call_args.args[0][1], "/tmp/input.lock")
             local.assert_not_called()
             with patch.dict("os.environ", {}, clear=True):
                 distill()
