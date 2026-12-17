@@ -11,8 +11,11 @@
   version: "Version 1.0",
 )
 
-#set text(size: 11.5pt, lang: "fr")
-#set par(leading: 0.72em)
+#set text(size: 10.5pt, lang: "fr")
+#set par(leading: 0.68em, spacing: 0.85em)
+#set list(spacing: 0.5em)
+#show heading: set block(above: 0.9em, below: 0.45em)
+#set page(margin: (left: 2.8cm, top: 2cm, right: 2cm, bottom: 2cm))
 
 #let result-table(widths, headers, rows, prose: false) = table(
   columns: widths,
@@ -255,17 +258,17 @@ Le candidat et le modèle actif sont comparés sur les mêmes données. Le candi
 })
 
 #grid(
-  columns: (1fr, 1fr), gutter: 12pt,
+  columns: (1.15fr, 0.85fr),
+  gutter: 12pt,
+  align: top,
   [
-    Grafana affiche les métriques collectées par Prometheus dans cinq tableaux de bord PIAF : _API Health & Ingestion_, _Inference Traffic_, _Mobile Inference Latency_, _Model Quality_ et _Prediction Outputs_.
+    Grafana affiche les métriques collectées par Prometheus dans cinq tableaux de bord PIAF : _API Health & Ingestion_, _Inference Traffic_, _Mobile Inference Latency_, _Model Quality_ et _Prediction Outputs_.
 
-    Pour chaque version du modèle, l'alerte se déclenche si les utilisateurs ont évalué au moins 30 oiseaux sur les sept derniers jours et corrigé au moins 20 % des prédictions.
-
-    Le système enregistre une demande d'examen par version du modèle, sans créer de doublon si l'alerte se répète.
+    Pour chaque version du modèle, l'alerte se déclenche si les utilisateurs ont évalué au moins 30 oiseaux sur les sept derniers jours et corrigé au moins 20 % des prédictions. Le système enregistre une demande d'examen par version du modèle, sans créer de doublon si l'alerte se répète.
   ],
   figure(
     extrait("grafana-latency", 859, 0, 0, 859, 692),
-    caption: [Exemple de latences simulées dans Grafana. Sur 201 mesures, la médiane est de 150 ms et le 95e percentile de 345 ms.],
+    caption: [Latences simulées dans Grafana : sur 201 mesures, la médiane est de 150 ms et le 95e percentile de 345 ms.],
   ),
 )
 
@@ -281,22 +284,22 @@ Sur `develop`, le simulateur associe les corrections à des photos déjà étiqu
 
 == Preuves obtenues
 
-- *Activité simulée.* Le 12 décembre, le simulateur génère 194 photos et Prometheus retrouve les 194 événements.
-- *Alerte déclenchée.* Le 16 décembre, 30 retours dont 6 corrections (20 %) déclenchent l'alerte et créent une demande d'examen unique.
-- *Entraînement automatique.* Le workflow entraîne le candidat 0.3.3 avec les 30 exemples de l'application.
-- *Publication refusée.* Le candidat 0.3.3 est comparé au modèle actif 0.3.2 sur les mêmes données. Son macro-F1 (0,8108) est inférieur au seuil (0,8168) : le workflow refuse sa publication et la version 0.3.2 reste servie.
-- *Publication manuelle vérifiée.* Le lancement forcé du 10 décembre entraîne et publie `0.3.1-p4.48567667922.1`. Une prédiction de contrôle confirme que le client utilise cette version.
-- *Contrôles techniques.* Le test de 48 images donne 0,1042 pigeon d'erreur moyenne par photo. `test_releases.py` vérifie le téléchargement et les empreintes, `test_release_admin.py` le _rollback_ et le maintien du modèle actif si une installation échoue.
-
-Les deux captures ci-dessous montrent l'essai du 16 décembre. À gauche, le simulateur confirme chaque étape jusqu'au refus du candidat 0.3.3. À droite, le workflow détaille la comparaison : seul le macro-F1 échoue ; l'erreur de comptage, la taille et la latence sont conformes.
-
-#figure(
-  grid(
-    columns: (1fr, 1fr), gutter: 8pt,
-    extrait("simulation-feedback", 644, 0, 0, 644, 425),
+#grid(
+  columns: (1.15fr, 0.85fr),
+  gutter: 12pt,
+  align: top,
+  [
+    - *Activité simulée.* Le 12 décembre, le simulateur génère 194 photos et Prometheus retrouve les 194 événements.
+    - *Alerte déclenchée.* Le 16 décembre, 30 retours dont 6 corrections (20 %) déclenchent l'alerte et créent une demande d'examen unique.
+    - *Entraînement automatique.* Le workflow Github entraîne le candidat 0.3.3 avec les 30 exemples de l'application.
+    - *Publication refusée.* Le candidat 0.3.3 est comparé au modèle actif 0.3.2 sur les mêmes données. Son macro-F1 (0,8108) est inférieur au seuil (0,8168) : le workflow GitHub Actions refuse sa publication (voir figure 4) et la version 0.3.2 reste servie.
+    - *Publication manuelle vérifiée.* Le lancement forcé du 10 décembre entraîne et publie `0.3.1-p4.48567667922.1`. Une prédiction de contrôle confirme que le client utilise cette version.
+    - *Contrôles techniques.* Le test de 48 images donne 0,1042 pigeon d'erreur moyenne par photo. `test_releases.py` vérifie le téléchargement et les empreintes, `test_release_admin.py` le _rollback_ et le maintien du modèle actif si une installation échoue.
+  ],
+  figure(
     extrait("workflow-decision", 1036, 20, 263, 630, 498),
+    caption: [Décision du workflow : le candidat 0.3.3 (macro-F1 0,8108) est refusé face au modèle actif 0.3.2 (0,8168 requis) ; la version 0.3.2 reste servie.],
   ),
-  caption: [À gauche, le simulateur confirme le réentraînement après 6 corrections sur 30 retours. À droite, GitHub Actions refuse le candidat car son macro-F1 est inférieur à celui du modèle actif (0,8108 contre 0,8168).],
 )
 
 = Résultats par itération
