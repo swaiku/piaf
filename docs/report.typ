@@ -242,7 +242,9 @@ Le _challenger_ et le _champion_ sont comparés sur les mêmes entrées d’éva
 
 == Exploiter le feedback
 
-Prometheus collecte les métriques de l’API et Grafana visualise la santé du service, l’utilisation des versions, la latence et les prédictions. Les corrections sont rapprochées de la télémétrie par version et par objet. Sur une fenêtre de sept jours, l’_alerting rule_ se déclenche à partir de 30 objets rapprochés et de 20 % de désaccords. Le rejeu sur la VM a distingué un scénario avec 5 désaccords sur 30 d’un scénario avec 6 sur 30 et a confirmé la déduplication de la demande de _review_.
+Grafana affiche les métriques de l’API collectées par Prometheus. Pour chaque version du modèle, l’alerte se déclenche si les utilisateurs ont évalué au moins 30 oiseaux sur les sept derniers jours et corrigé au moins 20 % des prédictions.
+
+Pour 30 oiseaux évalués, 6 corrections suffisent à déclencher l’alerte (20 %). Le système enregistre une demande d’examen par version du modèle, sans créer de doublon si l’alerte se répète.
 
 Le taux de correction sert de signal opérationnel. Il dépend aussi des personnes qui choisissent de corriger et des types de photos qu’elles envoient. Une hausse motive un examen des exemples. La comparaison sur un test fixe reste nécessaire pour estimer la qualité du candidat.
 
