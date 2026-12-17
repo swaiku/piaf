@@ -160,6 +160,8 @@ Après entraînement, la conversion en float16 réduit la taille des poids tout 
   ),
 )
 
+Ces mesures viennent de `modelling/metrics/export_student.json`. L'accord compare les classes prédites par LiteRT et PyTorch sur les mêmes images ; une taille plus faible ne suffit pas à choisir un export.
+
 
 = Implémentation : de la photo au modèle actif
 
@@ -279,9 +281,14 @@ Sur `develop`, le simulateur associe les corrections à des photos déjà étiqu
 
 == Preuves obtenues
 
-- *Remontée des métriques.* Le simulateur génère 194 photos et retrouve les 194 événements dans Prometheus lors de l'essai du 12 décembre.
-- *Réentraînement automatique.* Le 16 décembre, 6 corrections sur 30 retours déclenchent l'alerte et l'entraînement du candidat 0.3.3. Son macro-F1 est inférieur à celui du modèle actif. Le workflow refuse donc sa publication. L'API de test conserve la version 0.3.2.
-- *Publication d'un candidat accepté.* Le lancement manuel forcé du 10 décembre entraîne et publie `0.3.1-p4.48567667922.1`. Une prédiction confirme que le client utilise cette version.
+- *Activité simulée.* Le 12 décembre, le simulateur génère 194 photos et Prometheus retrouve les 194 événements.
+- *Alerte déclenchée.* Le 16 décembre, 30 retours dont 6 corrections (20 %) déclenchent l'alerte et créent une demande d'examen unique.
+- *Entraînement automatique.* Le workflow entraîne le candidat 0.3.3 avec les 30 exemples de l'application.
+- *Publication refusée.* Le candidat 0.3.3 est comparé au modèle actif 0.3.2 sur les mêmes données. Son macro-F1 (0,8108) est inférieur au seuil (0,8168) : le workflow refuse sa publication et la version 0.3.2 reste servie.
+- *Publication manuelle vérifiée.* Le lancement forcé du 10 décembre entraîne et publie `0.3.1-p4.48567667922.1`. Une prédiction de contrôle confirme que le client utilise cette version.
+- *Contrôles techniques.* Le test de 48 images donne 0,1042 pigeon d'erreur moyenne par photo. `test_releases.py` vérifie le téléchargement et les empreintes, `test_release_admin.py` le _rollback_ et le maintien du modèle actif si une installation échoue.
+
+Les deux captures ci-dessous montrent l'essai du 16 décembre. À gauche, le simulateur confirme chaque étape jusqu'au refus du candidat 0.3.3. À droite, le workflow détaille la comparaison : seul le macro-F1 échoue ; l'erreur de comptage, la taille et la latence sont conformes.
 
 #figure(
   grid(
