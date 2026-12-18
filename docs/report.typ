@@ -240,7 +240,7 @@ Une version publiée a un répertoire immuable et un fichier `lineage.json`. Un 
 
 DVC enregistre les versions des données et les dépendances de chaque étape, du prétraitement à l'export. MLflow conserve les paramètres et les résultats des essais, avec SQLite pour les métadonnées et Cloud Storage pour les artefacts. Le workflow GitHub Actions documente le commit et le fichier `dvc.lock` du candidat et lance l'entraînement sur une VM L4 Spot temporaire.
 
-Le candidat et le modèle actif sont comparés sur les mêmes données. Le candidat doit obtenir un macro-F1 au moins égal ainsi qu'une erreur de comptage et une taille au plus égales à celles de l'actif. Le pire temps sur trois mesures d'inférence doit rester inférieur à deux secondes. La _coverage_ et l'_accuracy_ sous abstention sont mesurées lors de l'évaluation du classifieur.
+Le candidat et le modèle actif sont comparés sur les mêmes données. Le candidat doit obtenir un macro-F1 au moins égal et une erreur de comptage au plus égale à ceux de l'actif. Le détecteur et le classifieur doivent totaliser au plus 20 Mo (20 000 000 octets). Sur le runner, le pire de trois mesures, chacune étant la médiane de dix inférences LiteRT sur une photo de contrôle, doit rester inférieur à deux secondes. Ce contrôle ne remplace pas les mesures sur téléphone. La _coverage_ et l'_accuracy_ sous abstention sont mesurées lors de l'évaluation du classifieur.
 
 
 = Suivi et réentraînement
@@ -291,7 +291,7 @@ Sur `develop`, le simulateur associe les corrections à des photos déjà étiqu
   [
     - *Activité simulée.* Le 12 décembre, le simulateur génère 194 photos et Prometheus retrouve les 194 événements.
     - *Alerte déclenchée.* Le 16 décembre, 30 retours dont 6 corrections (20 %) déclenchent l'alerte et créent une demande d'examen unique.
-    - *Entraînement automatique.* Le workflow Github entraîne le candidat 0.3.3 avec les 30 exemples de l'application.
+    - *Entraînement automatique.* Le #link(repo + "/actions/runs/49783928350")[run 49783928350] entraîne le candidat 0.3.3 avec 30 exemples d'entraînement réutilisés et six désaccords simulés. Les preuves confirment 30 crops revus intégrés au student. Tous appartiennent à `collared_dove` : cet essai vérifie le parcours serveur, pas un gain sur de nouvelles photos mobiles.
     - *Publication refusée.* Le candidat 0.3.3 est comparé au modèle actif 0.3.2 sur les mêmes données. Son macro-F1 (0,8108) est inférieur au seuil (0,8168) : le workflow GitHub Actions refuse sa publication (voir figure 4) et la version 0.3.2 reste servie.
     - *Publication manuelle vérifiée.* Le lancement forcé du 10 décembre entraîne et publie `0.3.1-p4.48567667922.1`. Une prédiction de contrôle confirme que le client utilise cette version.
     - *Contrôles techniques.* Le test de 48 images donne 0,1042 pigeon d'erreur moyenne par photo. `test_releases.py` vérifie le téléchargement et les empreintes, `test_release_admin.py` le _rollback_ et le maintien du modèle actif si une installation échoue.
@@ -417,7 +417,8 @@ Le livrable technique regroupe dans le dépôt PIAF le pipeline et les données 
 Je termine ce projet avec un sentiment de satisfaction. Je suis très content de la pipeline que nous avons réalisée, parce qu'elle est complète : elle va de la photo prise sur le téléphone jusqu'à la publication d'un nouveau modèle. J'ai aussi été étonné de voir les modèles tourner aussi vite sur Android (121 ms en médiane), je ne m'attendais pas à de telles performances. Il reste à faire tourner la boucle avec une vraie correction d'utilisateur.
 
 === Ismail Mehmeti
-#todo[Ismail][Ton avis sur le projet dans son ensemble.]
+
+Ce projet m'a permis de comprendre le travail nécessaire pour rendre un modèle utilisable au-delà de son entraînement. Pour la partie P3, j'ai mis en place l'API et le déploiement cloud, ainsi que la distribution et la traçabilité des versions des modèles. Les difficultés de configuration et d'accès entre les services m'ont appris à vérifier chaque étape avec des tests concrets. Je retiens surtout qu'un modèle performant doit aussi pouvoir être distribué, mis à jour et retrouvé grâce à sa provenance. Je suis satisfait de voir cette plateforme reliée à l'application sur téléphone.
 
 === Jean-Nicolas Thurre
 #todo[Jean-Nicolas][Ton avis sur le projet dans son ensemble.]
