@@ -424,4 +424,5 @@ Je termine ce projet avec un sentiment de satisfaction. Je suis très content de
 Ce projet m'a permis de comprendre le travail nécessaire pour rendre un modèle utilisable au-delà de son entraînement. Pour la partie P3, j'ai mis en place l'API et le déploiement cloud, ainsi que la distribution et la traçabilité des versions des modèles. Les difficultés de configuration et d'accès entre les services m'ont appris à vérifier chaque étape avec des tests concrets. Je retiens surtout qu'un modèle performant doit aussi pouvoir être distribué, mis à jour et retrouvé grâce à sa provenance. Je suis satisfait de voir cette plateforme reliée à l'application sur téléphone.
 
 === Jean-Nicolas Thurre
-#todo[Jean-Nicolas][Ton avis sur le projet dans son ensemble.]
+
+Ce projet m'a permis d'expérimenter la mise en place d'une pipeline MLOps avancée, notamment le monitoring avec Grafana, les alertes avec Prometheus et l'automatisation du réentraînement avec GitHub Actions. La création d'un simulateur d'API m'a démontré l'intérêt de développer ses propres outils de test pour les systèmes complexes. Je suis satisfait d'avoir contribué à la boucle de réentraînement et d'avoir participé à ce projet, tant pour son sujet original que pour le travail en équipe.
