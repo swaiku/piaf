@@ -28,9 +28,13 @@ uv sync --frozen --extra cu128
 uv pip install pip # mlflow.pytorch.log_model calls pip to check the requirements
 uv run python -c 'import torch; assert torch.cuda.is_available(), "No CUDA device"'
 uv run dvc config --local core.no_scm true
-uv run dvc pull
+uv run dvc pull data/interim/inat_crops data/processed/species/split.csv outputs/teacher data/interim/app_crops
 uv run dvc repro --force --single-item distill_student
-uv run dvc push distill_student
+# Preserve the paid result before DVC publication, which can fail independently.
+tar -cf /tmp/piaf-checkpoint.tar -C outputs distill
+gcloud storage cp /tmp/piaf-checkpoint.tar "$prefix/checkpoint.tar"
 gcloud storage cp dvc.lock "$prefix/dvc.lock"
 gcloud storage cp metrics/train_student_distill.json "$prefix/train_student_distill.json"
+echo ok | gcloud storage cp - "$prefix/checkpoint-ready"
+uv run dvc push distill_student
 echo ok | gcloud storage cp - "$prefix/done"

@@ -45,10 +45,28 @@ services:
     environment:
       PIAF_PROMETHEUS_URL: http://piaf-prometheus:9090
       PIAF_GRAFANA_URL: https://${GRAFANA_DOMAIN:?Set GRAFANA_DOMAIN in the Grafana .env}
+      PIAF_REVIEW_HISTORY_DB: /var/lib/piaf-simulator/history.db
+      PIAF_REVIEW_API_URL: http://piaf-api:8000
+      PIAF_REVIEW_PROMETHEUS_URL: http://piaf-prometheus:9090
+      PIAF_REVIEW_GITHUB_REPOSITORY: ${PIAF_GITHUB_REPOSITORY:-swaiku/piaf}
+      PIAF_REVIEW_GITHUB_TOKEN_FILE: /run/secrets/github_read_token
+    env_file:
+      - /srv/piaf/config/api.env
+    volumes:
+      - simulator-state:/var/lib/piaf-simulator
+      - type: bind
+        source: ${PIAF_REVIEW_GITHUB_TOKEN_PATH:-/srv/piaf/config/github_read_token}
+        target: /run/secrets/github_read_token
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "127.0.0.1:8501:8501"
     networks:
       - proxy
+
+volumes:
+  simulator-state:
 
 networks:
   proxy:

@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import ValidationError
 
+from pigeon_api.feedback_metrics import metrics as feedback_metrics
 from pigeon_api.metrics import HTTPMetrics, Metrics
 from pigeon_api.releases import Releases, version_key
 from pigeon_api.store import Store
@@ -55,6 +56,9 @@ def create_app(
         if allow_test_releases is not None
         else os.environ.get("PIAF_ALLOW_TEST_RELEASES") == "1",
     )
+    simulation_releases = Releases(
+        releases.root.parent / "simulation/releases", manifest_schema, allow_test_releases is True
+    )
 
     @asynccontextmanager
     async def lifespan(app):
@@ -70,22 +74,31 @@ def create_app(
     @app.get("/metrics", include_in_schema=False)
     def scrape_metrics():
         content, content_type = metrics.render()
-        return Response(content=content, headers={"Content-Type": content_type})
+        return Response(
+            content=content + feedback_metrics(store.path.resolve()),
+            headers={"Content-Type": content_type},
+        )
 
     @app.get("/health")
     def health():
         store.check()
         return {"status": "ok"}
 
+    @app.get("/simulation/models/latest")
     @app.get("/models/latest")
-    def latest(app_version: str, current_version: str | None = None):
+    def latest(request: Request, app_version: str, current_version: str | None = None):
         try:
             app_key = version_key(app_version, manifest_schema)
             if current_version is not None:
                 version_key(current_version, manifest_schema)
         except ValidationError:
             raise HTTPException(422, "Use valid SemVer versions") from None
-        manifest, _ = releases.load()
+        storage = (
+            simulation_releases
+            if request.scope["route"].path.startswith("/simulation/")
+            else releases
+        )
+        manifest, _ = storage.load()
         if app_key < version_key(manifest["min_app_version"], manifest_schema):
             raise HTTPException(409, "App version incompatible with current release")
         headers = {"Cache-Control": "no-store"}
@@ -95,9 +108,15 @@ def create_app(
 
         return JSONResponse(manifest, headers=headers)
 
+    @app.get("/simulation/releases/{version}/{filename}")
     @app.get("/releases/{version}/{filename}")
-    def download(version: str, filename: str):
-        manifest, folder = releases.load(version)
+    def download(request: Request, version: str, filename: str):
+        storage = (
+            simulation_releases
+            if request.scope["route"].path.startswith("/simulation/")
+            else releases
+        )
+        manifest, folder = storage.load(version)
         if filename not in {artifact["name"] for artifact in manifest["files"]}:
             raise HTTPException(404, "Unknown release file")
         return FileResponse(

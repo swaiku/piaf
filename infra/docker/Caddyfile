@@ -13,7 +13,7 @@
 		respond 404
 	}
 
-	@piaf_api path /api/health /api/docs /api/docs/* /api/redoc /api/openapi.json /api/telemetry /api/feedback /api/models/* /api/releases/*
+	@piaf_api path /api/health /api/docs /api/docs/* /api/redoc /api/openapi.json /api/telemetry /api/feedback /api/models/* /api/releases/* /api/simulation/models/* /api/simulation/releases/*
 	handle @piaf_api {
 		uri strip_prefix /api
 		reverse_proxy piaf-api:8000

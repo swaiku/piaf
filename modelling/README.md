@@ -112,7 +112,7 @@ modelling/
 | 3 | `train_detector` | P1 | detection set → fine-tuned detector (YOLO26n) |
 | 3b | `choose_threshold` | P1 | detector, RoverPi valid and the hand counts of the classifier's valid fold → confidence threshold |
 | 4 | `eval_detector` | P1 | detector and test set → counting error, recall, precision |
-| 4c | `label_app_photos` | P2 | consented app photos (`download_app_photos`) → a crop per bird when our detector finds the user's count, labelled by the teacher (kept at 0.7 or more); they only join the distilled student's training |
+| 4c | `label_app_photos` | P2 | consented app photos → reviewed crops where available, otherwise teacher-labelled crops when the detector agrees with the count and the teacher reaches 0.7; used in student training |
 | 5 | `train_teacher` | P2 | crops → the teacher: logistic regression on frozen DINOv2-base features, with out-of-fold logits for distillation |
 | 6 | `train_student_baseline` | P2 | crops → student trained alone (the reference without distillation) |
 | 7 | `distill_student` | P2 | teacher and crops → distilled student |
@@ -132,7 +132,7 @@ modelling/
 - [ ] Annotate about thirty photos taken with a phone (count and species per pigeon) to test the full pipeline. Group photos are missing from the current sets.
 - [x] Build the frozen test set: never used for training, never changed, shared by all models (`data/curation/test_set.csv` for the species, `data/curation/detection_test_set.csv` for the detection).
 - [x] Split by photographer so the same person does not appear in training and test (species; RoverPi has no photographer, so its photos are split one image per photo).
-- [ ] Define with P4 how user corrections enter the data.
+- [x] Define [how reviewed user corrections enter the data](data/README.md#from-a-correction-to-a-training-crop).
 
 ### Detector: results
 

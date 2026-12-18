@@ -14,16 +14,27 @@ services:
   prometheus:
     ports: !override
       - "127.0.0.1:${PIAF_REVIEW_PROMETHEUS_PORT:-19090}:9090"
+  grafana:
+    ports: !override
+      - "127.0.0.1:${PIAF_REVIEW_GRAFANA_PORT:-23000}:3000"
   simulator:
     ports: !override
       - "127.0.0.1:${PIAF_REVIEW_SIMULATOR_PORT:-28501}:8501"
     environment:
       PIAF_REVIEW_API_URL: http://api:8000
+      PIAF_GRAFANA_URL: http://127.0.0.1:${PIAF_REVIEW_GRAFANA_PORT:-23000}
       PIAF_REVIEW_GITHUB_REPOSITORY: ${PIAF_GITHUB_REPOSITORY:-swaiku/piaf}
       PIAF_REVIEW_GITHUB_TOKEN: ${PIAF_REVIEW_GITHUB_TOKEN:-}
+      PIAF_SIMULATOR_LOTS: /var/lib/piaf-simulator/lots
+      PIAF_SIMULATOR_PHOTOS: /simulator-source
+      PIAF_SIMULATOR_REVIEW_CSV: /simulator-review.csv
     volumes:
       - ./alerts:/app/monitoring/alerts:ro
       - ../contracts/examples:/app/contracts/examples:ro
+      - simulator-lots:/var/lib/piaf-simulator
+      - ${PIAF_SIMULATOR_SOURCE_DIR:-../modelling/data/raw/app}:/simulator-source:ro
+      - ${PIAF_SIMULATOR_REVIEW_FILE:-../modelling/data/curation/app_species_review.csv}:/simulator-review.csv:ro
 
 volumes:
   review-events:
+  simulator-lots:

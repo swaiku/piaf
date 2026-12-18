@@ -43,6 +43,22 @@ def test_download_and_verify_checksums(tmp_path, release):
             assert b"Not a valid TFLite model" in result.content
 
 
+def test_simulation_release_is_separate_from_application_release(tmp_path, release):
+    root, _ = release
+    simulation = root.parent / "simulation/releases"
+    generate(simulation, "https://testserver/simulation")
+    original = (root / "current.json").read_bytes()
+    with session(tmp_path, root) as client:
+        response = client.get("/simulation/models/latest?app_version=0.3.0")
+        assert response.status_code == 200
+        artifact = response.json()["files"][0]
+        assert client.get(f"/simulation/releases/{VERSION}/{artifact['name']}").status_code == 200
+        (simulation / "current.json").unlink()
+        assert client.get("/simulation/models/latest?app_version=0.3.0").status_code == 503
+        assert client.get("/models/latest?app_version=0.3.0").status_code == 200
+    assert (root / "current.json").read_bytes() == original
+
+
 def test_current_release_returns_no_content(tmp_path, release):
     with session(tmp_path, release[0]) as client:
         result = client.get(
