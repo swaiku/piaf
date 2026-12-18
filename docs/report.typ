@@ -410,7 +410,10 @@ Le livrable technique regroupe dans le dépôt PIAF le pipeline et les données 
 == Conclusions personnelles
 
 === Justin Gachet
-#todo[Justin][Ton avis sur le projet dans son ensemble.]
+
+J'ai aimé pouvoir participer à la réalisation d'un pipeline de machine learning. Pour moi, ce projet est un premier pas dans le métier de data analyst. Il m'a permis de mieux comprendre les étapes entre l'obtention des données et le déploiement d'un modèle. J'ai également découvert certains concepts que je n'avais pas vraiment abordés durant mon bachelor, comme la distillation.
+
+C'était aussi assez sympa de pouvoir tester directement notre modèle sur un téléphone. Ça rend le projet plus concret.
 
 === Jérémy Prin
 
